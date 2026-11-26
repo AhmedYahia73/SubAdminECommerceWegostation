@@ -3,7 +3,7 @@ import mysql from "mysql2/promise";
 import * as tenantSchema from "./schema";
 import { users } from "./central/users";
 import { packages } from "./central/packages";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { Request, Response, NextFunction } from "express";
 import { NotFound } from "../Errors";
 import { StatusCodes } from "http-status-codes";
@@ -156,18 +156,21 @@ export async function tenantMiddleware(
         .select({
           id: packages.id,
           name: packages.name,
-          type: packages.type,
           price: packages.price,
-          status: packages.status,
+          orders_from: packages.orders_from,
+          orders_to: packages.orders_to,
+          sort: packages.sort,
         })
-        .from(packages);
+        .from(packages)
+        .orderBy(asc(packages.sort));
 
       const formattedPackages = centralPackages.map((pkg) => ({
         id: pkg.id,
         name: getLocalizedText(pkg.name, lang, "en"),
-        type: pkg.type,
         price: pkg.price,
-        status: pkg.status,
+        orders_from: pkg.orders_from,
+        orders_to: pkg.orders_to,
+        sort: pkg.sort,
       }));
 
       return res.status(StatusCodes.FORBIDDEN).json({
