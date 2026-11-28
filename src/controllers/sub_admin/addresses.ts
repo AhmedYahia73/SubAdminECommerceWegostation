@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { addresses, customers, cities, zones } from "../../models/schema";
 import { eq, inArray, sql } from "drizzle-orm";
-import { NotFound } from "../../Errors";
+import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getGoogleMapsUrl } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
@@ -9,8 +9,16 @@ import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination
 export async function getAllAddresses(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const customerId = String(req.query.customer_id || "").trim();
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(addresses);
+  if (!customerId) {
+    throw new BadRequest("customer_id is required");
+  }
+
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(addresses)
+    .where(eq(addresses.customer_id, customerId));
   const total = Number(countResult?.total || 0);
 
   const list = await db
@@ -32,6 +40,7 @@ export async function getAllAddresses(req: Request, res: Response) {
     })
     .from(addresses)
     .leftJoin(customers, eq(addresses.customer_id, customers.id))
+    .where(eq(addresses.customer_id, customerId))
     .limit(limit)
     .offset(offset);
 

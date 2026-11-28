@@ -12,6 +12,7 @@ import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import { checkOnlyAdmin } from "../../middlewares/checkpermission";
 import {
+  getAllAddressesSchema,
   createAddressSchema,
   updateAddressSchema,
   addressIdParamSchema,
@@ -23,7 +24,7 @@ const router = Router();
 router.post("/bulk-delete", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteAddresses));
 router.delete("/bulk", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteAddresses));
 
-router.get("/", checkOnlyAdmin(), catchAsync(getAllAddresses));
+router.get("/", checkOnlyAdmin(), validate(getAllAddressesSchema), catchAsync(getAllAddresses));
 router.get("/lists", checkOnlyAdmin(), catchAsync(getAddressLists));
 router.get("/:id", checkOnlyAdmin(), validate(addressIdParamSchema), catchAsync(getAddressById));
 router.post("/", checkOnlyAdmin(), validate(createAddressSchema), catchAsync(createAddress));

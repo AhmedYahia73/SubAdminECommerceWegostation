@@ -1,5 +1,13 @@
 import z from "zod";
 
+export const getAllAddressesSchema = z.object({
+  query: z.object({
+    customer_id: z
+      .string({ required_error: "customer_id is required" })
+      .uuid("Invalid customer ID"),
+  }),
+});
+
 export const createAddressSchema = z.object({
   body: z.object({
     customer_id: z.string({ required_error: "Customer ID is required" }).uuid("Invalid customer ID"),
