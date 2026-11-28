@@ -5,8 +5,7 @@ import bcrypt from "bcrypt";
 import { NotFound, UnauthorizedError, BadRequest, ForbiddenError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { generateAdminToken } from "../../utils/auth";
-import { extractSubdomain, getTenantDb, centralDb, isSubscriptionActive } from "../../models/tenantDb";
-import { users } from "../../models/central/users";
+import { extractSubdomain, findTenantBySubdomain, getTenantDb, isSubscriptionActive } from "../../models/tenantDb";
 
 /**
  * Ensures a tenant database connection is available for the request.
@@ -20,23 +19,16 @@ async function resolveTenantDb(req: Request) {
     return req.db;
   }
 
-  const subdomain = extractSubdomain(req);
-  if (!subdomain) {
+  const rawSubdomain = extractSubdomain(req);
+  if (!rawSubdomain) {
     throw new NotFound("Subdomain not found");
   }
 
-  // Verify subdomain exists in central database users table
-  const tenantUser = await centralDb
-    .select()
-    .from(users)
-    .where(eq(users.subdomain, subdomain))
-    .limit(1);
-
-  if (!tenantUser[0]) {
+  // Verify subdomain exists in central database users table (supports api-zara & zara)
+  const currentTenant = await findTenantBySubdomain(rawSubdomain);
+  if (!currentTenant) {
     throw new NotFound("Subdomain not found");
   }
-
-  const currentTenant = tenantUser[0];
 
   // Verify active subscription
   const active = isSubscriptionActive(currentTenant.start_date, currentTenant.end_date);
@@ -44,8 +36,8 @@ async function resolveTenantDb(req: Request) {
     throw new ForbiddenError("Tenant subscription has expired or is inactive");
   }
 
-  const tenantDb = getTenantDb(subdomain);
-  req.subdomain = subdomain;
+  const tenantDb = getTenantDb(currentTenant.subdomain);
+  req.subdomain = currentTenant.subdomain;
   req.tenant = currentTenant;
   req.db = tenantDb;
 

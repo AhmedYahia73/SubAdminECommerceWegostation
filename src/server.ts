@@ -33,6 +33,8 @@ app.use(
       "Authorization",
       "X-Requested-With",
       "Accept",
+      "x-subdomain",
+      "lang",
     ],
     preflightContinue: false,
     optionsSuccessStatus: 204,

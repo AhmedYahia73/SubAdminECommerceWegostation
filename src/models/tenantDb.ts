@@ -3,7 +3,7 @@ import mysql from "mysql2/promise";
 import * as tenantSchema from "./schema";
 import { users } from "./central/users";
 import { packages } from "./central/packages";
-import { asc, eq } from "drizzle-orm";
+import { asc, inArray } from "drizzle-orm";
 import { Request, Response, NextFunction } from "express";
 import { NotFound } from "../Errors";
 import { StatusCodes } from "http-status-codes";
@@ -49,7 +49,7 @@ export function getTenantDb(subdomain: string): MySql2Database<typeof tenantSche
  * Extracts subdomain from request:
  * 1. Header 'x-subdomain'
  * 2. Query param 'subdomain'
- * 3. Host / Hostname: part before the first dot '.' (e.g. ahmed.wego.com -> ahmed)
+ * 3. Host / Hostname: part before the first dot '.' (e.g. api-zara.wego.com -> api-zara)
  */
 export function extractSubdomain(req: Request): string {
   let subdomain = (req.headers["x-subdomain"] as string) || "";
@@ -66,7 +66,7 @@ export function extractSubdomain(req: Request): string {
 
   if (cleanHost) {
     const parts = cleanHost.split(".");
-    // Example: ahmed.wego.com -> parts = ["ahmed", "wego", "com"]
+    // Example: api-zara.wego.com -> parts = ["api-zara", "wego", "com"]
     // Subdomain is the segment before the first "." (المقطع اللى قبل .)
     if (parts.length > 1) {
       if (parts[0] === "www" && parts.length > 2) {
@@ -78,6 +78,40 @@ export function extractSubdomain(req: Request): string {
   }
 
   return subdomain;
+}
+
+/**
+ * Resolves a tenant record from central `users` table by subdomain.
+ * Supports both backend (`api-zara`) and frontend (`zara`) subdomain inputs,
+ * preferring the `api-<name>` backend subdomain when a bare name is provided.
+ */
+export async function findTenantBySubdomain(rawSubdomain: string) {
+  const normalized = rawSubdomain.trim().toLowerCase();
+  if (!normalized) {
+    return null;
+  }
+
+  const candidates = normalized.startsWith("api-")
+    ? [normalized, normalized.slice(4)]
+    : [`api-${normalized}`, normalized];
+
+  const uniqueCandidates = Array.from(new Set(candidates.filter(Boolean)));
+
+  const matchedUsers = await centralDb
+    .select()
+    .from(users)
+    .where(inArray(users.subdomain, uniqueCandidates));
+
+  if (matchedUsers.length === 0) {
+    return null;
+  }
+
+  for (const candidate of uniqueCandidates) {
+    const found = matchedUsers.find((u) => u.subdomain.toLowerCase() === candidate);
+    if (found) return found;
+  }
+
+  return matchedUsers[0];
 }
 
 /**
@@ -124,24 +158,18 @@ export async function tenantMiddleware(
   next: NextFunction
 ): Promise<void | Response> {
   try {
-    const subdomain = extractSubdomain(req);
+    const rawSubdomain = extractSubdomain(req);
 
-    if (!subdomain) {
+    if (!rawSubdomain) {
       throw new NotFound("Subdomain not found");
     }
 
-    // Verify subdomain exists in central database users table
-    const tenantUser = await centralDb
-      .select()
-      .from(users)
-      .where(eq(users.subdomain, subdomain))
-      .limit(1);
+    // Verify subdomain exists in central database users table (supports api-zara & zara)
+    const currentTenant = await findTenantBySubdomain(rawSubdomain);
 
-    if (!tenantUser[0]) {
+    if (!currentTenant) {
       throw new NotFound("Subdomain not found");
     }
-
-    const currentTenant = tenantUser[0];
 
     // Check subscription active: start_date <= now() AND end_date >= now()
     const isCallbackEndpoint =
@@ -181,10 +209,10 @@ export async function tenantMiddleware(
       });
     }
 
-    // Attach tenant db instance and info to request
-    req.subdomain = subdomain;
+    // Attach tenant db instance and info to request using the resolved schema/subdomain
+    req.subdomain = currentTenant.subdomain;
     req.tenant = currentTenant;
-    req.db = getTenantDb(subdomain);
+    req.db = getTenantDb(currentTenant.subdomain);
 
     next();
   } catch (error) {
