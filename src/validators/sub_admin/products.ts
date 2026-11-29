@@ -1,5 +1,10 @@
 import z from "zod";
 
+const nonNegativeIntSchema = z.preprocess(
+  (val) => (typeof val === "string" && val.trim() !== "" ? Number(val) : val),
+  z.number().int().min(0)
+);
+
 export const variantItemSchema = z.object({
   id: z.string().uuid().optional(),
   value_ids: z.array(z.string()).min(1, "At least one value ID is required"),
@@ -27,6 +32,7 @@ export const createProductSchema = z.object({
     today_deal: z.boolean().optional(),
     free_shipping: z.boolean().optional(),
     shipping_days: z.number().int().optional(),
+    stock: nonNegativeIntSchema.default(0),
     published: z.boolean().optional(),
     image: z.string({ required_error: "Main product image is required" }).min(1, "Main product image is required"),
     gallery: z.array(z.string()).optional().nullable(),
@@ -52,6 +58,7 @@ export const updateProductSchema = z.object({
     today_deal: z.boolean().optional(),
     free_shipping: z.boolean().optional(),
     shipping_days: z.number().int().optional(),
+    stock: nonNegativeIntSchema.optional(),
     published: z.boolean().optional(),
     image: z.string().optional(),
     gallery: z.array(z.string()).optional().nullable(),

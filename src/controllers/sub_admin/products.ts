@@ -48,6 +48,7 @@ export async function getAllProducts(req: Request, res: Response) {
       today_deal: products.today_deal,
       free_shipping: products.free_shipping,
       shipping_days: products.shipping_days,
+      stock: products.stock,
       image: products.image,
       gallery: products.gallery,
       published: products.published,
@@ -98,6 +99,7 @@ export async function getAllProducts(req: Request, res: Response) {
       today_deal: p.today_deal,
       free_shipping: p.free_shipping,
       shipping_days: p.shipping_days,
+      stock: p.stock,
       image: p.image,
       gallery: p.gallery || [],
       published: p.published,
@@ -238,6 +240,7 @@ export async function getProductById(req: Request, res: Response) {
       today_deal: products.today_deal,
       free_shipping: products.free_shipping,
       shipping_days: products.shipping_days,
+      stock: products.stock,
       image: products.image,
       gallery: products.gallery,
       published: products.published,
@@ -287,6 +290,7 @@ export async function getProductById(req: Request, res: Response) {
     today_deal: p.today_deal,
     free_shipping: p.free_shipping,
     shipping_days: p.shipping_days,
+    stock: p.stock,
     image: p.image,
     gallery: p.gallery || [],
     published: p.published,
@@ -315,6 +319,7 @@ export async function createProduct(req: Request, res: Response) {
     today_deal,
     free_shipping,
     shipping_days,
+    stock,
     published,
     image,
     gallery,
@@ -357,6 +362,7 @@ export async function createProduct(req: Request, res: Response) {
     today_deal: today_deal ?? false,
     free_shipping: free_shipping ?? false,
     shipping_days: shipping_days ?? 0,
+    stock: stock !== undefined ? Number(stock) : 0,
     published: published ?? true,
     image: mainImageUrl,
     gallery: galleryUrls,
@@ -404,6 +410,7 @@ export async function updateProduct(req: Request, res: Response) {
     today_deal,
     free_shipping,
     shipping_days,
+    stock,
     published,
     image,
     gallery,
@@ -427,6 +434,7 @@ export async function updateProduct(req: Request, res: Response) {
   if (today_deal !== undefined) updateData.today_deal = today_deal;
   if (free_shipping !== undefined) updateData.free_shipping = free_shipping;
   if (shipping_days !== undefined) updateData.shipping_days = shipping_days;
+  if (stock !== undefined) updateData.stock = Number(stock);
   if (published !== undefined) updateData.published = published;
 
   // 1. Update Main Image if provided

@@ -24,3 +24,5 @@ export * from "./gedia";
 export * from "./paymob";
 export * from "./kashier";
 export * from "./fawry";
+export * from "./theme";
+export * from "./sections";

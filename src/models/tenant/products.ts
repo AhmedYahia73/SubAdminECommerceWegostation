@@ -35,6 +35,7 @@ export const products = mysqlTable("products", {
   today_deal: boolean("today_deal").default(false).notNull(),
   free_shipping: boolean("free_shipping").default(false).notNull(),
   shipping_days: int("shipping_days").default(0).notNull(),
+  stock: int("stock").default(0).notNull(),
   gallery: json("gallery").$type<string[]>(),
   published: boolean("published").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),

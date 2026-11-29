@@ -519,6 +519,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "today_deal", definition: "BOOLEAN NOT NULL DEFAULT 0" },
       { name: "free_shipping", definition: "BOOLEAN NOT NULL DEFAULT 0" },
       { name: "shipping_days", definition: "INT NOT NULL DEFAULT 0" },
+      { name: "stock", definition: "INT NOT NULL DEFAULT 0" },
       { name: "gallery", definition: "JSON NULL" },
       { name: "published", definition: "BOOLEAN NOT NULL DEFAULT 1" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
@@ -541,6 +542,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`today_deal\` BOOLEAN NOT NULL DEFAULT 0,
         \`free_shipping\` BOOLEAN NOT NULL DEFAULT 0,
         \`shipping_days\` INT NOT NULL DEFAULT 0,
+        \`stock\` INT NOT NULL DEFAULT 0,
         \`gallery\` JSON NULL,
         \`published\` BOOLEAN NOT NULL DEFAULT 1,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -731,6 +733,48 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`fawry_base_url\` ENUM('Staging', 'Live') NOT NULL DEFAULT 'Staging',
         \`status\` BOOLEAN NOT NULL DEFAULT 1,
         \`callback_url\` VARCHAR(500) DEFAULT '{subdomain}/api/fawry_callback',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 27. Theme (theme)
+  {
+    name: "theme",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "name", definition: "VARCHAR(255) NOT NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`theme\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 28. Sections (sections)
+  {
+    name: "sections",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "name", definition: "VARCHAR(255) NOT NULL UNIQUE" },
+      { name: "data", definition: "LONGTEXT NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`sections\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL UNIQUE,
+        \`data\` LONGTEXT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

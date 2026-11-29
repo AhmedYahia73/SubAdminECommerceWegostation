@@ -23,6 +23,8 @@ import gediaRouter from "./gedia";
 import paymobRouter from "./paymob";
 import kashierRouter from "./kashier";
 import fawryRouter from "./fawry";
+import themesRouter from "./themes";
+import sectionsRouter from "./sections";
 import uploadRouter from "../upload";
 
 const router = Router();
@@ -53,6 +55,8 @@ router.use("/gedia", gediaRouter);
 router.use("/paymob", paymobRouter);
 router.use("/kashier", kashierRouter);
 router.use("/fawry", fawryRouter);
+router.use("/themes", themesRouter);
+router.use("/sections", sectionsRouter);
 router.use("/upload", uploadRouter);
 
 export default router;
