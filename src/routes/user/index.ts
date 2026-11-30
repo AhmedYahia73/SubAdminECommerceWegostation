@@ -8,6 +8,10 @@ import sectionsRouter from "./sections";
 import cartRouter from "./cart";
 import checkoutRouter from "./checkout";
 import authRouter from "./auth";
+import citiesRouter from "./cities";
+import zonesRouter from "./zones";
+import paymentMethodsRouter from "./paymentMethods";
+import addressesRouter from "./addresses";
 
 const router = Router();
 
@@ -20,6 +24,10 @@ router.use("/categories", categoriesRouter);
 router.use("/products", productsRouter);
 router.use("/theme", themesRouter);
 router.use("/sections", sectionsRouter);
+router.use("/cities", citiesRouter);
+router.use("/zones", zonesRouter);
+router.use("/payment_methods", paymentMethodsRouter);
+router.use("/addresses", addressesRouter);
 router.use("/cart", cartRouter);
 router.use("/checkout", checkoutRouter);
 

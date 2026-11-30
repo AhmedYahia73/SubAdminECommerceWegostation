@@ -26,6 +26,13 @@ export const userProductIdParamSchema = z.object({
   }),
 });
 
+export const userProductsByBrandSchema = z.object({
+  params: z.object({
+    brand_id: z.string({ required_error: "Brand ID is required" }).uuid("Invalid brand ID"),
+  }),
+  query: z.object(paginationFields),
+});
+
 export const userProductVariantSchema = z.object({
   body: z.object({
     product_id: z.string({ required_error: "Product ID is required" }).uuid("Invalid product ID"),

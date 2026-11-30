@@ -4,15 +4,20 @@ import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../../models/schema";
 import {
   products,
+  productValues,
+  categories,
+  brands,
   discounts,
   flashDiscounts,
+  taxes,
+  warranties,
   productAttributes,
   attributes,
   values,
 } from "../../models/schema";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText, extractLang } from "../../utils/localization";
+import { getLocalizedText, extractLang, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import {
   calculateProductPricing,
@@ -334,6 +339,116 @@ export async function getUserProductVariant(req: Request, res: Response) {
           name: getLocalizedText(v.name, lang),
         })),
       },
+    },
+    200
+  );
+}
+
+// 6. Products filtered by Brand ID (formatted like sub_admin/products, paginated)
+export async function getUserProductsByBrand(req: Request, res: Response) {
+  const db = req.db;
+  const { brand_id } = req.params;
+  const lang = extractLang(req);
+  const { page, limit, offset } = getPaginationParams(req);
+
+  const whereClause = and(eq(products.published, true), eq(products.brand_id, brand_id));
+
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(products)
+    .where(whereClause);
+  const total = Number(countResult?.total || 0);
+
+  const allProducts = await db
+    .select({
+      id: products.id,
+      name: products.name,
+      description: products.description,
+      category_id: products.category_id,
+      category_name: categories.name,
+      sub_category_id: products.sub_category_id,
+      brand_id: products.brand_id,
+      brand_name: brands.name,
+      discount_id: products.discount_id,
+      discount_name: discounts.name,
+      flash_discount_id: products.flash_discount_id,
+      flash_discount_name: flashDiscounts.name,
+      tax_id: products.tax_id,
+      tax_name: taxes.name,
+      warrantly_id: products.warrantly_id,
+      warranty_text: warranties.text,
+      warrantly_note: products.warrantly_note,
+      today_deal: products.today_deal,
+      free_shipping: products.free_shipping,
+      shipping_days: products.shipping_days,
+      stock: products.stock,
+      price: products.price,
+      image: products.image,
+      gallery: products.gallery,
+      published: products.published,
+      createdAt: products.createdAt,
+      updatedAt: products.updatedAt,
+    })
+    .from(products)
+    .leftJoin(categories, eq(products.category_id, categories.id))
+    .leftJoin(brands, eq(products.brand_id, brands.id))
+    .leftJoin(discounts, eq(products.discount_id, discounts.id))
+    .leftJoin(flashDiscounts, eq(products.flash_discount_id, flashDiscounts.id))
+    .leftJoin(taxes, eq(products.tax_id, taxes.id))
+    .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
+    .where(whereClause)
+    .limit(limit)
+    .offset(offset);
+
+  const productIds = allProducts.map((p) => p.id);
+  const allVariants =
+    productIds.length > 0
+      ? await db.select().from(productValues).where(inArray(productValues.product_id, productIds))
+      : [];
+
+  const formatted = allProducts.map((p) => {
+    const variants = allVariants.filter((v) => v.product_id === p.id);
+    return {
+      id: p.id,
+      name: getLocalizedText(p.name, lang),
+      names: parseJsonIfNeeded(p.name),
+      description: getLocalizedText(p.description, lang),
+      descriptions: parseJsonIfNeeded(p.description),
+      category: p.category_id
+        ? { id: p.category_id, name: getLocalizedText(p.category_name, lang) }
+        : null,
+      sub_category: p.sub_category_id ? { id: p.sub_category_id } : null,
+      brand: p.brand_id ? { id: p.brand_id, name: p.brand_name || "" } : null,
+      discount: p.discount_id
+        ? { id: p.discount_id, name: getLocalizedText(p.discount_name, lang) }
+        : null,
+      flash_discount: p.flash_discount_id
+        ? { id: p.flash_discount_id, name: getLocalizedText(p.flash_discount_name, lang) }
+        : null,
+      tax: p.tax_id ? { id: p.tax_id, name: getLocalizedText(p.tax_name, lang) } : null,
+      warranty: p.warrantly_id
+        ? { id: p.warrantly_id, name: getLocalizedText(p.warranty_text, lang) }
+        : null,
+      warrantly_note: p.warrantly_note,
+      today_deal: p.today_deal,
+      free_shipping: p.free_shipping,
+      shipping_days: p.shipping_days,
+      stock: p.stock,
+      price: p.price,
+      image: p.image,
+      gallery: p.gallery || [],
+      published: p.published,
+      variants,
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+    };
+  });
+
+  return SuccessResponse(
+    res,
+    {
+      products: formatted,
+      pagination: buildPaginationMeta(total, page, limit),
     },
     200
   );
