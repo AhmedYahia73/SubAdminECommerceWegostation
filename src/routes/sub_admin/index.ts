@@ -25,6 +25,8 @@ import kashierRouter from "./kashier";
 import fawryRouter from "./fawry";
 import themesRouter from "./themes";
 import sectionsRouter from "./sections";
+import ordersRouter from "./orders";
+import notificationsRouter from "./notifications";
 import uploadRouter from "../upload";
 
 const router = Router();
@@ -57,6 +59,8 @@ router.use("/kashier", kashierRouter);
 router.use("/fawry", fawryRouter);
 router.use("/themes", themesRouter);
 router.use("/sections", sectionsRouter);
+router.use("/orders", ordersRouter);
+router.use("/notifications", notificationsRouter);
 router.use("/upload", uploadRouter);
 
 export default router;

@@ -1,0 +1,349 @@
+import { Request, Response } from "express";
+import { and, eq } from "drizzle-orm";
+import { randomUUID } from "crypto";
+import fs from "fs/promises";
+import {
+  addresses,
+  cities,
+  customers,
+  notifications,
+  orderCart,
+  orderItems,
+  orderProduct,
+  orders,
+  paymentMethods,
+  zones,
+} from "../../models/schema";
+import { BadRequest, NotFound } from "../../Errors";
+import { SuccessResponse } from "../../utils/response";
+import { findCartByOwner, resolveCartOwner } from "../../utils/cartOwner";
+import { round2 } from "../../utils/pricing";
+import { emitNewNotification, emitNewOrder } from "../../utils/socket";
+
+async function cleanupUploadedFile(req: Request) {
+  if (req.file?.path) {
+    await fs.unlink(req.file.path).catch(() => undefined);
+  }
+}
+
+function hasShippingValue(shiping: unknown): boolean {
+  if (shiping === undefined || shiping === null || shiping === false || shiping === 0) {
+    return false;
+  }
+  const normalized = String(shiping).trim().toLowerCase();
+  return normalized !== "" && normalized !== "false" && normalized !== "0";
+}
+
+export async function checkout(req: Request, res: Response) {
+  const db = req.db;
+
+  try {
+    const owner = await resolveCartOwner(req);
+    const cart = await findCartByOwner(db, owner);
+
+    if (!cart) {
+      throw new BadRequest("Cart is empty");
+    }
+
+    const cartItems = await db
+      .select()
+      .from(orderProduct)
+      .where(eq(orderProduct.order_cart_id, cart.id));
+
+    if (cartItems.length === 0) {
+      throw new BadRequest("Cart is empty");
+    }
+
+    const {
+      payment_method,
+      payment_method_id,
+      receipt,
+      shiping,
+      shiping_price,
+      address_id,
+      address,
+      customer_name,
+      customer_phone,
+    } = req.body as {
+      payment_method: string;
+      payment_method_id?: string | null;
+      receipt?: string | null;
+      shiping?: boolean | string | number | null;
+      shiping_price?: number | null;
+      address_id?: string | null;
+      address?: {
+        city_id: string;
+        zone_id: string;
+        building_num: string;
+        floor: string;
+        address: string;
+        street: string;
+        lat: number;
+        lng: number;
+        additional_data?: string | null;
+      } | null;
+      customer_name?: string | null;
+      customer_phone?: string | null;
+    };
+
+    // 1. Validate shipping & shiping_price
+    const shippingEnabled = hasShippingValue(shiping);
+    let resolvedShipping: string | null = null;
+    let resolvedShippingPrice = 0;
+
+    if (shippingEnabled) {
+      if (shiping_price === undefined || shiping_price === null || Number.isNaN(Number(shiping_price))) {
+        throw new BadRequest("shiping_price is required when shiping has a value");
+      }
+      resolvedShipping = typeof shiping === "boolean" ? "true" : String(shiping).trim();
+      resolvedShippingPrice = round2(Number(shiping_price));
+    }
+
+    // 2. Validate payment_method_id and receipt (required as file if payment_method_id has value)
+    const normalizedPaymentMethodId = payment_method_id ? payment_method_id.trim() : null;
+    let resolvedReceipt: string | null = null;
+
+    if (normalizedPaymentMethodId) {
+      const [pm] = await db
+        .select({ id: paymentMethods.id })
+        .from(paymentMethods)
+        .where(eq(paymentMethods.id, normalizedPaymentMethodId))
+        .limit(1);
+
+      if (!pm) {
+        throw new NotFound("Payment method not found");
+      }
+
+      if (!req.file) {
+        throw new BadRequest("receipt file is required when payment_method_id is provided");
+      }
+
+      resolvedReceipt = typeof receipt === "string" && receipt.trim() ? receipt.trim() : null;
+    }
+
+    // 3. Resolve customer & address (authenticated vs guest)
+    let resolvedAddressId = "";
+    let resolvedCustomerId: string | null = null;
+    let resolvedCustomerName: string | null = null;
+    let resolvedCustomerPhone: string | null = null;
+    let notificationCustomerName = "";
+    const isGuest = !owner.isAuthenticated;
+
+    if (owner.isAuthenticated) {
+      if (!address_id) {
+        throw new BadRequest("address_id is required");
+      }
+
+      const [existingAddr] = await db
+        .select({ id: addresses.id })
+        .from(addresses)
+        .where(and(eq(addresses.id, address_id), eq(addresses.customer_id, owner.customerId!)))
+        .limit(1);
+
+      if (!existingAddr) {
+        throw new NotFound("Address not found");
+      }
+
+      const [customerRow] = await db
+        .select({ id: customers.id, name: customers.name, phone: customers.phone })
+        .from(customers)
+        .where(eq(customers.id, owner.customerId!))
+        .limit(1);
+
+      if (!customerRow) {
+        throw new NotFound("Customer not found");
+      }
+
+      resolvedAddressId = existingAddr.id;
+      resolvedCustomerId = customerRow.id;
+      // Must be null when authenticated since name & phone come from customer_id
+      resolvedCustomerName = null;
+      resolvedCustomerPhone = null;
+      notificationCustomerName = customerRow.name;
+    } else {
+      const guestName = typeof customer_name === "string" ? customer_name.trim() : "";
+      const guestPhone = typeof customer_phone === "string" ? customer_phone.trim() : "";
+
+      if (!guestName || !guestPhone) {
+        throw new BadRequest("customer_name and customer_phone are required for guest checkout");
+      }
+
+      if (!address) {
+        throw new BadRequest("address object is required for guest checkout");
+      }
+
+      const [cityRow] = await db
+        .select({ id: cities.id })
+        .from(cities)
+        .where(eq(cities.id, address.city_id))
+        .limit(1);
+      if (!cityRow) throw new NotFound("City not found");
+
+      const [zoneRow] = await db
+        .select({ id: zones.id })
+        .from(zones)
+        .where(eq(zones.id, address.zone_id))
+        .limit(1);
+      if (!zoneRow) throw new NotFound("Zone not found");
+
+      const newAddressId = randomUUID();
+      await db.insert(addresses).values({
+        id: newAddressId,
+        customer_id: null,
+        city_id: address.city_id,
+        zone_id: address.zone_id,
+        building_num: address.building_num,
+        floor: address.floor,
+        address: address.address,
+        street: address.street,
+        additional_data: address.additional_data ?? null,
+        lat: String(address.lat),
+        lng: String(address.lng),
+      });
+
+      resolvedAddressId = newAddressId;
+      resolvedCustomerId = null;
+      resolvedCustomerName = guestName;
+      resolvedCustomerPhone = guestPhone;
+      notificationCustomerName = guestName;
+    }
+
+    // 4. Compute Order totals from OrderCart items
+    let itemsPrice = 0;
+    let itemsDiscount = 0;
+    let itemsTax = 0;
+    let itemsFinalPrice = 0;
+
+    for (const item of cartItems) {
+      itemsPrice += Number(item.price) || 0;
+      itemsDiscount += Number(item.discount) || 0;
+      itemsTax += Number(item.tax) || 0;
+      itemsFinalPrice += Number(item.final_price) || 0;
+    }
+
+    const totalPrice = round2(itemsPrice);
+    const totalDiscount = round2(itemsDiscount);
+    const totalTax = round2(itemsTax);
+    const totalFinalPrice = round2(itemsFinalPrice + resolvedShippingPrice);
+
+    // 5. Determine order status: pending if payment_method_id has value OR payment_method == cash, else faild
+    const normalizedPaymentMethod = payment_method.trim();
+    const orderStatus =
+      normalizedPaymentMethodId || normalizedPaymentMethod.toLowerCase() === "cash"
+        ? "pending"
+        : "faild";
+
+    const orderId = randomUUID();
+
+    await db.insert(orders).values({
+      id: orderId,
+      price: totalPrice.toFixed(2),
+      discount: totalDiscount.toFixed(2),
+      tax: totalTax.toFixed(2),
+      final_price: totalFinalPrice.toFixed(2),
+      shiping_price: resolvedShippingPrice.toFixed(2),
+      payment_method_id: normalizedPaymentMethodId,
+      payment_method: normalizedPaymentMethod,
+      customer_name: resolvedCustomerName,
+      customer_phone: resolvedCustomerPhone,
+      customer_id: resolvedCustomerId,
+      address_id: resolvedAddressId,
+      receipt: resolvedReceipt,
+      status: orderStatus,
+      is_guest: isGuest,
+      shiping: resolvedShipping,
+    });
+
+    // 6. Move all OrderProduct items into OrderItems
+    for (const item of cartItems) {
+      await db.insert(orderItems).values({
+        order_id: orderId,
+        product_id: item.product_id,
+        value_ids: Array.isArray(item.value_ids) ? item.value_ids : [],
+        quantity: item.quantity,
+        price: item.price,
+        discount: item.discount,
+        tax: item.tax,
+        final_price: item.final_price,
+      });
+    }
+
+    // 7. Clear the cart after order creation
+    await db.delete(orderCart).where(eq(orderCart.id, cart.id));
+
+    // 8. Create Notification & emit Real-Time Socket events to Admin
+    const notificationId = randomUUID();
+    const notificationBody = `Customer ${notificationCustomerName} placed a new order (#${orderId}) totaling ${totalFinalPrice.toFixed(2)}.`;
+
+    await db.insert(notifications).values({
+      id: notificationId,
+      body: notificationBody,
+      is_read: false,
+    });
+
+    const [createdOrder] = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    const [createdNotification] = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.id, notificationId))
+      .limit(1);
+
+    emitNewOrder(req.subdomain, {
+      id: orderId,
+      price: totalPrice,
+      discount: totalDiscount,
+      tax: totalTax,
+      final_price: totalFinalPrice,
+      shiping_price: resolvedShippingPrice,
+      payment_method: normalizedPaymentMethod,
+      payment_method_id: normalizedPaymentMethodId,
+      receipt: resolvedReceipt,
+      customer_name: notificationCustomerName,
+      status: orderStatus,
+      is_guest: isGuest,
+      shiping: resolvedShipping,
+      createdAt: createdOrder?.createdAt || new Date(),
+    });
+
+    emitNewNotification(req.subdomain, {
+      id: notificationId,
+      body: notificationBody,
+      is_read: false,
+      createdAt: createdNotification?.createdAt || new Date(),
+    });
+
+    return SuccessResponse(
+      res,
+      {
+        message: "Order placed successfully",
+        order: {
+          id: orderId,
+          price: totalPrice,
+          discount: totalDiscount,
+          tax: totalTax,
+          final_price: totalFinalPrice,
+          shiping_price: resolvedShippingPrice,
+          payment_method_id: normalizedPaymentMethodId,
+          payment_method: normalizedPaymentMethod,
+          customer_name: resolvedCustomerName,
+          customer_phone: resolvedCustomerPhone,
+          customer_id: resolvedCustomerId,
+          address_id: resolvedAddressId,
+          receipt: resolvedReceipt,
+          status: orderStatus,
+          is_guest: isGuest,
+          shiping: resolvedShipping,
+        },
+      },
+      201
+    );
+  } catch (error) {
+    await cleanupUploadedFile(req);
+    throw error;
+  }
+}

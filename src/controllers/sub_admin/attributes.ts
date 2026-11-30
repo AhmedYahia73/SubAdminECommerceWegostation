@@ -3,7 +3,7 @@ import { attributes, values } from "../../models/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText } from "../../utils/localization";
+import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 
 // 1. Get All Attributes with their Values (Paginated)
@@ -37,13 +37,13 @@ export async function getAllAttributes(req: Request, res: Response) {
     return {
       id: attr.id,
       name: getLocalizedText(attr.name, lang),
-      names: attr.name,
+      names: parseJsonIfNeeded(attr.name),
       createdAt: attr.createdAt,
       updatedAt: attr.updatedAt,
       values: attrValues.map((v) => ({
         id: v.id,
         name: getLocalizedText(v.name, lang),
-        names: v.name,
+        names: parseJsonIfNeeded(v.name),
         createdAt: v.createdAt,
         updatedAt: v.updatedAt,
       })),
@@ -114,13 +114,13 @@ export async function getAttributeById(req: Request, res: Response) {
   const formatted = {
     id: row[0].id,
     name: getLocalizedText(row[0].name, lang),
-    names: row[0].name,
+    names: parseJsonIfNeeded(row[0].name),
     createdAt: row[0].createdAt,
     updatedAt: row[0].updatedAt,
     values: attrValues.map((v) => ({
       id: v.id,
       name: getLocalizedText(v.name, lang),
-      names: v.name,
+      names: parseJsonIfNeeded(v.name),
       createdAt: v.createdAt,
       updatedAt: v.updatedAt,
     })),

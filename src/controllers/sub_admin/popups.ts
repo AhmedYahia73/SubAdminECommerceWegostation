@@ -4,7 +4,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText } from "../../utils/localization";
+import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 
@@ -45,11 +45,11 @@ export async function getAllPopups(req: Request, res: Response) {
   const formatted = list.map((item) => ({
     id: item.id,
     name: getLocalizedText(item.name, lang),
-    names: item.name,
+    names: parseJsonIfNeeded(item.name),
     image: parseImages(item.image, req),
     link: item.link,
     description: item.description ? getLocalizedText(item.description, lang) : null,
-    descriptions: item.description ?? null,
+    descriptions: item.description !== null && item.description !== undefined ? parseJsonIfNeeded(item.description) : null,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   }));
@@ -96,11 +96,11 @@ export async function getPopupById(req: Request, res: Response) {
   const formatted = {
     id: row[0].id,
     name: getLocalizedText(row[0].name, lang),
-    names: row[0].name,
+    names: parseJsonIfNeeded(row[0].name),
     image: parseImages(row[0].image, req),
     link: row[0].link,
     description: row[0].description ? getLocalizedText(row[0].description, lang) : null,
-    descriptions: row[0].description ?? null,
+    descriptions: row[0].description !== null && row[0].description !== undefined ? parseJsonIfNeeded(row[0].description) : null,
     createdAt: row[0].createdAt,
     updatedAt: row[0].updatedAt,
   };
@@ -139,10 +139,10 @@ export async function createPopup(req: Request, res: Response) {
       message: "Popup created successfully",
       popup: {
         id: created[0].id,
-        name: created[0].name,
+        name: parseJsonIfNeeded(created[0].name),
         image: parseImages(created[0].image, req),
         link: created[0].link,
-        description: created[0].description,
+        description: created[0].description !== null && created[0].description !== undefined ? parseJsonIfNeeded(created[0].description) : null,
         createdAt: created[0].createdAt,
         updatedAt: created[0].updatedAt,
       },
@@ -203,10 +203,10 @@ export async function updatePopup(req: Request, res: Response) {
       message: "Popup updated successfully",
       popup: {
         id: updated[0].id,
-        name: updated[0].name,
+        name: parseJsonIfNeeded(updated[0].name),
         image: parseImages(updated[0].image, req),
         link: updated[0].link,
-        description: updated[0].description,
+        description: updated[0].description !== null && updated[0].description !== undefined ? parseJsonIfNeeded(updated[0].description) : null,
         createdAt: updated[0].createdAt,
         updatedAt: updated[0].updatedAt,
       },

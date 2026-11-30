@@ -10,6 +10,7 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import http from "http";
 import { Server } from "socket.io";
+import { initSocket } from "./utils/socket";
 
 dotenv.config();
 
@@ -23,6 +24,7 @@ const io = new Server(httpServer, {
     methods: ["GET", "POST"],
   },
 });
+initSocket(io);
 
 app.use(
   cors({

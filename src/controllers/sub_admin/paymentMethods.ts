@@ -5,6 +5,7 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
 
 export async function getAllPaymentMethods(req: Request, res: Response) {
   const db = req.db;
@@ -14,10 +15,19 @@ export async function getAllPaymentMethods(req: Request, res: Response) {
   const total = Number(countResult?.total || 0);
 
   const list = await db.select().from(paymentMethods).limit(limit).offset(offset);
+  const formatted = list.map((item) => ({
+    ...item,
+    name: parseJsonIfNeeded(item.name),
+    description:
+      item.description !== null && item.description !== undefined
+        ? parseJsonIfNeeded(item.description)
+        : item.description,
+  }));
+
   return SuccessResponse(
     res,
     {
-      payment_methods: list,
+      payment_methods: formatted,
       pagination: buildPaginationMeta(total, page, limit),
     },
     200
@@ -36,7 +46,7 @@ export async function getPaymentMethodsSelection(req: Request, res: Response) {
 
   const formatted = list.map((item) => ({
     id: item.id,
-    name: Array.isArray(item.name) ? item.name[0] : item.name,
+    name: getSelectionName(item.name),
   }));
 
   return SuccessResponse(res, { paymentMethods: formatted }, 200);
@@ -49,7 +59,20 @@ export async function getPaymentMethodById(req: Request, res: Response) {
   const row = await db.select().from(paymentMethods).where(eq(paymentMethods.id, id)).limit(1);
   if (!row[0]) throw new NotFound("Payment method not found");
 
-  return SuccessResponse(res, { paymentMethod: row[0] }, 200);
+  return SuccessResponse(
+    res,
+    {
+      paymentMethod: {
+        ...row[0],
+        name: parseJsonIfNeeded(row[0].name),
+        description:
+          row[0].description !== null && row[0].description !== undefined
+            ? parseJsonIfNeeded(row[0].description)
+            : row[0].description,
+      },
+    },
+    200
+  );
 }
 
 export async function createPaymentMethod(req: Request, res: Response) {

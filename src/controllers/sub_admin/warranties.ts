@@ -3,7 +3,7 @@ import { warranties } from "../../models/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText } from "../../utils/localization";
+import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 
@@ -19,7 +19,7 @@ export async function getAllWarranties(req: Request, res: Response) {
   const formatted = list.map((item) => ({
     ...item,
     text: getLocalizedText(item.text, lang),
-    texts: item.text,
+    texts: parseJsonIfNeeded(item.text),
   }));
 
   return SuccessResponse(
@@ -61,6 +61,7 @@ export async function getWarrantyById(req: Request, res: Response) {
 
   const warranty = {
     ...row[0],
+    text: parseJsonIfNeeded(row[0].text),
     localized_text: getLocalizedText(row[0].text, lang),
   };
 

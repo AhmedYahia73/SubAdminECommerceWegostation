@@ -4,6 +4,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
 
 export async function getAllZones(req: Request, res: Response) {
   const db = req.db;
@@ -13,10 +14,15 @@ export async function getAllZones(req: Request, res: Response) {
   const total = Number(countResult?.total || 0);
 
   const list = await db.select().from(zones).limit(limit).offset(offset);
+  const formatted = list.map((item) => ({
+    ...item,
+    name: parseJsonIfNeeded(item.name),
+  }));
+
   return SuccessResponse(
     res,
     {
-      zones: list,
+      zones: formatted,
       pagination: buildPaginationMeta(total, page, limit),
     },
     200
@@ -36,7 +42,7 @@ export async function getZoneLists(req: Request, res: Response) {
 
   const citiesList = citiesRaw.map((c) => ({
     id: c.id,
-    name: Array.isArray(c.name) ? c.name[0] : c.name,
+    name: getSelectionName(c.name),
   }));
 
   return SuccessResponse(res, { cities: citiesList }, 200);
@@ -55,7 +61,7 @@ export async function getZonesSelection(req: Request, res: Response) {
 
   const formatted = list.map((item) => ({
     id: item.id,
-    name: Array.isArray(item.name) ? item.name[0] : item.name,
+    name: getSelectionName(item.name),
     city_id: item.city_id,
   }));
 
@@ -69,7 +75,16 @@ export async function getZoneById(req: Request, res: Response) {
   const row = await db.select().from(zones).where(eq(zones.id, id)).limit(1);
   if (!row[0]) throw new NotFound("Zone not found");
 
-  return SuccessResponse(res, { zone: row[0] }, 200);
+  return SuccessResponse(
+    res,
+    {
+      zone: {
+        ...row[0],
+        name: parseJsonIfNeeded(row[0].name),
+      },
+    },
+    200
+  );
 }
 
 export async function createZone(req: Request, res: Response) {

@@ -4,6 +4,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
 
 export async function getAllCities(req: Request, res: Response) {
   const db = req.db;
@@ -13,10 +14,15 @@ export async function getAllCities(req: Request, res: Response) {
   const total = Number(countResult?.total || 0);
 
   const list = await db.select().from(cities).limit(limit).offset(offset);
+  const formatted = list.map((item) => ({
+    ...item,
+    name: parseJsonIfNeeded(item.name),
+  }));
+
   return SuccessResponse(
     res,
     {
-      cities: list,
+      cities: formatted,
       pagination: buildPaginationMeta(total, page, limit),
     },
     200
@@ -35,7 +41,7 @@ export async function getCitiesSelection(req: Request, res: Response) {
 
   const formatted = list.map((item) => ({
     id: item.id,
-    name: Array.isArray(item.name) ? item.name[0] : item.name,
+    name: getSelectionName(item.name),
   }));
 
   return SuccessResponse(res, { cities: formatted }, 200);
@@ -48,7 +54,16 @@ export async function getCityById(req: Request, res: Response) {
   const row = await db.select().from(cities).where(eq(cities.id, id)).limit(1);
   if (!row[0]) throw new NotFound("City not found");
 
-  return SuccessResponse(res, { city: row[0] }, 200);
+  return SuccessResponse(
+    res,
+    {
+      city: {
+        ...row[0],
+        name: parseJsonIfNeeded(row[0].name),
+      },
+    },
+    200
+  );
 }
 
 export async function createCity(req: Request, res: Response) {

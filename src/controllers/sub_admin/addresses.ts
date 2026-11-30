@@ -3,7 +3,7 @@ import { addresses, customers, cities, zones } from "../../models/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getGoogleMapsUrl } from "../../utils/localization";
+import { getGoogleMapsUrl, getSelectionName } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 
 export async function getAllAddresses(req: Request, res: Response) {
@@ -73,7 +73,7 @@ export async function getAddressLists(req: Request, res: Response) {
     .where(eq(cities.status, true));
   const citiesList = citiesRaw.map((c) => ({
     id: c.id,
-    name: Array.isArray(c.name) ? c.name[0] : c.name,
+    name: getSelectionName(c.name),
   }));
 
   const zonesRaw = await db
@@ -82,7 +82,7 @@ export async function getAddressLists(req: Request, res: Response) {
     .where(eq(zones.status, true));
   const zonesList = zonesRaw.map((z) => ({
     id: z.id,
-    name: Array.isArray(z.name) ? z.name[0] : z.name,
+    name: getSelectionName(z.name),
     city_id: z.city_id,
   }));
 

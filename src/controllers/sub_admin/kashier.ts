@@ -3,7 +3,7 @@ import { kashier } from "../../models/schema";
 import { eq } from "drizzle-orm";
 import { BadRequest } from "../../Errors/BadRequest";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText } from "../../utils/localization";
+import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage } from "../../services/imageService";
 
 // 1. View Kashier Configuration (Returns single record)
@@ -36,7 +36,7 @@ export async function getKashier(req: Request, res: Response) {
   const formatted = {
     ...item,
     name: getLocalizedText(item.name, lang),
-    names: item.name,
+    names: parseJsonIfNeeded(item.name),
     callback_url: callbackUrl,
     full_callback_url: fullCallbackUrl,
   };
@@ -81,6 +81,7 @@ export async function createOrUpdateKashier(req: Request, res: Response) {
         message: "Kashier settings updated successfully",
         kashier: {
           ...updated[0],
+          name: parseJsonIfNeeded(updated[0].name),
           callback_url: callbackUrl,
         },
       },
@@ -113,6 +114,7 @@ export async function createOrUpdateKashier(req: Request, res: Response) {
         message: "Kashier settings created successfully",
         kashier: {
           ...created[0],
+          name: parseJsonIfNeeded(created[0].name),
           callback_url: callbackUrl,
         },
       },

@@ -1,0 +1,69 @@
+import {
+  mysqlTable,
+  char,
+  decimal,
+  varchar,
+  boolean,
+  mysqlEnum,
+  timestamp,
+} from "drizzle-orm/mysql-core";
+import { sql, relations } from "drizzle-orm";
+import { customers } from "./customers";
+import { addresses } from "./addresses";
+import { paymentMethods } from "./paymentMethods";
+import { orderItems } from "./orderItems";
+
+export const orders = mysqlTable("orders", {
+  id: char("id", { length: 36 })
+    .primaryKey()
+    .default(sql`(UUID())`),
+  price: decimal("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
+  discount: decimal("discount", { precision: 10, scale: 2 }).default("0.00").notNull(),
+  tax: decimal("tax", { precision: 10, scale: 2 }).default("0.00").notNull(),
+  final_price: decimal("final_price", { precision: 10, scale: 2 }).default("0.00").notNull(),
+  shiping_price: decimal("shiping_price", { precision: 10, scale: 2 }).default("0.00").notNull(),
+  payment_method_id: char("payment_method_id", { length: 36 }).references(
+    () => paymentMethods.id,
+    { onDelete: "set null" }
+  ),
+  payment_method: varchar("payment_method", { length: 100 }).default("manuel").notNull(),
+  customer_name: varchar("customer_name", { length: 255 }),
+  customer_phone: varchar("customer_phone", { length: 50 }),
+  customer_id: char("customer_id", { length: 36 }).references(() => customers.id, {
+    onDelete: "set null",
+  }),
+  address_id: char("address_id", { length: 36 })
+    .notNull()
+    .references(() => addresses.id, { onDelete: "restrict" }),
+  receipt: varchar("receipt", { length: 500 }),
+  status: mysqlEnum("status", [
+    "pending",
+    "approve",
+    "reject",
+    "faild",
+    "canceled",
+    "returned",
+  ])
+    .default("pending")
+    .notNull(),
+  is_guest: boolean("is_guest").default(true).notNull(),
+  shiping: varchar("shiping", { length: 255 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
+
+export const ordersRelations = relations(orders, ({ one, many }) => ({
+  customer: one(customers, {
+    fields: [orders.customer_id],
+    references: [customers.id],
+  }),
+  address: one(addresses, {
+    fields: [orders.address_id],
+    references: [addresses.id],
+  }),
+  paymentMethod: one(paymentMethods, {
+    fields: [orders.payment_method_id],
+    references: [paymentMethods.id],
+  }),
+  items: many(orderItems),
+}));

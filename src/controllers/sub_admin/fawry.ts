@@ -3,7 +3,7 @@ import { fawry } from "../../models/schema";
 import { eq } from "drizzle-orm";
 import { BadRequest } from "../../Errors/BadRequest";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText } from "../../utils/localization";
+import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage } from "../../services/imageService";
 
 // 1. View Fawry Configuration (Returns single record)
@@ -36,7 +36,7 @@ export async function getFawry(req: Request, res: Response) {
   const formatted = {
     ...item,
     name: getLocalizedText(item.name, lang),
-    names: item.name,
+    names: parseJsonIfNeeded(item.name),
     callback_url: callbackUrl,
     full_callback_url: fullCallbackUrl,
   };
@@ -83,6 +83,7 @@ export async function createOrUpdateFawry(req: Request, res: Response) {
         message: "Fawry settings updated successfully",
         fawry: {
           ...updated[0],
+          name: parseJsonIfNeeded(updated[0].name),
           callback_url: callbackUrl,
         },
       },
@@ -116,6 +117,7 @@ export async function createOrUpdateFawry(req: Request, res: Response) {
         message: "Fawry settings created successfully",
         fawry: {
           ...created[0],
+          name: parseJsonIfNeeded(created[0].name),
           callback_url: callbackUrl,
         },
       },

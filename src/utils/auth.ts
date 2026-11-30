@@ -40,6 +40,23 @@ export const generateUserToken = (data: {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
 };
 
+// ✅ للـ Customer (من جدول customer في الـ Tenant)
+export const generateCustomerToken = (data: {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+}): string => {
+  const payload: TokenPayload = {
+    id: data.id,
+    name: data.name,
+    email: data.email,
+    phone: data.phone,
+    role: "customer",
+  };
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
+};
+
 // 🛡️ التحقق من صحة الـ Token وفك تشفيره
 export const verifyToken = (token: string): TokenPayload => {
   try {

@@ -3,7 +3,7 @@ import { taxes } from "../../models/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText } from "../../utils/localization";
+import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 
 export async function getAllTaxes(req: Request, res: Response) {
@@ -18,7 +18,7 @@ export async function getAllTaxes(req: Request, res: Response) {
   const formatted = list.map((item) => ({
     ...item,
     name: getLocalizedText(item.name, lang),
-    names: item.name,
+    names: parseJsonIfNeeded(item.name),
   }));
 
   return SuccessResponse(
@@ -61,6 +61,7 @@ export async function getTaxById(req: Request, res: Response) {
 
   const tax = {
     ...row[0],
+    name: parseJsonIfNeeded(row[0].name),
     localized_name: getLocalizedText(row[0].name, lang),
   };
 

@@ -12,7 +12,7 @@ import {
 import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText } from "../../utils/localization";
+import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import { randomUUID } from "crypto";
@@ -78,9 +78,9 @@ export async function getAllProducts(req: Request, res: Response) {
     return {
       id: p.id,
       name: getLocalizedText(p.name, lang),
-      names: p.name,
+      names: parseJsonIfNeeded(p.name),
       description: getLocalizedText(p.description, lang),
-      descriptions: p.description,
+      descriptions: parseJsonIfNeeded(p.description),
       category: p.category_id
         ? { id: p.category_id, name: getLocalizedText(p.category_name, lang) }
         : null,
@@ -271,9 +271,9 @@ export async function getProductById(req: Request, res: Response) {
   const product = {
     id: p.id,
     name: getLocalizedText(p.name, lang),
-    names: p.name,
+    names: parseJsonIfNeeded(p.name),
     description: getLocalizedText(p.description, lang),
-    descriptions: p.description,
+    descriptions: parseJsonIfNeeded(p.description),
     category: p.category_id
       ? { id: p.category_id, name: getLocalizedText(p.category_name, lang) }
       : null,
