@@ -1,4 +1,4 @@
-import { mysqlTable, char, json, varchar, text, boolean, int, timestamp } from "drizzle-orm/mysql-core";
+import { mysqlTable, char, json, varchar, text, boolean, int, decimal, timestamp } from "drizzle-orm/mysql-core";
 import { sql, relations } from "drizzle-orm";
 import { categories } from "./categories";
 import { brands } from "./brands";
@@ -36,6 +36,7 @@ export const products = mysqlTable("products", {
   free_shipping: boolean("free_shipping").default(false).notNull(),
   shipping_days: int("shipping_days").default(0).notNull(),
   stock: int("stock").default(0).notNull(),
+  price: decimal("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
   gallery: json("gallery").$type<string[]>(),
   published: boolean("published").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),

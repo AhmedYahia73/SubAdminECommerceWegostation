@@ -520,6 +520,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "free_shipping", definition: "BOOLEAN NOT NULL DEFAULT 0" },
       { name: "shipping_days", definition: "INT NOT NULL DEFAULT 0" },
       { name: "stock", definition: "INT NOT NULL DEFAULT 0" },
+      { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
       { name: "gallery", definition: "JSON NULL" },
       { name: "published", definition: "BOOLEAN NOT NULL DEFAULT 1" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
@@ -543,6 +544,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`free_shipping\` BOOLEAN NOT NULL DEFAULT 0,
         \`shipping_days\` INT NOT NULL DEFAULT 0,
         \`stock\` INT NOT NULL DEFAULT 0,
+        \`price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
         \`gallery\` JSON NULL,
         \`published\` BOOLEAN NOT NULL DEFAULT 1,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -777,6 +779,71 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`status\` BOOLEAN NOT NULL DEFAULT 1,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 29. Order Cart (order_cart)
+  {
+    name: "order_cart",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
+      { name: "discount", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
+      { name: "tax", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
+      { name: "final_price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
+      { name: "customer_id", definition: "CHAR(36) NULL" },
+      { name: "unique_key", definition: "VARCHAR(255) NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`order_cart\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
+        \`discount\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
+        \`tax\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
+        \`final_price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
+        \`customer_id\` CHAR(36) NULL,
+        \`unique_key\` VARCHAR(255) NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_order_cart_customer_${db}\` FOREIGN KEY (\`customer_id\`) REFERENCES \`${db}\`.\`customer\` (\`id\`) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 30. Order Product (order_product)
+  {
+    name: "order_product",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "order_cart_id", definition: "CHAR(36) NOT NULL" },
+      { name: "product_id", definition: "CHAR(36) NOT NULL" },
+      { name: "value_ids", definition: "JSON NOT NULL" },
+      { name: "quantity", definition: "INT NOT NULL DEFAULT 1" },
+      { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
+      { name: "discount", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
+      { name: "tax", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
+      { name: "final_price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`order_product\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`order_cart_id\` CHAR(36) NOT NULL,
+        \`product_id\` CHAR(36) NOT NULL,
+        \`value_ids\` JSON NOT NULL,
+        \`quantity\` INT NOT NULL DEFAULT 1,
+        \`price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
+        \`discount\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
+        \`tax\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
+        \`final_price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_op_cart_${db}\` FOREIGN KEY (\`order_cart_id\`) REFERENCES \`${db}\`.\`order_cart\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_op_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },

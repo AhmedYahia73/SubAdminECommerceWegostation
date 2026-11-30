@@ -1,0 +1,41 @@
+import z from "zod";
+
+const paginationFields = {
+  page: z.string().regex(/^\d+$/).optional(),
+  limit: z.string().regex(/^\d+$/).optional(),
+  lang: z.string().min(1).optional(),
+};
+
+export const userPaginationQuerySchema = z.object({
+  query: z.object(paginationFields),
+});
+
+export const userProductsQuerySchema = z.object({
+  query: z.object({
+    ...paginationFields,
+    category_id: z.string().uuid("Invalid category ID").optional(),
+  }),
+});
+
+export const userProductIdParamSchema = z.object({
+  params: z.object({
+    id: z.string({ required_error: "Product ID is required" }).uuid("Invalid product ID"),
+  }),
+  query: z.object({
+    lang: z.string().min(1).optional(),
+  }),
+});
+
+export const userProductVariantSchema = z.object({
+  body: z.object({
+    product_id: z.string({ required_error: "Product ID is required" }).uuid("Invalid product ID"),
+    value_ids: z
+      .array(z.string().uuid("Invalid value ID"), {
+        required_error: "value_ids array is required",
+      })
+      .min(1, "At least one value ID is required"),
+  }),
+  query: z.object({
+    lang: z.string().min(1).optional(),
+  }),
+});

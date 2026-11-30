@@ -1,3 +1,22 @@
+import { Request } from "express";
+
+/**
+ * Extracts requested language from query (?lang=), header (lang), or body (lang).
+ */
+export function extractLang(req: Request): string | undefined {
+  const queryLang = typeof req.query?.lang === "string" ? req.query.lang.trim() : "";
+  if (queryLang) return queryLang;
+
+  const headerLang = typeof req.headers?.lang === "string" ? req.headers.lang.trim() : "";
+  if (headerLang) return headerLang;
+
+  const bodyLang =
+    req.body && typeof req.body.lang === "string" ? req.body.lang.trim() : "";
+  if (bodyLang) return bodyLang;
+
+  return undefined;
+}
+
 /**
  * Resolves localized text from a JSON translation object.
  * Returns text in the requested language, or falls back to defaultLang or the first available language key.
