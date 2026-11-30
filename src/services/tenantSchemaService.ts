@@ -853,6 +853,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "orders",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "order_number", definition: "INT NOT NULL AUTO_INCREMENT UNIQUE" },
       { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
       { name: "discount", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
       { name: "tax", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
@@ -867,6 +868,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "address_id", definition: "CHAR(36) NOT NULL" },
       { name: "receipt", definition: "VARCHAR(500) NULL" },
       { name: "status", definition: "ENUM('pending', 'approve', 'reject', 'faild', 'canceled', 'returned') NOT NULL DEFAULT 'pending'" },
+      { name: "reject_reason", definition: "TEXT NULL" },
       { name: "is_guest", definition: "BOOLEAN NOT NULL DEFAULT 1" },
       { name: "shiping", definition: "VARCHAR(255) NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
@@ -875,6 +877,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`orders\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`order_number\` INT NOT NULL AUTO_INCREMENT UNIQUE,
         \`price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
         \`discount\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
         \`tax\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
@@ -889,6 +892,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`address_id\` CHAR(36) NOT NULL,
         \`receipt\` VARCHAR(500) NULL,
         \`status\` ENUM('pending', 'approve', 'reject', 'faild', 'canceled', 'returned') NOT NULL DEFAULT 'pending',
+        \`reject_reason\` TEXT NULL,
         \`is_guest\` BOOLEAN NOT NULL DEFAULT 1,
         \`shiping\` VARCHAR(255) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

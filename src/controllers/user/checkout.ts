@@ -355,21 +355,22 @@ export async function checkout(req: Request, res: Response) {
       await recordTenantCheckoutOrder(req.tenant.id);
     }
 
+    const [createdOrder] = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
     // 9. Create Notification & emit Real-Time Socket events to Admin
     const notificationId = randomUUID();
-    const notificationBody = `Customer ${notificationCustomerName} placed a new order (#${orderId}) totaling ${totalFinalPrice.toFixed(2)}.`;
+    const orderNumberLabel = createdOrder?.order_number ?? orderId;
+    const notificationBody = `Customer ${notificationCustomerName} placed a new order (#${orderNumberLabel}) totaling ${totalFinalPrice.toFixed(2)}.`;
 
     await db.insert(notifications).values({
       id: notificationId,
       body: notificationBody,
       is_read: false,
     });
-
-    const [createdOrder] = await db
-      .select()
-      .from(orders)
-      .where(eq(orders.id, orderId))
-      .limit(1);
 
     const [createdNotification] = await db
       .select()
@@ -379,6 +380,7 @@ export async function checkout(req: Request, res: Response) {
 
     emitNewOrder(req.subdomain, {
       id: orderId,
+      order_number: createdOrder?.order_number ?? null,
       price: totalPrice,
       discount: totalDiscount,
       tax: totalTax,
@@ -390,6 +392,7 @@ export async function checkout(req: Request, res: Response) {
       receipt: resolvedReceipt,
       customer_name: notificationCustomerName,
       status: orderStatus,
+      reject_reason: null,
       is_guest: isGuest,
       shiping: resolvedShipping,
       createdAt: createdOrder?.createdAt || new Date(),
@@ -409,6 +412,7 @@ export async function checkout(req: Request, res: Response) {
         payment_url: gatewayResult?.payment_url ?? null,
         order: {
           id: orderId,
+          order_number: createdOrder?.order_number ?? null,
           price: totalPrice,
           discount: totalDiscount,
           tax: totalTax,
@@ -423,6 +427,7 @@ export async function checkout(req: Request, res: Response) {
           address_id: resolvedAddressId,
           receipt: resolvedReceipt,
           status: orderStatus,
+          reject_reason: null,
           is_guest: isGuest,
           shiping: resolvedShipping,
         },

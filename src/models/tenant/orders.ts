@@ -1,8 +1,10 @@
 import {
   mysqlTable,
   char,
+  int,
   decimal,
   varchar,
+  text,
   boolean,
   mysqlEnum,
   timestamp,
@@ -17,6 +19,7 @@ export const orders = mysqlTable("orders", {
   id: char("id", { length: 36 })
     .primaryKey()
     .default(sql`(UUID())`),
+  order_number: int("order_number").autoincrement().notNull().unique(),
   price: decimal("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
   discount: decimal("discount", { precision: 10, scale: 2 }).default("0.00").notNull(),
   tax: decimal("tax", { precision: 10, scale: 2 }).default("0.00").notNull(),
@@ -47,6 +50,7 @@ export const orders = mysqlTable("orders", {
   ])
     .default("pending")
     .notNull(),
+  reject_reason: text("reject_reason"),
   is_guest: boolean("is_guest").default(true).notNull(),
   shiping: varchar("shiping", { length: 255 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),

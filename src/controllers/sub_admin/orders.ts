@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { and, desc, eq, inArray, sql, SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lte, ne, or, sql, SQL } from "drizzle-orm";
 import {
   addresses,
   attributes,
@@ -12,11 +12,10 @@ import {
   values,
   zones,
 } from "../../models/schema";
-import { NotFound } from "../../Errors";
+import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getGoogleMapsUrl, getLocalizedText } from "../../utils/localization";
 import { buildPaginationMeta, getPaginationParams } from "../../utils/pagination";
-import { parseValueIds } from "../../utils/pricing";
 
 function resolveReceiptLink(req: Request, receipt: string | null): string | null {
   if (!receipt) return null;
@@ -27,35 +26,95 @@ function resolveReceiptLink(req: Request, receipt: string | null): string | null
   return `${req.protocol}://${req.get("host")}/${clean}`;
 }
 
-// 1. Fetch All Orders (Paginated, localized via required ?lang=)
-export async function getAllOrders(req: Request, res: Response) {
+function parseDateBound(raw: string, bound: "start" | "end"): Date {
+  const trimmed = raw.trim();
+  const parsed = new Date(trimmed);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    if (bound === "start") {
+      parsed.setUTCHours(0, 0, 0, 0);
+    } else {
+      parsed.setUTCHours(23, 59, 59, 999);
+    }
+  }
+  return parsed;
+}
+
+type VisibleOrderStatus = "pending" | "approve" | "reject" | "canceled" | "returned";
+
+const VISIBLE_ORDER_STATUSES: VisibleOrderStatus[] = [
+  "pending",
+  "approve",
+  "reject",
+  "canceled",
+  "returned",
+];
+
+// Shared handler for fetching orders with search, filters, and mandatory exclusion of "faild" orders
+async function fetchOrdersWithFilters(
+  req: Request,
+  res: Response,
+  forcedStatus?: VisibleOrderStatus
+) {
   const db = req.db;
   const lang = String(req.query.lang).trim();
-  const statusFilter = req.query.status as
-    | "pending"
-    | "approve"
-    | "reject"
-    | "faild"
-    | "canceled"
-    | "returned"
-    | undefined;
+  const statusFilter = forcedStatus ?? (req.query.status as VisibleOrderStatus | undefined);
+  const dateFrom = typeof req.query.date_from === "string" ? req.query.date_from.trim() : "";
+  const dateTo = typeof req.query.date_to === "string" ? req.query.date_to.trim() : "";
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  const customerId = typeof req.query.customer_id === "string" ? req.query.customer_id.trim() : "";
+  const paymentMethod =
+    typeof req.query.payment_method === "string" ? req.query.payment_method.trim() : "";
+  const paymentMethodId =
+    typeof req.query.payment_method_id === "string" ? req.query.payment_method_id.trim() : "";
+
   const { page, limit, offset } = getPaginationParams(req);
 
-  const conditions: SQL[] = [];
+  // Never expose "faild" orders in admin fetches (reserved for callback conversion)
+  const conditions: SQL[] = [ne(orders.status, "faild")];
   if (statusFilter) {
     conditions.push(eq(orders.status, statusFilter));
   }
-  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  if (dateFrom) {
+    conditions.push(gte(orders.createdAt, parseDateBound(dateFrom, "start")));
+  }
+  if (dateTo) {
+    conditions.push(lte(orders.createdAt, parseDateBound(dateTo, "end")));
+  }
+  if (customerId) {
+    conditions.push(eq(orders.customer_id, customerId));
+  }
+  if (paymentMethod) {
+    conditions.push(eq(orders.payment_method, paymentMethod));
+  }
+  if (paymentMethodId) {
+    conditions.push(eq(orders.payment_method_id, paymentMethodId));
+  }
+  if (search) {
+    const pattern = `%${search}%`;
+    conditions.push(
+      or(
+        like(orders.customer_name, pattern),
+        like(orders.customer_phone, pattern),
+        like(customers.name, pattern),
+        like(customers.phone, pattern),
+        sql`CAST(${orders.order_number} AS CHAR) LIKE ${pattern}`
+      )!
+    );
+  }
+
+  const whereClause = and(...conditions);
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })
     .from(orders)
+    .leftJoin(customers, eq(orders.customer_id, customers.id))
     .where(whereClause);
   const total = Number(countResult?.total || 0);
 
   const rows = await db
     .select({
       id: orders.id,
+      order_number: orders.order_number,
       price: orders.price,
       discount: orders.discount,
       tax: orders.tax,
@@ -69,10 +128,14 @@ export async function getAllOrders(req: Request, res: Response) {
       is_guest: orders.is_guest,
       order_customer_name: orders.customer_name,
       order_customer_phone: orders.customer_phone,
+      customer_id: orders.customer_id,
       customer_name: customers.name,
       customer_phone: customers.phone,
       status: orders.status,
+      reject_reason: orders.reject_reason,
       shiping: orders.shiping,
+      createdAt: orders.createdAt,
+      updatedAt: orders.updatedAt,
     })
     .from(orders)
     .leftJoin(paymentMethods, eq(orders.payment_method_id, paymentMethods.id))
@@ -84,6 +147,7 @@ export async function getAllOrders(req: Request, res: Response) {
 
   const formatted = rows.map((row) => ({
     id: row.id,
+    order_number: row.order_number,
     price: Number(row.price),
     discount: Number(row.discount),
     tax: Number(row.tax),
@@ -98,11 +162,15 @@ export async function getAllOrders(req: Request, res: Response) {
         }
       : null,
     receipt: resolveReceiptLink(req, row.receipt),
+    customer_id: row.customer_id ?? null,
     customer_name: row.is_guest ? row.order_customer_name : row.customer_name ?? null,
     customer_phone: row.is_guest ? row.order_customer_phone : row.customer_phone ?? null,
     status: row.status,
+    reject_reason: row.reject_reason ?? null,
     is_guest: row.is_guest,
     shiping: row.shiping,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   }));
 
   return SuccessResponse(
@@ -115,7 +183,98 @@ export async function getAllOrders(req: Request, res: Response) {
   );
 }
 
-// 2. Get Order By ID with exact fields, address + map link, and products + attributes/values
+// 1. Fetch All Visible Orders (excludes "faild")
+export async function getAllOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res);
+}
+
+// 1.1 Dedicated Status-Filtered Order Endpoints
+export async function getPendingOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res, "pending");
+}
+
+export async function getApprovedOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res, "approve");
+}
+
+export async function getRejectedOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res, "reject");
+}
+
+export async function getCanceledOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res, "canceled");
+}
+
+export async function getReturnedOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res, "returned");
+}
+
+// 1.2 Order Counts by Visible Statuses (excludes "faild")
+export async function getOrderStatusCounts(req: Request, res: Response) {
+  const db = req.db;
+
+  const rows = await db
+    .select({
+      status: orders.status,
+      total: sql<number>`count(*)`,
+    })
+    .from(orders)
+    .where(inArray(orders.status, VISIBLE_ORDER_STATUSES))
+    .groupBy(orders.status);
+
+  const counts: Record<VisibleOrderStatus, number> = {
+    pending: 0,
+    approve: 0,
+    reject: 0,
+    canceled: 0,
+    returned: 0,
+  };
+
+  for (const row of rows) {
+    if (row.status in counts) {
+      counts[row.status as VisibleOrderStatus] = Number(row.total || 0);
+    }
+  }
+
+  return SuccessResponse(res, { counts }, 200);
+}
+
+// 2. Unpaginated Filter Lists for Orders (payment_methods localized by ?lang=, customers id/name/phone)
+export async function getOrderLists(req: Request, res: Response) {
+  const db = req.db;
+  const lang = typeof req.query.lang === "string" ? req.query.lang.trim() : undefined;
+
+  const paymentMethodsRaw = await db
+    .select({
+      id: paymentMethods.id,
+      name: paymentMethods.name,
+    })
+    .from(paymentMethods);
+
+  const paymentMethodsList = paymentMethodsRaw.map((pm) => ({
+    id: pm.id,
+    name: getLocalizedText(pm.name, lang),
+  }));
+
+  const customersList = await db
+    .select({
+      id: customers.id,
+      name: customers.name,
+      phone: customers.phone,
+    })
+    .from(customers);
+
+  return SuccessResponse(
+    res,
+    {
+      payment_methods: paymentMethodsList,
+      customers: customersList,
+    },
+    200
+  );
+}
+
+// 3. Get Order By ID with exact fields, address + map link, and products + attributes/values
 export async function getOrderById(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
@@ -124,6 +283,7 @@ export async function getOrderById(req: Request, res: Response) {
   const [row] = await db
     .select({
       id: orders.id,
+      order_number: orders.order_number,
       price: orders.price,
       discount: orders.discount,
       tax: orders.tax,
@@ -137,10 +297,14 @@ export async function getOrderById(req: Request, res: Response) {
       is_guest: orders.is_guest,
       order_customer_name: orders.customer_name,
       order_customer_phone: orders.customer_phone,
+      customer_id: orders.customer_id,
       customer_name: customers.name,
       customer_phone: customers.phone,
       status: orders.status,
+      reject_reason: orders.reject_reason,
       shiping: orders.shiping,
+      createdAt: orders.createdAt,
+      updatedAt: orders.updatedAt,
       city_id: cities.id,
       city_name: cities.name,
       zone_id: zones.id,
@@ -159,7 +323,7 @@ export async function getOrderById(req: Request, res: Response) {
     .leftJoin(addresses, eq(orders.address_id, addresses.id))
     .leftJoin(cities, eq(addresses.city_id, cities.id))
     .leftJoin(zones, eq(addresses.zone_id, zones.id))
-    .where(eq(orders.id, id))
+    .where(and(eq(orders.id, id), ne(orders.status, "faild")))
     .limit(1);
 
   if (!row) throw new NotFound("Order not found");
@@ -180,7 +344,7 @@ export async function getOrderById(req: Request, res: Response) {
     .where(eq(orderItems.order_id, id));
 
   const allValueIds = Array.from(
-    new Set(items.flatMap((item) => parseValueIds(item.value_ids)))
+    new Set(items.flatMap((item) => (Array.isArray(item.value_ids) ? item.value_ids : [])))
   );
 
   const valueAttrRows =
@@ -200,7 +364,7 @@ export async function getOrderById(req: Request, res: Response) {
   const valueAttrMap = new Map(valueAttrRows.map((v) => [v.value_id, v]));
 
   const formattedProducts = items.map((item) => {
-    const valIds = parseValueIds(item.value_ids);
+    const valIds = Array.isArray(item.value_ids) ? item.value_ids : [];
     return {
       id: item.product_id,
       name: getLocalizedText(item.product_name, lang),
@@ -228,6 +392,7 @@ export async function getOrderById(req: Request, res: Response) {
     {
       order: {
         id: row.id,
+        order_number: row.order_number,
         price: Number(row.price),
         discount: Number(row.discount),
         tax: Number(row.tax),
@@ -242,6 +407,7 @@ export async function getOrderById(req: Request, res: Response) {
             }
           : null,
         receipt: resolveReceiptLink(req, row.receipt),
+        customer_id: row.customer_id ?? null,
         customer_name: row.is_guest ? row.order_customer_name : row.customer_name ?? null,
         customer_phone: row.is_guest ? row.order_customer_phone : row.customer_phone ?? null,
         address: {
@@ -261,8 +427,11 @@ export async function getOrderById(req: Request, res: Response) {
           map_url: getGoogleMapsUrl(row.lat, row.lng),
         },
         status: row.status,
+        reject_reason: row.reject_reason ?? null,
         is_guest: row.is_guest,
         shiping: row.shiping,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
         products: formattedProducts,
       },
     },
@@ -270,13 +439,19 @@ export async function getOrderById(req: Request, res: Response) {
   );
 }
 
-// 3. Update Order Status
+// 4. Update Order Status (requires reject_reason when status is canceled or reject)
 export async function updateOrderStatus(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { status } = req.body as {
+  const { status, reject_reason } = req.body as {
     status: "pending" | "approve" | "reject" | "faild" | "canceled" | "returned";
+    reject_reason?: string | null;
   };
+
+  const trimmedReason = typeof reject_reason === "string" ? reject_reason.trim() : "";
+  if ((status === "canceled" || status === "reject") && !trimmedReason) {
+    throw new BadRequest("reject_reason is required when status is canceled or reject");
+  }
 
   const [existing] = await db
     .select({ id: orders.id })
@@ -286,7 +461,24 @@ export async function updateOrderStatus(req: Request, res: Response) {
 
   if (!existing) throw new NotFound("Order not found");
 
-  await db.update(orders).set({ status }).where(eq(orders.id, id));
+  const resolvedRejectReason =
+    status === "canceled" || status === "reject" ? trimmedReason : null;
 
-  return SuccessResponse(res, { message: "Order status updated successfully", status }, 200);
+  await db
+    .update(orders)
+    .set({
+      status,
+      reject_reason: resolvedRejectReason,
+    })
+    .where(eq(orders.id, id));
+
+  return SuccessResponse(
+    res,
+    {
+      message: "Order status updated successfully",
+      status,
+      reject_reason: resolvedRejectReason,
+    },
+    200
+  );
 }

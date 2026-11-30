@@ -1,16 +1,44 @@
 import z from "zod";
 
+const dateStringSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .refine((val) => !Number.isNaN(Date.parse(val)), {
+    message: "Invalid date/datetime format",
+  });
+
+const orderFilterFields = {
+  lang: z
+    .string({ required_error: "lang is required" })
+    .trim()
+    .min(1, "lang is required"),
+  page: z.string().regex(/^\d+$/).optional(),
+  limit: z.string().regex(/^\d+$/).optional(),
+  date_from: dateStringSchema.optional(),
+  date_to: dateStringSchema.optional(),
+  search: z.string().trim().optional(),
+  customer_id: z.string().uuid("Invalid customer_id").optional(),
+  payment_method: z.string().trim().min(1).optional(),
+  payment_method_id: z.string().uuid("Invalid payment_method_id").optional(),
+};
+
 export const getOrdersQuerySchema = z.object({
   query: z.object({
-    lang: z
-      .string({ required_error: "lang is required" })
-      .trim()
-      .min(1, "lang is required"),
-    page: z.string().regex(/^\d+$/).optional(),
-    limit: z.string().regex(/^\d+$/).optional(),
+    ...orderFilterFields,
     status: z
-      .enum(["pending", "approve", "reject", "faild", "canceled", "returned"])
+      .enum(["pending", "approve", "reject", "canceled", "returned"])
       .optional(),
+  }),
+});
+
+export const getOrdersByStatusQuerySchema = z.object({
+  query: z.object(orderFilterFields),
+});
+
+export const getOrderListsQuerySchema = z.object({
+  query: z.object({
+    lang: z.string().trim().min(1).optional(),
   }),
 });
 
@@ -30,9 +58,23 @@ export const updateOrderStatusSchema = z.object({
   params: z.object({
     id: z.string({ required_error: "Order ID is required" }).uuid("Invalid order ID"),
   }),
-  body: z.object({
-    status: z.enum(["pending", "approve", "reject", "faild", "canceled", "returned"], {
-      required_error: "status is required",
+  body: z
+    .object({
+      status: z.enum(["pending", "approve", "reject", "faild", "canceled", "returned"], {
+        required_error: "status is required",
+      }),
+      reject_reason: z.string().trim().optional().nullable(),
+    })
+    .superRefine((data, ctx) => {
+      if (
+        (data.status === "canceled" || data.status === "reject") &&
+        (!data.reject_reason || data.reject_reason.trim().length === 0)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["reject_reason"],
+          message: "reject_reason is required when status is canceled or reject",
+        });
+      }
     }),
-  }),
 });
