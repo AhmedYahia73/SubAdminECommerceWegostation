@@ -15,7 +15,7 @@ import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
-import { randomUUID } from "crypto";
+import { randomInt, randomUUID } from "crypto";
 
 // 1. Get All Products with Localized Relations & Variants (Paginated)
 export async function getAllProducts(req: Request, res: Response) {
@@ -606,4 +606,30 @@ export async function bulkDeleteProducts(req: Request, res: Response) {
     },
     200
   );
+}
+
+// 7. Generate Unique Random Product SKU (Admin only)
+export async function generateProductSku(req: Request, res: Response) {
+  const db = req.db;
+  let sku = "";
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = String(randomInt(10000000, 100000000));
+    const [existing] = await db
+      .select({ id: productValues.id })
+      .from(productValues)
+      .where(eq(productValues.sku, candidate))
+      .limit(1);
+
+    if (!existing) {
+      sku = candidate;
+      break;
+    }
+  }
+
+  if (!sku) {
+    sku = `${Date.now()}${randomInt(100, 1000)}`;
+  }
+
+  return SuccessResponse(res, { sku }, 200);
 }

@@ -79,6 +79,19 @@
 - **في الاستجابة (`GET /api/sub_admin/products` و`GET /api/sub_admin/products/:id`)**:
   - أصبح كائن المنتج يحتوي على `"price": "1500.00"` بجانب باقي حقول المنتج.
 
+### 3.3 توليد SKU عشوائي للمنتج — `GET /api/sub_admin/products/generate-sku`
+- **Headers**: `x-subdomain`, `Authorization: Bearer <admin_token>`
+- **الوصف**: يولّد رقماً عشوائياً من 8 أرقام غير مكرر في جدول `product_values` ويرجعه للفرونت لاستخدامه كـ `sku`.
+- **Response (`200 OK`)**:
+```json
+{
+  "success": true,
+  "data": {
+    "sku": "48291057"
+  }
+}
+```
+
 ---
 
 ## 4. إدارة الطلبات (`Orders`)

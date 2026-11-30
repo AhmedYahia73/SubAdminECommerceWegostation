@@ -8,6 +8,7 @@ import {
   updateProduct,
   deleteProduct,
   bulkDeleteProducts,
+  generateProductSku,
 } from "../../controllers/sub_admin/products";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
@@ -33,6 +34,7 @@ router.delete("/bulk", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(
 router.get("/", checkOnlyAdmin(), catchAsync(getAllProducts));
 router.get("/lists", checkOnlyAdmin(), catchAsync(getProductLists));
 router.get("/select", checkOnlyAdmin(), catchAsync(getProductsSelection));
+router.get("/generate-sku", checkOnlyAdmin(), catchAsync(generateProductSku));
 router.get("/:id", checkOnlyAdmin(), validate(productIdParamSchema), catchAsync(getProductById));
 router.post("/", checkOnlyAdmin(), productUpload, validate(createProductSchema), catchAsync(createProduct));
 router.put("/:id", checkOnlyAdmin(), productUpload, validate(updateProductSchema), catchAsync(updateProduct));
