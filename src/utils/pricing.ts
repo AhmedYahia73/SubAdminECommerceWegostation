@@ -2,6 +2,7 @@ import { MySql2Database } from "drizzle-orm/mysql2";
 import { eq, inArray } from "drizzle-orm";
 import * as tenantSchema from "../models/schema";
 import { taxes, discounts, flashDiscounts, productValues } from "../models/schema";
+import { parseJsonIfNeeded } from "./localization";
 
 export interface PricingRule {
   type: "percentage" | "value";
@@ -85,11 +86,19 @@ export function calculateProductPricing(
 }
 
 /**
+ * Safely parses a JSON or array value_ids field into a clean string[] preserving order.
+ */
+export function parseValueIds(valueIds: unknown): string[] {
+  const parsed = parseJsonIfNeeded(valueIds);
+  if (!Array.isArray(parsed)) return [];
+  return parsed.map((id) => String(id).trim()).filter(Boolean);
+}
+
+/**
  * Normalizes an array of value IDs for order-independent set comparison.
  */
 export function normalizeValueIds(valueIds: unknown): string[] {
-  if (!Array.isArray(valueIds)) return [];
-  return Array.from(new Set(valueIds.map((id) => String(id).trim()).filter(Boolean))).sort();
+  return Array.from(new Set(parseValueIds(valueIds))).sort();
 }
 
 export function areValueIdSetsEqual(a: unknown, b: unknown): boolean {

@@ -23,6 +23,7 @@ import {
   calculateProductPricing,
   findMatchingVariant,
   loadPricingMapsForProducts,
+  parseValueIds,
 } from "../../utils/pricing";
 
 type ProductCardRow = {
@@ -271,6 +272,8 @@ export async function getUserProductById(req: Request, res: Response) {
     }
   }
 
+  const galleryRaw = parseJsonIfNeeded(p.gallery);
+
   return SuccessResponse(
     res,
     {
@@ -278,7 +281,7 @@ export async function getUserProductById(req: Request, res: Response) {
         id: p.id,
         name: getLocalizedText(p.name, lang),
         image: p.image,
-        gallery: p.gallery || [],
+        gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
         ...pricing,
         attributes: Array.from(attrMap.values()),
       },
@@ -317,7 +320,7 @@ export async function getUserProductVariant(req: Request, res: Response) {
     p.discount_id ? discountMap.get(p.discount_id) : null
   );
 
-  const variantValueIds = Array.isArray(variant.value_ids) ? variant.value_ids : [];
+  const variantValueIds = parseValueIds(variant.value_ids);
   const valueRows =
     variantValueIds.length > 0
       ? await db
@@ -407,7 +410,13 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
       : [];
 
   const formatted = allProducts.map((p) => {
-    const variants = allVariants.filter((v) => v.product_id === p.id);
+    const variants = allVariants
+      .filter((v) => v.product_id === p.id)
+      .map((v) => ({
+        ...v,
+        value_ids: parseValueIds(v.value_ids),
+      }));
+    const galleryRaw = parseJsonIfNeeded(p.gallery);
     return {
       id: p.id,
       name: getLocalizedText(p.name, lang),
@@ -436,7 +445,7 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
       stock: p.stock,
       price: p.price,
       image: p.image,
-      gallery: p.gallery || [],
+      gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
       published: p.published,
       variants,
       createdAt: p.createdAt,

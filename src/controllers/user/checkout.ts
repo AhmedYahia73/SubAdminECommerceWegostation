@@ -17,7 +17,7 @@ import {
 import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { findCartByOwner, resolveCartOwner } from "../../utils/cartOwner";
-import { round2 } from "../../utils/pricing";
+import { parseValueIds, round2 } from "../../utils/pricing";
 import { emitNewNotification, emitNewOrder } from "../../utils/socket";
 
 async function cleanupUploadedFile(req: Request) {
@@ -259,7 +259,7 @@ export async function checkout(req: Request, res: Response) {
       await db.insert(orderItems).values({
         order_id: orderId,
         product_id: item.product_id,
-        value_ids: Array.isArray(item.value_ids) ? item.value_ids : [],
+        value_ids: parseValueIds(item.value_ids),
         quantity: item.quantity,
         price: item.price,
         discount: item.discount,

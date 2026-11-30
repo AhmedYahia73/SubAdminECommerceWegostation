@@ -19,6 +19,7 @@ import {
   findMatchingVariant,
   loadPricingMapsForProducts,
   normalizeValueIds,
+  parseValueIds,
   round2,
 } from "../../utils/pricing";
 
@@ -156,7 +157,7 @@ async function formatCartPayload(
     .where(eq(orderProduct.order_cart_id, cartId));
 
   const allValueIds = Array.from(
-    new Set(items.flatMap((item) => (Array.isArray(item.value_ids) ? item.value_ids : [])))
+    new Set(items.flatMap((item) => parseValueIds(item.value_ids)))
   );
 
   const valueRows =
@@ -178,7 +179,7 @@ async function formatCartPayload(
       customer_id: cart.customer_id,
       unique_key: cart.unique_key,
       order_products: items.map((item) => {
-        const valIds = Array.isArray(item.value_ids) ? item.value_ids : [];
+        const valIds = parseValueIds(item.value_ids);
         return {
           id: item.id,
           product_id: item.product_id,
@@ -301,11 +302,7 @@ export async function updateCartItem(req: Request, res: Response) {
 
   const nextQty = quantity ?? existing.quantity;
   const nextValueIds =
-    value_ids !== undefined
-      ? value_ids
-      : Array.isArray(existing.value_ids)
-      ? existing.value_ids
-      : [];
+    value_ids !== undefined ? value_ids : parseValueIds(existing.value_ids);
 
   const computed = await computeOrderProductTotals(
     db,
