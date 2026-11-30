@@ -134,6 +134,7 @@ async function fetchOrdersWithFilters(
       status: orders.status,
       reject_reason: orders.reject_reason,
       shiping: orders.shiping,
+      shipping_tracking_number: orders.shipping_tracking_number,
       createdAt: orders.createdAt,
       updatedAt: orders.updatedAt,
     })
@@ -169,6 +170,7 @@ async function fetchOrdersWithFilters(
     reject_reason: row.reject_reason ?? null,
     is_guest: row.is_guest,
     shiping: row.shiping,
+    shipping_tracking_number: row.shipping_tracking_number ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }));
@@ -303,6 +305,7 @@ export async function getOrderById(req: Request, res: Response) {
       status: orders.status,
       reject_reason: orders.reject_reason,
       shiping: orders.shiping,
+      shipping_tracking_number: orders.shipping_tracking_number,
       createdAt: orders.createdAt,
       updatedAt: orders.updatedAt,
       city_id: cities.id,
@@ -430,6 +433,7 @@ export async function getOrderById(req: Request, res: Response) {
         reject_reason: row.reject_reason ?? null,
         is_guest: row.is_guest,
         shiping: row.shiping,
+        shipping_tracking_number: row.shipping_tracking_number ?? null,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         products: formattedProducts,

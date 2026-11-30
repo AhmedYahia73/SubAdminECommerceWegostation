@@ -871,6 +871,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "reject_reason", definition: "TEXT NULL" },
       { name: "is_guest", definition: "BOOLEAN NOT NULL DEFAULT 1" },
       { name: "shiping", definition: "VARCHAR(255) NULL" },
+      { name: "shipping_tracking_number", definition: "VARCHAR(255) NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
     ],
@@ -895,6 +896,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`reject_reason\` TEXT NULL,
         \`is_guest\` BOOLEAN NOT NULL DEFAULT 1,
         \`shiping\` VARCHAR(255) NULL,
+        \`shipping_tracking_number\` VARCHAR(255) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT \`fk_orders_pm_${db}\` FOREIGN KEY (\`payment_method_id\`) REFERENCES \`${db}\`.\`payment_method\` (\`id\`) ON DELETE SET NULL,
@@ -954,6 +956,33 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`body\` TEXT NOT NULL,
         \`is_read\` BOOLEAN NOT NULL DEFAULT 0,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 34. Boosta Shipping Config (boosta)
+  {
+    name: "boosta",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "api_key", definition: "TEXT NOT NULL" },
+      { name: "business_location_id", definition: "VARCHAR(255) NULL" },
+      { name: "webhook_secret", definition: "TEXT NULL" },
+      { name: "environment", definition: "ENUM('Staging', 'Live') NOT NULL DEFAULT 'Live'" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`boosta\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`api_key\` TEXT NOT NULL,
+        \`business_location_id\` VARCHAR(255) NULL,
+        \`webhook_secret\` TEXT NULL,
+        \`environment\` ENUM('Staging', 'Live') NOT NULL DEFAULT 'Live',
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

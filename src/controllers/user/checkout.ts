@@ -25,6 +25,11 @@ import {
   initiateGatewayPayment,
   resolveGatewayName,
 } from "../../services/paymentGatewayService";
+import {
+  BostaDeliveryResult,
+  createBostaDelivery,
+  isBoostaShipping,
+} from "../../services/boostaService";
 
 async function cleanupUploadedFile(req: Request) {
   if (req.file?.path) {
@@ -136,11 +141,14 @@ export async function checkout(req: Request, res: Response) {
     let gatewayCustomerEmail: string | null = null;
     let gatewayCustomerPhone = "";
     let gatewayAddressInfo: {
+      city_id: string;
+      zone_id: string;
       building_num?: string | null;
       floor?: string | null;
       street?: string | null;
       address?: string | null;
-    } = {};
+      additional_data?: string | null;
+    } = { city_id: "", zone_id: "" };
     let pendingGuestAddressInsert: {
       id: string;
       city_id: string;
@@ -163,10 +171,13 @@ export async function checkout(req: Request, res: Response) {
       const [existingAddr] = await db
         .select({
           id: addresses.id,
+          city_id: addresses.city_id,
+          zone_id: addresses.zone_id,
           building_num: addresses.building_num,
           floor: addresses.floor,
           street: addresses.street,
           address: addresses.address,
+          additional_data: addresses.additional_data,
         })
         .from(addresses)
         .where(and(eq(addresses.id, address_id), eq(addresses.customer_id, owner.customerId!)))
@@ -200,10 +211,13 @@ export async function checkout(req: Request, res: Response) {
       gatewayCustomerEmail = customerRow.email;
       gatewayCustomerPhone = customerRow.phone;
       gatewayAddressInfo = {
+        city_id: existingAddr.city_id,
+        zone_id: existingAddr.zone_id,
         building_num: existingAddr.building_num,
         floor: existingAddr.floor,
         street: existingAddr.street,
         address: existingAddr.address,
+        additional_data: existingAddr.additional_data,
       };
     } else {
       const guestName = typeof customer_name === "string" ? customer_name.trim() : "";
@@ -252,10 +266,13 @@ export async function checkout(req: Request, res: Response) {
       notificationCustomerName = guestName;
       gatewayCustomerPhone = guestPhone;
       gatewayAddressInfo = {
+        city_id: address.city_id,
+        zone_id: address.zone_id,
         building_num: address.building_num,
         floor: address.floor,
         street: address.street,
         address: address.address,
+        additional_data: address.additional_data ?? null,
       };
     }
 
@@ -289,6 +306,7 @@ export async function checkout(req: Request, res: Response) {
 
     const orderId = randomUUID();
     let gatewayResult: GatewayInitiationResult | null = null;
+    let boostaResult: BostaDeliveryResult | null = null;
 
     if (gatewayName) {
       gatewayResult = await initiateGatewayPayment({
@@ -298,6 +316,23 @@ export async function checkout(req: Request, res: Response) {
         orderId,
         amount: totalFinalPrice,
         customer: {
+          name: notificationCustomerName,
+          phone: gatewayCustomerPhone,
+          email: gatewayCustomerEmail,
+        },
+        address: gatewayAddressInfo,
+      });
+    }
+
+    if (isBoostaShipping(resolvedShipping)) {
+      const totalItemsCount = cartItems.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
+      const isCod = normalizedPaymentMethod.toLowerCase() === "cash";
+      boostaResult = await createBostaDelivery({
+        db,
+        orderId,
+        codAmount: isCod ? totalFinalPrice : 0,
+        itemsCount: totalItemsCount,
+        receiver: {
           name: notificationCustomerName,
           phone: gatewayCustomerPhone,
           email: gatewayCustomerEmail,
@@ -331,6 +366,7 @@ export async function checkout(req: Request, res: Response) {
       status: orderStatus,
       is_guest: isGuest,
       shiping: resolvedShipping,
+      shipping_tracking_number: boostaResult?.tracking_number ?? null,
     });
 
     // 6. Move all OrderProduct items into OrderItems
@@ -395,6 +431,7 @@ export async function checkout(req: Request, res: Response) {
       reject_reason: null,
       is_guest: isGuest,
       shiping: resolvedShipping,
+      shipping_tracking_number: boostaResult?.tracking_number ?? null,
       createdAt: createdOrder?.createdAt || new Date(),
     });
 
@@ -410,6 +447,7 @@ export async function checkout(req: Request, res: Response) {
       {
         message: "Order placed successfully",
         payment_url: gatewayResult?.payment_url ?? null,
+        boosta_delivery: boostaResult,
         order: {
           id: orderId,
           order_number: createdOrder?.order_number ?? null,
@@ -430,6 +468,7 @@ export async function checkout(req: Request, res: Response) {
           reject_reason: null,
           is_guest: isGuest,
           shiping: resolvedShipping,
+          shipping_tracking_number: boostaResult?.tracking_number ?? null,
         },
       },
       201

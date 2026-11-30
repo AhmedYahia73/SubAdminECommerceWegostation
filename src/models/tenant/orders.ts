@@ -53,6 +53,7 @@ export const orders = mysqlTable("orders", {
   reject_reason: text("reject_reason"),
   is_guest: boolean("is_guest").default(true).notNull(),
   shiping: varchar("shiping", { length: 255 }),
+  shipping_tracking_number: varchar("shipping_tracking_number", { length: 255 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });
