@@ -1,32 +1,107 @@
 import { Request, Response } from "express";
 import crypto from "crypto";
-import { gedia, paymob, kashier, fawry } from "../../models/schema";
+import { eq, inArray } from "drizzle-orm";
+import { MySql2Database } from "drizzle-orm/mysql2";
+import * as tenantSchema from "../../models/schema";
+import { fawry, gedia, kashier, orders, paymob } from "../../models/schema";
+import { BadRequest, NotFound, UnauthorizedError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 
-function timingSafeHexEqual(expectedHex: string, receivedHex: string): boolean {
-  if (!expectedHex || !receivedHex) return false;
-  const expectedBuf = Buffer.from(expectedHex.toLowerCase(), "utf8");
-  const receivedBuf = Buffer.from(receivedHex.toLowerCase(), "utf8");
+function timingSafeStringEqual(expected: string, received: string, caseInsensitive = false): boolean {
+  if (!expected || !received) return false;
+  const a = caseInsensitive ? expected.toLowerCase() : expected;
+  const b = caseInsensitive ? received.toLowerCase() : received;
+  const expectedBuf = Buffer.from(a, "utf8");
+  const receivedBuf = Buffer.from(b, "utf8");
   return (
     expectedBuf.length === receivedBuf.length &&
     crypto.timingSafeEqual(expectedBuf, receivedBuf)
   );
 }
 
-function formatFawryAmount(value: unknown): string {
+function parseBool(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") return value.trim().toLowerCase() === "true";
+  return false;
+}
+
+function formatAmount2(value: unknown): string {
   if (value === undefined || value === null || value === "") return "";
   const num = Number(value);
   return Number.isFinite(num) ? num.toFixed(2) : "";
 }
 
+function toStringList(values: unknown[]): string[] {
+  return Array.from(
+    new Set(
+      values
+        .filter((v) => v !== undefined && v !== null && String(v).trim() !== "")
+        .map((v) => String(v).trim())
+    )
+  );
+}
+
+async function findOrderForCallback(
+  db: MySql2Database<typeof tenantSchema>,
+  candidateTransactionIds: unknown[],
+  fallbackOrderIds: unknown[]
+) {
+  const txIds = toStringList(candidateTransactionIds);
+  if (txIds.length > 0) {
+    const [byTx] = await db
+      .select()
+      .from(orders)
+      .where(inArray(orders.transaction_id, txIds))
+      .limit(1);
+    if (byTx) return byTx;
+  }
+
+  const orderIds = toStringList(fallbackOrderIds);
+  if (orderIds.length > 0) {
+    const [byId] = await db
+      .select()
+      .from(orders)
+      .where(inArray(orders.id, orderIds))
+      .limit(1);
+    if (byId) return byId;
+  }
+
+  return null;
+}
+
+async function applyCallbackOrderOutcome(
+  db: MySql2Database<typeof tenantSchema>,
+  order: typeof orders.$inferSelect,
+  outcome: "approve" | "faild" | "pending"
+): Promise<{ status: typeof orders.$inferSelect.status; alreadyProcessed: boolean }> {
+  if (outcome === "approve") {
+    if (order.status === "approve") {
+      return { status: "approve", alreadyProcessed: true };
+    }
+    await db.update(orders).set({ status: "approve" }).where(eq(orders.id, order.id));
+    return { status: "approve", alreadyProcessed: false };
+  }
+
+  if (outcome === "faild") {
+    if (order.status === "approve") {
+      return { status: "approve", alreadyProcessed: true };
+    }
+    if (order.status !== "faild") {
+      await db.update(orders).set({ status: "faild" }).where(eq(orders.id, order.id));
+    }
+    return { status: "faild", alreadyProcessed: order.status === "faild" };
+  }
+
+  return { status: order.status, alreadyProcessed: false };
+}
+
 function buildPaymobCallbackContext(req: Request): {
   concatenated: string;
-  transactionId: unknown;
-  orderId: unknown;
-  success: unknown;
+  transactionId: string | null;
+  paymobOrderId: string | null;
+  merchantOrderId: string | null;
   data: Record<string, any>;
 } {
-  // POST webhook sends nested `req.body.obj`
   if (req.body?.obj && typeof req.body.obj === "object") {
     const obj = req.body.obj as Record<string, any>;
     const concatenated = [
@@ -56,18 +131,23 @@ function buildPaymobCallbackContext(req: Request): {
 
     return {
       concatenated,
-      transactionId: obj.id ?? null,
-      orderId: obj.order?.id ?? null,
-      success: obj.success ?? null,
+      transactionId: obj.id !== undefined && obj.id !== null ? String(obj.id) : null,
+      paymobOrderId:
+        obj.order?.id !== undefined && obj.order?.id !== null ? String(obj.order.id) : null,
+      merchantOrderId:
+        obj.order?.merchant_order_id !== undefined && obj.order?.merchant_order_id !== null
+          ? String(obj.order.merchant_order_id)
+          : null,
       data: obj,
     };
   }
 
-  // GET redirect callback sends flat query params (`source_data.pan`, `order`, etc.)
   const query = (Object.keys(req.query || {}).length > 0
     ? req.query
     : req.body || {}) as Record<string, any>;
   const rawOrderId = query["order"] ?? query["order.id"] ?? query["order_id"] ?? null;
+  const rawMerchantOrderId = query["merchant_order_id"] ?? null;
+
   const concatenated = [
     query["amount_cents"],
     query["created_at"],
@@ -95,9 +175,9 @@ function buildPaymobCallbackContext(req: Request): {
 
   return {
     concatenated,
-    transactionId: query["id"] ?? null,
-    orderId: rawOrderId,
-    success: query["success"] ?? null,
+    transactionId: query["id"] !== undefined && query["id"] !== null ? String(query["id"]) : null,
+    paymobOrderId: rawOrderId !== null ? String(rawOrderId) : null,
+    merchantOrderId: rawMerchantOrderId !== null ? String(rawMerchantOrderId) : null,
     data: query,
   };
 }
@@ -105,13 +185,68 @@ function buildPaymobCallbackContext(req: Request): {
 // 1. Geidea Callback Handler (POST & GET)
 export async function gediaCallback(req: Request, res: Response) {
   const db = req.db;
-  const payload = { ...req.query, ...req.body };
+  const payload = { ...req.query, ...req.body } as Record<string, any>;
 
-  // Fetch tenant Geidea settings
-  const config = db ? await db.select().from(gedia).limit(1) : [];
-  const gediaSettings = config[0] || null;
+  const [gediaSettings] = await db.select().from(gedia).limit(1);
+  if (!gediaSettings || !gediaSettings.public_key || !gediaSettings.api_password) {
+    throw new BadRequest("Geidea configuration is not set up");
+  }
 
-  console.log(`[Geidea Callback - Subdomain: ${req.subdomain}] Received:`, payload);
+  const orderPayload =
+    payload.order && typeof payload.order === "object"
+      ? (payload.order as Record<string, any>)
+      : payload;
+
+  const receivedSignature = String(payload.signature ?? orderPayload.signature ?? "").trim();
+  if (!receivedSignature) {
+    throw new UnauthorizedError("Missing Geidea signature");
+  }
+
+  const orderAmount = formatAmount2(orderPayload.amount ?? payload.amount);
+  const orderCurrency = String(orderPayload.currency ?? payload.currency ?? "");
+  const geideaOrderId = String(orderPayload.orderId ?? payload.orderId ?? "");
+  const rawStatus = String(orderPayload.status ?? payload.status ?? "");
+  const merchantReferenceId = String(
+    orderPayload.merchantReferenceId ?? payload.merchantReferenceId ?? ""
+  );
+  const timeStamp = String(payload.timeStamp ?? orderPayload.timeStamp ?? payload.timestamp ?? "");
+  const sessionId = String(orderPayload.sessionId ?? payload.sessionId ?? "");
+
+  const stringToSign = `${gediaSettings.public_key}${orderAmount}${orderCurrency}${geideaOrderId}${rawStatus}${merchantReferenceId}${timeStamp}`;
+  const calculatedSignature = crypto
+    .createHmac("sha256", gediaSettings.api_password)
+    .update(stringToSign)
+    .digest("base64");
+
+  if (!timingSafeStringEqual(calculatedSignature, receivedSignature)) {
+    throw new UnauthorizedError("Invalid Geidea signature");
+  }
+
+  const order = await findOrderForCallback(
+    db,
+    [sessionId, geideaOrderId, merchantReferenceId],
+    [merchantReferenceId]
+  );
+  if (!order) {
+    throw new NotFound("Order not found for this Geidea transaction");
+  }
+
+  const normalizedStatus = rawStatus.trim().toLowerCase();
+  const detailedStatus = String(
+    orderPayload.detailedStatus ?? payload.detailedStatus ?? ""
+  )
+    .trim()
+    .toLowerCase();
+  const responseCode = String(orderPayload.responseCode ?? payload.responseCode ?? "").trim();
+
+  let outcome: "approve" | "faild" | "pending" = "pending";
+  if (normalizedStatus === "success" || detailedStatus === "paid" || responseCode === "000") {
+    outcome = "approve";
+  } else if (["failed", "expired", "cancelled", "canceled"].includes(normalizedStatus)) {
+    outcome = "faild";
+  }
+
+  const result = await applyCallbackOrderOutcome(db, order, outcome);
 
   return SuccessResponse(
     res,
@@ -119,9 +254,11 @@ export async function gediaCallback(req: Request, res: Response) {
       gateway: "gedia",
       subdomain: req.subdomain,
       received: true,
-      order_id: payload.orderId || payload.merchantReferenceId || null,
-      status: payload.status || payload.orderStatus || "SUCCESS",
-      configured: Boolean(gediaSettings),
+      verified: true,
+      order_id: order.id,
+      transaction_id: order.transaction_id,
+      status: result.status,
+      already_processed: result.alreadyProcessed,
       data: payload,
     },
     200
@@ -135,30 +272,55 @@ export async function paymobCallback(req: Request, res: Response) {
   const bodyHmac = req.body?.hmac || req.body?.obj?.hmac || "";
   const receivedHmac = String(queryHmac || bodyHmac).trim();
 
-  // Fetch tenant Paymob settings
-  const config = db ? await db.select().from(paymob).limit(1) : [];
-  const paymobSettings = config[0] || null;
+  const [paymobSettings] = await db.select().from(paymob).limit(1);
+  if (!paymobSettings || !paymobSettings.hmac) {
+    throw new BadRequest("Paymob configuration is not set up");
+  }
+
+  if (!receivedHmac) {
+    throw new UnauthorizedError("Missing Paymob HMAC signature");
+  }
 
   const {
     concatenated,
     transactionId,
-    orderId,
-    success,
+    paymobOrderId,
+    merchantOrderId,
     data: transactionData,
   } = buildPaymobCallbackContext(req);
 
-  let isValidHmac = false;
+  const calculatedHmac = crypto
+    .createHmac("sha512", paymobSettings.hmac)
+    .update(concatenated)
+    .digest("hex");
 
-  if (paymobSettings?.hmac && receivedHmac && concatenated) {
-    const calculatedHmac = crypto
-      .createHmac("sha512", paymobSettings.hmac)
-      .update(concatenated)
-      .digest("hex");
-
-    isValidHmac = timingSafeHexEqual(calculatedHmac, receivedHmac);
+  if (!timingSafeStringEqual(calculatedHmac, receivedHmac, true)) {
+    throw new UnauthorizedError("Invalid Paymob HMAC signature");
   }
 
-  console.log(`[Paymob Callback - Subdomain: ${req.subdomain}] Verified: ${isValidHmac}`);
+  const order = await findOrderForCallback(
+    db,
+    [transactionId, paymobOrderId],
+    [merchantOrderId]
+  );
+  if (!order) {
+    throw new NotFound("Order not found for this Paymob transaction");
+  }
+
+  const isSuccess = parseBool(transactionData.success);
+  const isPending = parseBool(transactionData.pending);
+  const hasError = parseBool(transactionData.error_occured);
+  const isRefunded = parseBool(transactionData.is_refunded);
+  const isVoided = parseBool(transactionData.is_voided);
+
+  let outcome: "approve" | "faild" | "pending" = "pending";
+  if (isSuccess && !isPending && !hasError && !isRefunded && !isVoided) {
+    outcome = "approve";
+  } else if (!isPending && (!isSuccess || hasError)) {
+    outcome = "faild";
+  }
+
+  const result = await applyCallbackOrderOutcome(db, order, outcome);
 
   return SuccessResponse(
     res,
@@ -166,10 +328,11 @@ export async function paymobCallback(req: Request, res: Response) {
       gateway: "paymob",
       subdomain: req.subdomain,
       received: true,
-      verified: isValidHmac,
-      transaction_id: transactionId,
-      success,
-      order_id: orderId,
+      verified: true,
+      order_id: order.id,
+      transaction_id: order.transaction_id,
+      status: result.status,
+      already_processed: result.alreadyProcessed,
       data: transactionData,
     },
     200
@@ -179,35 +342,59 @@ export async function paymobCallback(req: Request, res: Response) {
 // 3. Kashier Callback Handler (POST & GET)
 export async function kashierCallback(req: Request, res: Response) {
   const db = req.db;
-  const payload = { ...req.query, ...req.body };
+  const payload = { ...req.query, ...req.body } as Record<string, any>;
   const headerSignature =
     typeof req.headers["x-kashier-signature"] === "string"
       ? req.headers["x-kashier-signature"]
       : "";
   const receivedSignature = String(payload.signature || headerSignature || "").trim();
 
-  // Fetch tenant Kashier settings
-  const config = db ? await db.select().from(kashier).limit(1) : [];
-  const kashierSettings = config[0] || null;
-
-  let isValidSignature = false;
-
-  if (kashierSettings?.secret_key && receivedSignature) {
-    // Generate signature from parameters (excluding signature and mode)
-    const keys = Object.keys(payload)
-      .filter((k) => k !== "signature" && k !== "mode")
-      .sort();
-
-    const queryString = keys.map((k) => `${k}=${payload[k]}`).join("&");
-    const calculatedSignature = crypto
-      .createHmac("sha256", kashierSettings.secret_key)
-      .update(queryString)
-      .digest("hex");
-
-    isValidSignature = timingSafeHexEqual(calculatedSignature, receivedSignature);
+  const [kashierSettings] = await db.select().from(kashier).limit(1);
+  if (!kashierSettings || (!kashierSettings.secret_key && !kashierSettings.api_key)) {
+    throw new BadRequest("Kashier configuration is not set up");
   }
 
-  console.log(`[Kashier Callback - Subdomain: ${req.subdomain}] Verified: ${isValidSignature}`);
+  if (!receivedSignature) {
+    throw new UnauthorizedError("Missing Kashier signature");
+  }
+
+  const excludedKeys = new Set(["signature", "mode", "subdomain"]);
+  const keys = Object.keys(payload)
+    .filter((k) => !excludedKeys.has(k))
+    .sort();
+  const queryString = keys.map((k) => `${k}=${payload[k]}`).join("&");
+
+  const secretCandidates = [kashierSettings.secret_key, kashierSettings.api_key].filter(Boolean);
+  const isValidSignature = secretCandidates.some((secret) => {
+    const calculated = crypto.createHmac("sha256", secret).update(queryString).digest("hex");
+    return timingSafeStringEqual(calculated, receivedSignature, true);
+  });
+
+  if (!isValidSignature) {
+    throw new UnauthorizedError("Invalid Kashier signature");
+  }
+
+  const order = await findOrderForCallback(
+    db,
+    [payload.merchantOrderId, payload.orderId, payload.transactionId, payload.orderReference],
+    [payload.merchantOrderId, payload.orderId]
+  );
+  if (!order) {
+    throw new NotFound("Order not found for this Kashier transaction");
+  }
+
+  const statusUpper = String(payload.paymentStatus || payload.status || "")
+    .trim()
+    .toUpperCase();
+
+  let outcome: "approve" | "faild" | "pending" = "pending";
+  if (["SUCCESS", "PAID", "CAPTURED"].includes(statusUpper)) {
+    outcome = "approve";
+  } else if (["FAILED", "FAILURE", "DECLINED", "CANCELLED", "CANCELED", "EXPIRED"].includes(statusUpper)) {
+    outcome = "faild";
+  }
+
+  const result = await applyCallbackOrderOutcome(db, order, outcome);
 
   return SuccessResponse(
     res,
@@ -215,9 +402,12 @@ export async function kashierCallback(req: Request, res: Response) {
       gateway: "kashier",
       subdomain: req.subdomain,
       received: true,
-      verified: isValidSignature,
-      order_id: payload.orderId || payload.merchantOrderId || null,
+      verified: true,
+      order_id: order.id,
+      transaction_id: order.transaction_id,
       payment_status: payload.paymentStatus || payload.status || null,
+      status: result.status,
+      already_processed: result.alreadyProcessed,
       data: payload,
     },
     200
@@ -227,43 +417,72 @@ export async function kashierCallback(req: Request, res: Response) {
 // 4. Fawry Callback Handler (POST & GET)
 export async function fawryCallback(req: Request, res: Response) {
   const db = req.db;
-  const payload = { ...req.query, ...req.body };
+  const payload = { ...req.query, ...req.body } as Record<string, any>;
 
-  // Fetch tenant Fawry settings
-  const config = db ? await db.select().from(fawry).limit(1) : [];
-  const fawrySettings = config[0] || null;
-
-  let isValidSignature = false;
-
-  const fawryRefNumber = String(payload.fawryRefNumber ?? "");
-  const merchantRefNumber = String(payload.merchantRefNumber ?? payload.merchantRefNum ?? "");
-  const paymentAmount = formatFawryAmount(payload.paymentAmount);
-  const orderAmount = formatFawryAmount(payload.orderAmount);
-  const orderStatus = String(payload.orderStatus ?? "");
-  const paymentMethod = String(payload.paymentMethod ?? "");
-  const additionalAmount = formatFawryAmount(payload.additionalAmount);
-  const messageSignature = String(payload.messageSignature ?? "").trim();
-
-  if (fawrySettings?.merchant_secret_key && messageSignature) {
-    const rawString =
-      fawryRefNumber +
-      merchantRefNumber +
-      paymentAmount +
-      orderAmount +
-      orderStatus +
-      paymentMethod +
-      additionalAmount +
-      fawrySettings.merchant_secret_key;
-
-    const calculatedSignature = crypto
-      .createHash("sha256")
-      .update(rawString)
-      .digest("hex");
-
-    isValidSignature = timingSafeHexEqual(calculatedSignature, messageSignature);
+  const [fawrySettings] = await db.select().from(fawry).limit(1);
+  if (!fawrySettings || !fawrySettings.merchant_secret_key) {
+    throw new BadRequest("Fawry configuration is not set up");
   }
 
-  console.log(`[Fawry Callback - Subdomain: ${req.subdomain}] Verified: ${isValidSignature}, Status: ${orderStatus}`);
+  const fawryRefNumber = String(payload.fawryRefNumber ?? payload.referenceNumber ?? "");
+  const merchantRefNumber = String(payload.merchantRefNumber ?? payload.merchantRefNum ?? "");
+  const paymentAmount = formatAmount2(payload.paymentAmount);
+  const orderAmount = formatAmount2(payload.orderAmount);
+  const orderStatus = String(payload.orderStatus ?? "");
+  const paymentMethod = String(payload.paymentMethod ?? "");
+  const additionalAmount = formatAmount2(payload.additionalAmount);
+  const receivedSignature = String(payload.messageSignature ?? payload.signature ?? "").trim();
+
+  if (!receivedSignature) {
+    throw new UnauthorizedError("Missing Fawry signature");
+  }
+
+  const rawWithAdditional =
+    fawryRefNumber +
+    merchantRefNumber +
+    paymentAmount +
+    orderAmount +
+    orderStatus +
+    paymentMethod +
+    additionalAmount +
+    fawrySettings.merchant_secret_key;
+
+  const rawWithoutAdditional =
+    fawryRefNumber +
+    merchantRefNumber +
+    paymentAmount +
+    orderAmount +
+    orderStatus +
+    paymentMethod +
+    fawrySettings.merchant_secret_key;
+
+  const isValidSignature = [rawWithAdditional, rawWithoutAdditional].some((raw) => {
+    const calculated = crypto.createHash("sha256").update(raw).digest("hex");
+    return timingSafeStringEqual(calculated, receivedSignature, true);
+  });
+
+  if (!isValidSignature) {
+    throw new UnauthorizedError("Invalid Fawry signature");
+  }
+
+  const order = await findOrderForCallback(
+    db,
+    [fawryRefNumber, merchantRefNumber],
+    [merchantRefNumber]
+  );
+  if (!order) {
+    throw new NotFound("Order not found for this Fawry transaction");
+  }
+
+  const statusUpper = orderStatus.trim().toUpperCase();
+  let outcome: "approve" | "faild" | "pending" = "pending";
+  if (statusUpper === "PAID") {
+    outcome = "approve";
+  } else if (["FAILED", "EXPIRED", "CANCELED", "CANCELLED", "REFUNDED"].includes(statusUpper)) {
+    outcome = "faild";
+  }
+
+  const result = await applyCallbackOrderOutcome(db, order, outcome);
 
   return SuccessResponse(
     res,
@@ -271,8 +490,12 @@ export async function fawryCallback(req: Request, res: Response) {
       gateway: "fawry",
       subdomain: req.subdomain,
       received: true,
-      verified: isValidSignature,
+      verified: true,
+      order_id: order.id,
+      transaction_id: order.transaction_id,
       order_status: orderStatus || "RECEIVED",
+      status: result.status,
+      already_processed: result.alreadyProcessed,
       fawry_ref_number: fawryRefNumber || null,
       merchant_ref_number: merchantRefNumber || null,
       data: payload,

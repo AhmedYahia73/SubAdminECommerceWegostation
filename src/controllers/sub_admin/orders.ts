@@ -64,6 +64,7 @@ export async function getAllOrders(req: Request, res: Response) {
       payment_method_id: orders.payment_method_id,
       payment_method_name: paymentMethods.name,
       payment_method: orders.payment_method,
+      transaction_id: orders.transaction_id,
       receipt: orders.receipt,
       is_guest: orders.is_guest,
       order_customer_name: orders.customer_name,
@@ -89,6 +90,7 @@ export async function getAllOrders(req: Request, res: Response) {
     final_price: Number(row.final_price),
     shiping_price: Number(row.shiping_price),
     payment_method: row.payment_method,
+    transaction_id: row.transaction_id ?? null,
     payment_method_details: row.payment_method_id
       ? {
           id: row.payment_method_id,
@@ -130,6 +132,7 @@ export async function getOrderById(req: Request, res: Response) {
       payment_method_id: orders.payment_method_id,
       payment_method_name: paymentMethods.name,
       payment_method: orders.payment_method,
+      transaction_id: orders.transaction_id,
       receipt: orders.receipt,
       is_guest: orders.is_guest,
       order_customer_name: orders.customer_name,
@@ -231,6 +234,7 @@ export async function getOrderById(req: Request, res: Response) {
         final_price: Number(row.final_price),
         shiping_price: Number(row.shiping_price),
         payment_method: row.payment_method,
+        transaction_id: row.transaction_id ?? null,
         payment_method_details: row.payment_method_id
           ? {
               id: row.payment_method_id,

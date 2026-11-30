@@ -27,6 +27,7 @@ export const orders = mysqlTable("orders", {
     { onDelete: "set null" }
   ),
   payment_method: varchar("payment_method", { length: 100 }).default("manuel").notNull(),
+  transaction_id: varchar("transaction_id", { length: 255 }),
   customer_name: varchar("customer_name", { length: 255 }),
   customer_phone: varchar("customer_phone", { length: 50 }),
   customer_id: char("customer_id", { length: 36 }).references(() => customers.id, {

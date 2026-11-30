@@ -20,6 +20,11 @@ import { findCartByOwner, resolveCartOwner } from "../../utils/cartOwner";
 import { parseValueIds, round2 } from "../../utils/pricing";
 import { emitNewNotification, emitNewOrder } from "../../utils/socket";
 import { recordTenantCheckoutOrder } from "../../services/orderLimitService";
+import {
+  GatewayInitiationResult,
+  initiateGatewayPayment,
+  resolveGatewayName,
+} from "../../services/paymentGatewayService";
 
 async function cleanupUploadedFile(req: Request) {
   if (req.file?.path) {
@@ -128,6 +133,26 @@ export async function checkout(req: Request, res: Response) {
     let resolvedCustomerName: string | null = null;
     let resolvedCustomerPhone: string | null = null;
     let notificationCustomerName = "";
+    let gatewayCustomerEmail: string | null = null;
+    let gatewayCustomerPhone = "";
+    let gatewayAddressInfo: {
+      building_num?: string | null;
+      floor?: string | null;
+      street?: string | null;
+      address?: string | null;
+    } = {};
+    let pendingGuestAddressInsert: {
+      id: string;
+      city_id: string;
+      zone_id: string;
+      building_num: string;
+      floor: string;
+      address: string;
+      street: string;
+      additional_data: string | null;
+      lat: string;
+      lng: string;
+    } | null = null;
     const isGuest = !owner.isAuthenticated;
 
     if (owner.isAuthenticated) {
@@ -136,7 +161,13 @@ export async function checkout(req: Request, res: Response) {
       }
 
       const [existingAddr] = await db
-        .select({ id: addresses.id })
+        .select({
+          id: addresses.id,
+          building_num: addresses.building_num,
+          floor: addresses.floor,
+          street: addresses.street,
+          address: addresses.address,
+        })
         .from(addresses)
         .where(and(eq(addresses.id, address_id), eq(addresses.customer_id, owner.customerId!)))
         .limit(1);
@@ -146,7 +177,12 @@ export async function checkout(req: Request, res: Response) {
       }
 
       const [customerRow] = await db
-        .select({ id: customers.id, name: customers.name, phone: customers.phone })
+        .select({
+          id: customers.id,
+          name: customers.name,
+          phone: customers.phone,
+          email: customers.email,
+        })
         .from(customers)
         .where(eq(customers.id, owner.customerId!))
         .limit(1);
@@ -161,6 +197,14 @@ export async function checkout(req: Request, res: Response) {
       resolvedCustomerName = null;
       resolvedCustomerPhone = null;
       notificationCustomerName = customerRow.name;
+      gatewayCustomerEmail = customerRow.email;
+      gatewayCustomerPhone = customerRow.phone;
+      gatewayAddressInfo = {
+        building_num: existingAddr.building_num,
+        floor: existingAddr.floor,
+        street: existingAddr.street,
+        address: existingAddr.address,
+      };
     } else {
       const guestName = typeof customer_name === "string" ? customer_name.trim() : "";
       const guestPhone = typeof customer_phone === "string" ? customer_phone.trim() : "";
@@ -188,9 +232,8 @@ export async function checkout(req: Request, res: Response) {
       if (!zoneRow) throw new NotFound("Zone not found");
 
       const newAddressId = randomUUID();
-      await db.insert(addresses).values({
+      pendingGuestAddressInsert = {
         id: newAddressId,
-        customer_id: null,
         city_id: address.city_id,
         zone_id: address.zone_id,
         building_num: address.building_num,
@@ -200,13 +243,20 @@ export async function checkout(req: Request, res: Response) {
         additional_data: address.additional_data ?? null,
         lat: String(address.lat),
         lng: String(address.lng),
-      });
+      };
 
       resolvedAddressId = newAddressId;
       resolvedCustomerId = null;
       resolvedCustomerName = guestName;
       resolvedCustomerPhone = guestPhone;
       notificationCustomerName = guestName;
+      gatewayCustomerPhone = guestPhone;
+      gatewayAddressInfo = {
+        building_num: address.building_num,
+        floor: address.floor,
+        street: address.street,
+        address: address.address,
+      };
     }
 
     // 4. Compute Order totals from OrderCart items
@@ -227,14 +277,41 @@ export async function checkout(req: Request, res: Response) {
     const totalTax = round2(itemsTax);
     const totalFinalPrice = round2(itemsFinalPrice + resolvedShippingPrice);
 
-    // 5. Determine order status: pending if payment_method_id has value OR payment_method == cash, else faild
+    // 5. Determine order status & initiate online payment gateway if applicable
     const normalizedPaymentMethod = payment_method.trim();
+    const gatewayName = resolveGatewayName(normalizedPaymentMethod);
     const orderStatus =
-      normalizedPaymentMethodId || normalizedPaymentMethod.toLowerCase() === "cash"
+      normalizedPaymentMethodId ||
+      normalizedPaymentMethod.toLowerCase() === "cash" ||
+      gatewayName !== null
         ? "pending"
         : "faild";
 
     const orderId = randomUUID();
+    let gatewayResult: GatewayInitiationResult | null = null;
+
+    if (gatewayName) {
+      gatewayResult = await initiateGatewayPayment({
+        req,
+        db,
+        gateway: gatewayName,
+        orderId,
+        amount: totalFinalPrice,
+        customer: {
+          name: notificationCustomerName,
+          phone: gatewayCustomerPhone,
+          email: gatewayCustomerEmail,
+        },
+        address: gatewayAddressInfo,
+      });
+    }
+
+    if (pendingGuestAddressInsert) {
+      await db.insert(addresses).values({
+        ...pendingGuestAddressInsert,
+        customer_id: null,
+      });
+    }
 
     await db.insert(orders).values({
       id: orderId,
@@ -245,6 +322,7 @@ export async function checkout(req: Request, res: Response) {
       shiping_price: resolvedShippingPrice.toFixed(2),
       payment_method_id: normalizedPaymentMethodId,
       payment_method: normalizedPaymentMethod,
+      transaction_id: gatewayResult?.transaction_id ?? null,
       customer_name: resolvedCustomerName,
       customer_phone: resolvedCustomerPhone,
       customer_id: resolvedCustomerId,
@@ -308,6 +386,7 @@ export async function checkout(req: Request, res: Response) {
       shiping_price: resolvedShippingPrice,
       payment_method: normalizedPaymentMethod,
       payment_method_id: normalizedPaymentMethodId,
+      transaction_id: gatewayResult?.transaction_id ?? null,
       receipt: resolvedReceipt,
       customer_name: notificationCustomerName,
       status: orderStatus,
@@ -327,6 +406,7 @@ export async function checkout(req: Request, res: Response) {
       res,
       {
         message: "Order placed successfully",
+        payment_url: gatewayResult?.payment_url ?? null,
         order: {
           id: orderId,
           price: totalPrice,
@@ -336,6 +416,7 @@ export async function checkout(req: Request, res: Response) {
           shiping_price: resolvedShippingPrice,
           payment_method_id: normalizedPaymentMethodId,
           payment_method: normalizedPaymentMethod,
+          transaction_id: gatewayResult?.transaction_id ?? null,
           customer_name: resolvedCustomerName,
           customer_phone: resolvedCustomerPhone,
           customer_id: resolvedCustomerId,
