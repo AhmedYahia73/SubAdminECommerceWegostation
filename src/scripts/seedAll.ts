@@ -160,6 +160,7 @@ async function runSeed() {
         \`wallet\` DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
         \`start_date\` DATE,
         \`end_date\` DATE,
+        \`date_blocked\` DATE NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT \`fk_users_package\` FOREIGN KEY (\`package_id\`) REFERENCES \`packages\` (\`id\`) ON DELETE SET NULL
@@ -223,6 +224,8 @@ async function runSeed() {
         \`package_id\` CHAR(36) NOT NULL,
         \`price\` DECIMAL(10, 2) NOT NULL,
         \`user_id\` CHAR(36) NOT NULL,
+        \`payment_method_id\` CHAR(36),
+        \`payment_method\` VARCHAR(255) NOT NULL DEFAULT 'manuel',
         \`status\` ENUM('pending', 'approve', 'reject', 'faild') NOT NULL DEFAULT 'pending',
         \`reject_reason\` TEXT,
         \`receipt\` VARCHAR(500),
@@ -230,7 +233,8 @@ async function runSeed() {
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT \`fk_uo_package\` FOREIGN KEY (\`package_id\`) REFERENCES \`packages\` (\`id\`) ON DELETE RESTRICT,
-        CONSTRAINT \`fk_uo_user\` FOREIGN KEY (\`user_id\`) REFERENCES \`users\` (\`id\`) ON DELETE CASCADE
+        CONSTRAINT \`fk_uo_user\` FOREIGN KEY (\`user_id\`) REFERENCES \`users\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_uo_payment_method\` FOREIGN KEY (\`payment_method_id\`) REFERENCES \`payment_methods\` (\`id\`) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 

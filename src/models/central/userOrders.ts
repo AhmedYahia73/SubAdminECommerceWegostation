@@ -2,6 +2,7 @@ import { mysqlTable, char, decimal, timestamp, mysqlEnum, text, varchar } from "
 import { sql, relations } from "drizzle-orm";
 import { users } from "./users";
 import { packages } from "./packages";
+import { paymentMethods } from "./paymentMethods";
 
 export const userOrderStatusEnum = mysqlEnum("status", ["pending", "approve", "reject", "faild"]);
 
@@ -16,6 +17,11 @@ export const userOrders = mysqlTable("user_orders", {
   user_id: char("user_id", { length: 36 })
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+  payment_method_id: char("payment_method_id", { length: 36 }).references(
+    () => paymentMethods.id,
+    { onDelete: "set null" }
+  ),
+  payment_method: varchar("payment_method", { length: 255 }).notNull().default("manuel"),
   status: mysqlEnum("status", ["pending", "approve", "reject", "faild"]).notNull().default("pending"),
   reject_reason: text("reject_reason"),
   receipt: varchar("receipt", { length: 500 }),
@@ -32,5 +38,9 @@ export const userOrdersRelations = relations(userOrders, ({ one }) => ({
   package: one(packages, {
     fields: [userOrders.package_id],
     references: [packages.id],
+  }),
+  paymentMethod: one(paymentMethods, {
+    fields: [userOrders.payment_method_id],
+    references: [paymentMethods.id],
   }),
 }));

@@ -27,6 +27,7 @@ import themesRouter from "./themes";
 import sectionsRouter from "./sections";
 import ordersRouter from "./orders";
 import notificationsRouter from "./notifications";
+import packagesRouter from "./packages";
 import uploadRouter from "../upload";
 
 const router = Router();
@@ -61,6 +62,7 @@ router.use("/themes", themesRouter);
 router.use("/sections", sectionsRouter);
 router.use("/orders", ordersRouter);
 router.use("/notifications", notificationsRouter);
+router.use("/packages", packagesRouter);
 router.use("/upload", uploadRouter);
 
 export default router;

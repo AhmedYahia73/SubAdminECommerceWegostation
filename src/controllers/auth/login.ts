@@ -6,6 +6,7 @@ import { NotFound, UnauthorizedError, BadRequest, ForbiddenError } from "../../E
 import { SuccessResponse } from "../../utils/response";
 import { generateAdminToken } from "../../utils/auth";
 import { extractSubdomain, findTenantBySubdomain, getTenantDb, isSubscriptionActive } from "../../models/tenantDb";
+import { getTenantUpgradeStatus } from "../../services/orderLimitService";
 
 /**
  * Ensures a tenant database connection is available for the request.
@@ -120,11 +121,15 @@ export async function login(req: Request, res: Response) {
     phone: admin.phone,
   });
 
+  const { upgrade, blocked_to_upgrade } = await getTenantUpgradeStatus(req.tenant);
+
   return SuccessResponse(
     res,
     {
       message: "Admin login successful",
       token,
+      upgrade,
+      blocked_to_upgrade,
       admin: {
         id: admin.id,
         name: admin.name,

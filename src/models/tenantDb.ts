@@ -1,6 +1,7 @@
 import { drizzle, MySql2Database } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 import * as tenantSchema from "./schema";
+import { centralDb } from "./centralDb";
 import { users } from "./central/users";
 import { packages } from "./central/packages";
 import { asc, inArray } from "drizzle-orm";
@@ -8,20 +9,10 @@ import { Request, Response, NextFunction } from "express";
 import { NotFound } from "../Errors";
 import { StatusCodes } from "http-status-codes";
 import { getLocalizedText } from "../utils/localization";
+import { getTenantUpgradeStatus } from "../services/orderLimitService";
 import "dotenv/config";
 
-// 1. Central Database Pool & Instance
-const centralPool = mysql.createPool({
-  host: process.env.DB_HOST || "localhost",
-  user: process.env.DB_USER || "root",
-  password: process.env.DB_PASSWORD || "",
-  database: process.env.DB_CENTRAL_NAME || process.env.DB_NAME || "systigo",
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
-});
-
-export const centralDb = drizzle(centralPool);
+export { centralDb };
 
 // 2. Cache of Tenant Database Pools
 const tenantPools = new Map<string, MySql2Database<typeof tenantSchema>>();
@@ -151,6 +142,29 @@ export function isSubscriptionActive(
   return isStartValid && isEndValid;
 }
 
+async function fetchFormattedCentralPackages(lang: string) {
+  const centralPackages = await centralDb
+    .select({
+      id: packages.id,
+      name: packages.name,
+      price: packages.price,
+      orders_from: packages.orders_from,
+      orders_to: packages.orders_to,
+      sort: packages.sort,
+    })
+    .from(packages)
+    .orderBy(asc(packages.sort));
+
+  return centralPackages.map((pkg) => ({
+    id: pkg.id,
+    name: getLocalizedText(pkg.name, lang, "en"),
+    price: pkg.price,
+    orders_from: pkg.orders_from,
+    orders_to: pkg.orders_to,
+    sort: pkg.sort,
+  }));
+}
+
 // 3. Subdomain Multi-Tenancy Middleware
 export async function tenantMiddleware(
   req: Request,
@@ -172,34 +186,22 @@ export async function tenantMiddleware(
     }
 
     // Check subscription active: start_date <= now() AND end_date >= now()
+    const normalizedPath = req.path.replace(/\/+$/, "") || "/";
     const isCallbackEndpoint =
       req.path.includes("_callback") || req.originalUrl.includes("_callback");
+    const isAdminLoginEndpoint =
+      req.method === "POST" &&
+      req.baseUrl.endsWith("/sub_admin") &&
+      normalizedPath === "/admins/login";
+    const isPackageUpgradeEndpoint =
+      req.baseUrl.endsWith("/sub_admin") &&
+      ((req.method === "GET" && normalizedPath === "/packages") ||
+        (req.method === "POST" && normalizedPath === "/packages/order"));
     const active = isSubscriptionActive(currentTenant.start_date, currentTenant.end_date);
 
     if (!active && !isCallbackEndpoint) {
       const lang = (req.query.lang as string) || (req.headers["lang"] as string) || "en";
-
-      // Fetch all packages from central database
-      const centralPackages = await centralDb
-        .select({
-          id: packages.id,
-          name: packages.name,
-          price: packages.price,
-          orders_from: packages.orders_from,
-          orders_to: packages.orders_to,
-          sort: packages.sort,
-        })
-        .from(packages)
-        .orderBy(asc(packages.sort));
-
-      const formattedPackages = centralPackages.map((pkg) => ({
-        id: pkg.id,
-        name: getLocalizedText(pkg.name, lang, "en"),
-        price: pkg.price,
-        orders_from: pkg.orders_from,
-        orders_to: pkg.orders_to,
-        sort: pkg.sort,
-      }));
+      const formattedPackages = await fetchFormattedCentralPackages(lang);
 
       return res.status(StatusCodes.FORBIDDEN).json({
         status: false,
@@ -207,6 +209,25 @@ export async function tenantMiddleware(
         message: "Tenant subscription has expired or is inactive",
         packages: formattedPackages,
       });
+    }
+
+    if (!isCallbackEndpoint && !isAdminLoginEndpoint && !isPackageUpgradeEndpoint) {
+      const { upgrade, blocked_to_upgrade } = await getTenantUpgradeStatus(currentTenant);
+
+      if (blocked_to_upgrade) {
+        const lang = (req.query.lang as string) || (req.headers["lang"] as string) || "en";
+        const formattedPackages = await fetchFormattedCentralPackages(lang);
+
+        return res.status(StatusCodes.PAYMENT_REQUIRED).json({
+          status: false,
+          success: false,
+          message:
+            "Your package order limit has been reached and the grace period has expired. Please renew or upgrade your package to continue.",
+          upgrade,
+          blocked_to_upgrade: true,
+          packages: formattedPackages,
+        });
+      }
     }
 
     // Attach tenant db instance and info to request using the resolved schema/subdomain

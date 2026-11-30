@@ -5,4 +5,5 @@ export * from "./admins";
 export * from "./orders";
 export * from "./userOrders";
 export * from "./walletOrders";
+export * from "./settings";
 export * from "./themes";

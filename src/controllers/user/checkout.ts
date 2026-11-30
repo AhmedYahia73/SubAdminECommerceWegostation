@@ -19,6 +19,7 @@ import { SuccessResponse } from "../../utils/response";
 import { findCartByOwner, resolveCartOwner } from "../../utils/cartOwner";
 import { parseValueIds, round2 } from "../../utils/pricing";
 import { emitNewNotification, emitNewOrder } from "../../utils/socket";
+import { recordTenantCheckoutOrder } from "../../services/orderLimitService";
 
 async function cleanupUploadedFile(req: Request) {
   if (req.file?.path) {
@@ -271,7 +272,12 @@ export async function checkout(req: Request, res: Response) {
     // 7. Clear the cart after order creation
     await db.delete(orderCart).where(eq(orderCart.id, cart.id));
 
-    // 8. Create Notification & emit Real-Time Socket events to Admin
+    // 8. Record order in central DB (central orders + increment users.orders + set date_blocked if limit reached)
+    if (req.tenant?.id) {
+      await recordTenantCheckoutOrder(req.tenant.id);
+    }
+
+    // 9. Create Notification & emit Real-Time Socket events to Admin
     const notificationId = randomUUID();
     const notificationBody = `Customer ${notificationCustomerName} placed a new order (#${orderId}) totaling ${totalFinalPrice.toFixed(2)}.`;
 

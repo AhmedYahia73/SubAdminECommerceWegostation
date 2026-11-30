@@ -24,6 +24,7 @@ export const users = mysqlTable("users", {
   wallet: decimal("wallet", { precision: 10, scale: 2 }).notNull().default("0.00"),
   start_date: date("start_date", { mode: "string" }),
   end_date: date("end_date", { mode: "string" }),
+  date_blocked: date("date_blocked", { mode: "string" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });
