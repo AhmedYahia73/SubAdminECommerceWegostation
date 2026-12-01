@@ -32,6 +32,7 @@ import contactsRouter from "./contacts";
 import packagesRouter from "./packages";
 import dashboardRouter from "./dashboard";
 import customDomainsRouter from "./customDomains";
+import settingsRouter from "./settings";
 import uploadRouter from "../upload";
 
 const router = Router();
@@ -71,6 +72,7 @@ router.use("/contacts", contactsRouter);
 router.use("/packages", packagesRouter);
 router.use("/dashboard", dashboardRouter);
 router.use("/custom_domains", customDomainsRouter);
+router.use("/settings", settingsRouter);
 router.use("/upload", uploadRouter);
 
 export default router;

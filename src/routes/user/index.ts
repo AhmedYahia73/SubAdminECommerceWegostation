@@ -14,6 +14,7 @@ import paymentMethodsRouter from "./paymentMethods";
 import addressesRouter from "./addresses";
 import ordersRouter from "./orders";
 import contactsRouter from "./contacts";
+import settingsRouter from "./settings";
 
 const router = Router();
 
@@ -34,5 +35,6 @@ router.use("/cart", cartRouter);
 router.use("/checkout", checkoutRouter);
 router.use("/orders", ordersRouter);
 router.use("/contacts", contactsRouter);
+router.use("/settings", settingsRouter);
 
 export default router;

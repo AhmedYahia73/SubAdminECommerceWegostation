@@ -1,0 +1,19 @@
+import { mysqlTable, char, varchar, text, json, decimal, timestamp } from "drizzle-orm/mysql-core";
+import { sql } from "drizzle-orm";
+
+export const settings = mysqlTable("settings", {
+  id: char("id", { length: 36 })
+    .primaryKey()
+    .default(sql`(UUID())`),
+  whatsapp: varchar("whatsapp", { length: 255 }),
+  instagram: varchar("instagram", { length: 500 }),
+  tiktok: varchar("tiktok", { length: 500 }),
+  facebook: varchar("facebook", { length: 500 }),
+  brand_name: json("brand_name").$type<{ [key: string]: string }>(),
+  logo: varchar("logo", { length: 500 }),
+  lat: decimal("lat", { precision: 10, scale: 8 }),
+  lng: decimal("lng", { precision: 11, scale: 8 }),
+  address: text("address"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});

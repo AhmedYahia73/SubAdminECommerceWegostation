@@ -1029,6 +1029,41 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
+
+  // 36. Settings (settings)
+  {
+    name: "settings",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "whatsapp", definition: "VARCHAR(255) NULL" },
+      { name: "instagram", definition: "VARCHAR(500) NULL" },
+      { name: "tiktok", definition: "VARCHAR(500) NULL" },
+      { name: "facebook", definition: "VARCHAR(500) NULL" },
+      { name: "brand_name", definition: "JSON NULL" },
+      { name: "logo", definition: "VARCHAR(500) NULL" },
+      { name: "lat", definition: "DECIMAL(10, 8) NULL" },
+      { name: "lng", definition: "DECIMAL(11, 8) NULL" },
+      { name: "address", definition: "TEXT NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`settings\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`whatsapp\` VARCHAR(255) NULL,
+        \`instagram\` VARCHAR(500) NULL,
+        \`tiktok\` VARCHAR(500) NULL,
+        \`facebook\` VARCHAR(500) NULL,
+        \`brand_name\` JSON NULL,
+        \`logo\` VARCHAR(500) NULL,
+        \`lat\` DECIMAL(10, 8) NULL,
+        \`lng\` DECIMAL(11, 8) NULL,
+        \`address\` TEXT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
 ];
 
 /**
