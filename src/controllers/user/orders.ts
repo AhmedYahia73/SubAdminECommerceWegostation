@@ -12,7 +12,7 @@ import {
   values,
   zones,
 } from "../../models/schema";
-import { NotFound } from "../../Errors";
+import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getGoogleMapsUrl, getLocalizedText } from "../../utils/localization";
 import { buildPaginationMeta, getPaginationParams } from "../../utils/pagination";
@@ -122,6 +122,8 @@ export async function getCustomerOrders(req: Request, res: Response) {
       shiping: orders.shiping,
       shiping_status: orders.shiping_status,
       shipping_tracking_number: orders.shipping_tracking_number,
+      rate: orders.rate,
+      comment: orders.comment,
       createdAt: orders.createdAt,
       updatedAt: orders.updatedAt,
     })
@@ -159,6 +161,7 @@ export async function getCustomerOrders(req: Request, res: Response) {
     shiping: row.shiping,
     shiping_status: row.shiping_status ?? null,
     shipping_tracking_number: row.shipping_tracking_number ?? null,
+    rate: row.rate !== null ? Number(row.rate) : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }));
@@ -207,6 +210,8 @@ export async function getCustomerOrderById(req: Request, res: Response) {
       shiping: orders.shiping,
       shiping_status: orders.shiping_status,
       shipping_tracking_number: orders.shipping_tracking_number,
+      rate: orders.rate,
+      comment: orders.comment,
       createdAt: orders.createdAt,
       updatedAt: orders.updatedAt,
       city_id: cities.id,
@@ -336,9 +341,65 @@ export async function getCustomerOrderById(req: Request, res: Response) {
         shiping: row.shiping,
         shiping_status: row.shiping_status ?? null,
         shipping_tracking_number: row.shipping_tracking_number ?? null,
+        rate: row.rate !== null ? Number(row.rate) : null,
+        comment: row.comment ?? null,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         products: formattedProducts,
+      },
+    },
+    200
+  );
+}
+
+/**
+ * Rate and optionally comment on a delivered order belonging to the authenticated customer.
+ */
+export async function rateCustomerOrder(req: Request, res: Response) {
+  const db = req.db;
+  const customerId = req.user!.id;
+  const { order_id, rate, comment } = req.body as {
+    order_id: string;
+    rate: number;
+    comment?: string | null;
+  };
+
+  const [order] = await db
+    .select({
+      id: orders.id,
+      status: orders.status,
+      comment: orders.comment,
+    })
+    .from(orders)
+    .where(and(eq(orders.id, order_id), eq(orders.customer_id, customerId), ne(orders.status, "faild")))
+    .limit(1);
+
+  if (!order) {
+    throw new NotFound("Order not found");
+  }
+
+  if (order.status !== "delivered") {
+    throw new BadRequest("Only delivered orders can be rated");
+  }
+
+  const nextComment = comment !== undefined ? comment : order.comment;
+
+  await db
+    .update(orders)
+    .set({
+      rate: Number(rate).toFixed(2),
+      comment: nextComment ?? null,
+    })
+    .where(eq(orders.id, order_id));
+
+  return SuccessResponse(
+    res,
+    {
+      message: "Order rated successfully",
+      order: {
+        id: order.id,
+        rate: Number(rate),
+        comment: nextComment ?? null,
       },
     },
     200

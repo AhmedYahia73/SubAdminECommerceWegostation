@@ -32,3 +32,14 @@ export const userOrderByIdSchema = z.object({
     lang: z.string().trim().min(1).optional(),
   }),
 });
+
+export const rateCustomerOrderSchema = z.object({
+  body: z.object({
+    order_id: z.string({ required_error: "order_id is required" }).uuid("Invalid order_id"),
+    rate: z.coerce
+      .number({ required_error: "rate is required", invalid_type_error: "rate must be a number" })
+      .min(1, "rate must be between 1 and 5")
+      .max(5, "rate must be between 1 and 5"),
+    comment: z.string().trim().optional().nullable(),
+  }),
+});

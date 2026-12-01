@@ -7,6 +7,7 @@ import {
   getOrderLists,
   getOrderStatusCounts,
   getPendingOrders,
+  getRatedOrders,
   getRejectedOrders,
   getReturnedOrders,
   getOutForDeliverOrders,
@@ -77,6 +78,12 @@ router.get(
   checkOnlyAdmin(),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getDeliveredOrders)
+);
+router.get(
+  "/rated",
+  checkOnlyAdmin(),
+  validate(getOrdersQuerySchema),
+  catchAsync(getRatedOrders)
 );
 router.get("/:id", checkOnlyAdmin(), validate(getOrderByIdSchema), catchAsync(getOrderById));
 router.patch(

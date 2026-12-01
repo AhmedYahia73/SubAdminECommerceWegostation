@@ -72,6 +72,8 @@ export const orders = mysqlTable("orders", {
   shiping: varchar("shiping", { length: 255 }),
   shiping_status: mysqlEnum("shiping_status", BOOSTA_SHIPPING_STATUSES),
   shipping_tracking_number: varchar("shipping_tracking_number", { length: 255 }),
+  rate: decimal("rate", { precision: 3, scale: 2 }),
+  comment: text("comment"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });

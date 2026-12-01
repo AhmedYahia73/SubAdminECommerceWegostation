@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { and, desc, eq, gte, inArray, like, lte, ne, or, sql, SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, like, lte, ne, or, sql, SQL } from "drizzle-orm";
 import {
   addresses,
   attributes,
@@ -63,7 +63,8 @@ const VISIBLE_ORDER_STATUSES: VisibleOrderStatus[] = [
 async function fetchOrdersWithFilters(
   req: Request,
   res: Response,
-  forcedStatus?: VisibleOrderStatus
+  forcedStatus?: VisibleOrderStatus,
+  onlyRated = false
 ) {
   const db = req.db;
   const lang = String(req.query.lang).trim();
@@ -83,6 +84,9 @@ async function fetchOrdersWithFilters(
   const conditions: SQL[] = [ne(orders.status, "faild")];
   if (statusFilter) {
     conditions.push(eq(orders.status, statusFilter));
+  }
+  if (onlyRated) {
+    conditions.push(isNotNull(orders.rate));
   }
   if (dateFrom) {
     conditions.push(gte(orders.createdAt, parseDateBound(dateFrom, "start")));
@@ -146,6 +150,8 @@ async function fetchOrdersWithFilters(
       shiping: orders.shiping,
       shiping_status: orders.shiping_status,
       shipping_tracking_number: orders.shipping_tracking_number,
+      rate: orders.rate,
+      comment: orders.comment,
       createdAt: orders.createdAt,
       updatedAt: orders.updatedAt,
     })
@@ -183,6 +189,12 @@ async function fetchOrdersWithFilters(
     shiping: row.shiping,
     shiping_status: row.shiping_status ?? null,
     shipping_tracking_number: row.shipping_tracking_number ?? null,
+    ...(onlyRated
+      ? {
+          rate: row.rate !== null ? Number(row.rate) : null,
+          comment: row.comment ?? null,
+        }
+      : {}),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }));
@@ -200,6 +212,11 @@ async function fetchOrdersWithFilters(
 // 1. Fetch All Visible Orders (excludes "faild")
 export async function getAllOrders(req: Request, res: Response) {
   return fetchOrdersWithFilters(req, res);
+}
+
+// 1.0 Fetch Rated Orders (rate IS NOT NULL, excludes "faild")
+export async function getRatedOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res, undefined, true);
 }
 
 // 1.1 Dedicated Status-Filtered Order Endpoints
@@ -329,6 +346,8 @@ export async function getOrderById(req: Request, res: Response) {
       shiping: orders.shiping,
       shiping_status: orders.shiping_status,
       shipping_tracking_number: orders.shipping_tracking_number,
+      rate: orders.rate,
+      comment: orders.comment,
       createdAt: orders.createdAt,
       updatedAt: orders.updatedAt,
       city_id: cities.id,
