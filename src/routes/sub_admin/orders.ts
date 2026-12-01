@@ -9,6 +9,7 @@ import {
   getPendingOrders,
   getRejectedOrders,
   getReturnedOrders,
+  updateOrderShippingStatus,
   updateOrderStatus,
 } from "../../controllers/sub_admin/orders";
 import { catchAsync } from "../../utils/catchAsync";
@@ -19,6 +20,7 @@ import {
   getOrderListsQuerySchema,
   getOrdersByStatusQuerySchema,
   getOrdersQuerySchema,
+  updateOrderShippingStatusSchema,
   updateOrderStatusSchema,
 } from "../../validators/sub_admin/orders";
 
@@ -68,6 +70,12 @@ router.patch(
   checkOnlyAdmin(),
   validate(updateOrderStatusSchema),
   catchAsync(updateOrderStatus)
+);
+router.patch(
+  "/:id/shiping-status",
+  checkOnlyAdmin(),
+  validate(updateOrderShippingStatusSchema),
+  catchAsync(updateOrderShippingStatus)
 );
 
 export default router;

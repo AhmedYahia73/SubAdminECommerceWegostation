@@ -12,6 +12,7 @@ import {
   values,
   zones,
 } from "../../models/schema";
+import { BoostaShippingStatus } from "../../models/tenant/orders";
 import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getGoogleMapsUrl, getLocalizedText } from "../../utils/localization";
@@ -134,6 +135,7 @@ async function fetchOrdersWithFilters(
       status: orders.status,
       reject_reason: orders.reject_reason,
       shiping: orders.shiping,
+      shiping_status: orders.shiping_status,
       shipping_tracking_number: orders.shipping_tracking_number,
       createdAt: orders.createdAt,
       updatedAt: orders.updatedAt,
@@ -170,6 +172,7 @@ async function fetchOrdersWithFilters(
     reject_reason: row.reject_reason ?? null,
     is_guest: row.is_guest,
     shiping: row.shiping,
+    shiping_status: row.shiping_status ?? null,
     shipping_tracking_number: row.shipping_tracking_number ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -305,6 +308,7 @@ export async function getOrderById(req: Request, res: Response) {
       status: orders.status,
       reject_reason: orders.reject_reason,
       shiping: orders.shiping,
+      shiping_status: orders.shiping_status,
       shipping_tracking_number: orders.shipping_tracking_number,
       createdAt: orders.createdAt,
       updatedAt: orders.updatedAt,
@@ -433,6 +437,7 @@ export async function getOrderById(req: Request, res: Response) {
         reject_reason: row.reject_reason ?? null,
         is_guest: row.is_guest,
         shiping: row.shiping,
+        shiping_status: row.shiping_status ?? null,
         shipping_tracking_number: row.shipping_tracking_number ?? null,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
@@ -482,6 +487,35 @@ export async function updateOrderStatus(req: Request, res: Response) {
       message: "Order status updated successfully",
       status,
       reject_reason: resolvedRejectReason,
+    },
+    200
+  );
+}
+
+// 5. Update Order Shipping Status (Boosta delivery statuses)
+export async function updateOrderShippingStatus(req: Request, res: Response) {
+  const db = req.db;
+  const { id } = req.params;
+  const { shiping_status } = req.body as { shiping_status: BoostaShippingStatus };
+
+  const [existing] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.id, id))
+    .limit(1);
+
+  if (!existing) throw new NotFound("Order not found");
+
+  await db
+    .update(orders)
+    .set({ shiping_status })
+    .where(eq(orders.id, id));
+
+  return SuccessResponse(
+    res,
+    {
+      message: "Order shipping status updated successfully",
+      shiping_status,
     },
     200
   );

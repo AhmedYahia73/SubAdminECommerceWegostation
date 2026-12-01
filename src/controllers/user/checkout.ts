@@ -366,6 +366,7 @@ export async function checkout(req: Request, res: Response) {
       status: orderStatus,
       is_guest: isGuest,
       shiping: resolvedShipping,
+      shiping_status: boostaResult ? "pickup_requested" : null,
       shipping_tracking_number: boostaResult?.tracking_number ?? null,
     });
 
@@ -431,6 +432,7 @@ export async function checkout(req: Request, res: Response) {
       reject_reason: null,
       is_guest: isGuest,
       shiping: resolvedShipping,
+      shiping_status: boostaResult ? "pickup_requested" : null,
       shipping_tracking_number: boostaResult?.tracking_number ?? null,
       createdAt: createdOrder?.createdAt || new Date(),
     });
@@ -468,6 +470,7 @@ export async function checkout(req: Request, res: Response) {
           reject_reason: null,
           is_guest: isGuest,
           shiping: resolvedShipping,
+          shiping_status: boostaResult ? "pickup_requested" : null,
           shipping_tracking_number: boostaResult?.tracking_number ?? null,
         },
       },

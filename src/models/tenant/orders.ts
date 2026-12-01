@@ -15,6 +15,21 @@ import { addresses } from "./addresses";
 import { paymentMethods } from "./paymentMethods";
 import { orderItems } from "./orderItems";
 
+export const BOOSTA_SHIPPING_STATUSES = [
+  "pickup_requested",
+  "picked_up",
+  "in_transit",
+  "out_for_delivery",
+  "delivered",
+  "awaiting_action",
+  "unsuccessful",
+  "returned",
+  "cancelled",
+  "exception",
+] as const;
+
+export type BoostaShippingStatus = (typeof BOOSTA_SHIPPING_STATUSES)[number];
+
 export const orders = mysqlTable("orders", {
   id: char("id", { length: 36 })
     .primaryKey()
@@ -53,6 +68,7 @@ export const orders = mysqlTable("orders", {
   reject_reason: text("reject_reason"),
   is_guest: boolean("is_guest").default(true).notNull(),
   shiping: varchar("shiping", { length: 255 }),
+  shiping_status: mysqlEnum("shiping_status", BOOSTA_SHIPPING_STATUSES),
   shipping_tracking_number: varchar("shipping_tracking_number", { length: 255 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),

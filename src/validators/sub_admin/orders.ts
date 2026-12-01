@@ -1,4 +1,5 @@
 import z from "zod";
+import { BOOSTA_SHIPPING_STATUSES } from "../../models/tenant/orders";
 
 const dateStringSchema = z
   .string()
@@ -77,4 +78,15 @@ export const updateOrderStatusSchema = z.object({
         });
       }
     }),
+});
+
+export const updateOrderShippingStatusSchema = z.object({
+  params: z.object({
+    id: z.string({ required_error: "Order ID is required" }).uuid("Invalid order ID"),
+  }),
+  body: z.object({
+    shiping_status: z.enum(BOOSTA_SHIPPING_STATUSES, {
+      required_error: "shiping_status is required",
+    }),
+  }),
 });
