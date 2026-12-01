@@ -14,6 +14,8 @@ import { initSocket } from "./utils/socket";
 
 dotenv.config();
 
+// pm2 restart wegostores-api
+
 const app = express();
 app.set("trust proxy", true);
 

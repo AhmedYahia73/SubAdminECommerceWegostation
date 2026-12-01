@@ -62,6 +62,8 @@ export const orders = mysqlTable("orders", {
     "faild",
     "canceled",
     "returned",
+    "out_for_deliver",
+    "delivered",
   ])
     .default("pending")
     .notNull(),

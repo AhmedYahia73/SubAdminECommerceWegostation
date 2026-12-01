@@ -32,3 +32,4 @@ export * from "./orderProduct";
 export * from "./orders";
 export * from "./orderItems";
 export * from "./notifications";
+export * from "./contacts";

@@ -13,6 +13,7 @@ import zonesRouter from "./zones";
 import paymentMethodsRouter from "./paymentMethods";
 import addressesRouter from "./addresses";
 import ordersRouter from "./orders";
+import contactsRouter from "./contacts";
 
 const router = Router();
 
@@ -32,5 +33,6 @@ router.use("/addresses", addressesRouter);
 router.use("/cart", cartRouter);
 router.use("/checkout", checkoutRouter);
 router.use("/orders", ordersRouter);
+router.use("/contacts", contactsRouter);
 
 export default router;

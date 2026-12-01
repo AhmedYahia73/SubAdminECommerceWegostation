@@ -9,6 +9,8 @@ import {
   getPendingOrders,
   getRejectedOrders,
   getReturnedOrders,
+  getOutForDeliverOrders,
+  getDeliveredOrders,
   updateOrderShippingStatus,
   updateOrderStatus,
 } from "../../controllers/sub_admin/orders";
@@ -63,6 +65,18 @@ router.get(
   checkOnlyAdmin(),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getReturnedOrders)
+);
+router.get(
+  "/out_for_deliver",
+  checkOnlyAdmin(),
+  validate(getOrdersByStatusQuerySchema),
+  catchAsync(getOutForDeliverOrders)
+);
+router.get(
+  "/delivered",
+  checkOnlyAdmin(),
+  validate(getOrdersByStatusQuerySchema),
+  catchAsync(getDeliveredOrders)
 );
 router.get("/:id", checkOnlyAdmin(), validate(getOrderByIdSchema), catchAsync(getOrderById));
 router.patch(

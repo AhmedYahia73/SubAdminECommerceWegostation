@@ -14,7 +14,7 @@ export const userOrdersQuerySchema = z.object({
     page: z.string().regex(/^\d+$/).optional(),
     limit: z.string().regex(/^\d+$/).optional(),
     status: z
-      .enum(["pending", "approve", "reject", "canceled", "returned"])
+      .enum(["pending", "approve", "reject", "canceled", "returned", "out_for_deliver", "delivered"])
       .optional(),
     date_from: dateStringSchema.optional(),
     date_to: dateStringSchema.optional(),

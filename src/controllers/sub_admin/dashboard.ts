@@ -14,6 +14,8 @@ const ALL_ORDER_STATUSES = [
   "faild",
   "canceled",
   "returned",
+  "out_for_deliver",
+  "delivered",
 ] as const;
 
 function parseDateBound(raw: string, bound: "start" | "end"): Date {
@@ -79,6 +81,8 @@ export async function getDashboardStats(req: Request, res: Response) {
     faild: 0,
     canceled: 0,
     returned: 0,
+    out_for_deliver: 0,
+    delivered: 0,
   };
 
   for (const row of statusRows) {

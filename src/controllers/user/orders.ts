@@ -39,7 +39,14 @@ function parseDateBound(raw: string, bound: "start" | "end"): Date {
   return parsed;
 }
 
-type VisibleOrderStatus = "pending" | "approve" | "reject" | "canceled" | "returned";
+type VisibleOrderStatus =
+  | "pending"
+  | "approve"
+  | "reject"
+  | "canceled"
+  | "returned"
+  | "out_for_deliver"
+  | "delivered";
 
 /**
  * Fetch paginated order history for the authenticated customer (excludes "faild" orders).

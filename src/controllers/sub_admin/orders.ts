@@ -40,7 +40,14 @@ function parseDateBound(raw: string, bound: "start" | "end"): Date {
   return parsed;
 }
 
-type VisibleOrderStatus = "pending" | "approve" | "reject" | "canceled" | "returned";
+type VisibleOrderStatus =
+  | "pending"
+  | "approve"
+  | "reject"
+  | "canceled"
+  | "returned"
+  | "out_for_deliver"
+  | "delivered";
 
 const VISIBLE_ORDER_STATUSES: VisibleOrderStatus[] = [
   "pending",
@@ -48,6 +55,8 @@ const VISIBLE_ORDER_STATUSES: VisibleOrderStatus[] = [
   "reject",
   "canceled",
   "returned",
+  "out_for_deliver",
+  "delivered",
 ];
 
 // Shared handler for fetching orders with search, filters, and mandatory exclusion of "faild" orders
@@ -214,6 +223,14 @@ export async function getReturnedOrders(req: Request, res: Response) {
   return fetchOrdersWithFilters(req, res, "returned");
 }
 
+export async function getOutForDeliverOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res, "out_for_deliver");
+}
+
+export async function getDeliveredOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res, "delivered");
+}
+
 // 1.2 Order Counts by Visible Statuses (excludes "faild")
 export async function getOrderStatusCounts(req: Request, res: Response) {
   const db = req.db;
@@ -233,6 +250,8 @@ export async function getOrderStatusCounts(req: Request, res: Response) {
     reject: 0,
     canceled: 0,
     returned: 0,
+    out_for_deliver: 0,
+    delivered: 0,
   };
 
   for (const row of rows) {
@@ -453,7 +472,15 @@ export async function updateOrderStatus(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
   const { status, reject_reason } = req.body as {
-    status: "pending" | "approve" | "reject" | "faild" | "canceled" | "returned";
+    status:
+      | "pending"
+      | "approve"
+      | "reject"
+      | "faild"
+      | "canceled"
+      | "returned"
+      | "out_for_deliver"
+      | "delivered";
     reject_reason?: string | null;
   };
 

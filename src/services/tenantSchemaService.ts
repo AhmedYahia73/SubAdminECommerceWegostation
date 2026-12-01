@@ -873,7 +873,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "customer_id", definition: "CHAR(36) NULL" },
       { name: "address_id", definition: "CHAR(36) NOT NULL" },
       { name: "receipt", definition: "VARCHAR(500) NULL" },
-      { name: "status", definition: "ENUM('pending', 'approve', 'reject', 'faild', 'canceled', 'returned') NOT NULL DEFAULT 'pending'" },
+      { name: "status", definition: "ENUM('pending', 'approve', 'reject', 'faild', 'canceled', 'returned', 'out_for_deliver', 'delivered') NOT NULL DEFAULT 'pending'" },
       { name: "reject_reason", definition: "TEXT NULL" },
       { name: "is_guest", definition: "BOOLEAN NOT NULL DEFAULT 1" },
       { name: "shiping", definition: "VARCHAR(255) NULL" },
@@ -899,7 +899,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`customer_id\` CHAR(36) NULL,
         \`address_id\` CHAR(36) NOT NULL,
         \`receipt\` VARCHAR(500) NULL,
-        \`status\` ENUM('pending', 'approve', 'reject', 'faild', 'canceled', 'returned') NOT NULL DEFAULT 'pending',
+        \`status\` ENUM('pending', 'approve', 'reject', 'faild', 'canceled', 'returned', 'out_for_deliver', 'delivered') NOT NULL DEFAULT 'pending',
         \`reject_reason\` TEXT NULL,
         \`is_guest\` BOOLEAN NOT NULL DEFAULT 1,
         \`shiping\` VARCHAR(255) NULL,
@@ -991,6 +991,35 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`webhook_secret\` TEXT NULL,
         \`environment\` ENUM('Staging', 'Live') NOT NULL DEFAULT 'Live',
         \`status\` BOOLEAN NOT NULL DEFAULT 1,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 35. Contacts (contacts)
+  {
+    name: "contacts",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "f_name", definition: "VARCHAR(255) NOT NULL" },
+      { name: "l_name", definition: "VARCHAR(255) NOT NULL" },
+      { name: "phone", definition: "VARCHAR(50) NOT NULL" },
+      { name: "email", definition: "VARCHAR(255) NOT NULL" },
+      { name: "title", definition: "VARCHAR(255) NOT NULL" },
+      { name: "message", definition: "TEXT NOT NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`contacts\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`f_name\` VARCHAR(255) NOT NULL,
+        \`l_name\` VARCHAR(255) NOT NULL,
+        \`phone\` VARCHAR(50) NOT NULL,
+        \`email\` VARCHAR(255) NOT NULL,
+        \`title\` VARCHAR(255) NOT NULL,
+        \`message\` TEXT NOT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

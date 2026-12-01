@@ -28,7 +28,7 @@ export const getOrdersQuerySchema = z.object({
   query: z.object({
     ...orderFilterFields,
     status: z
-      .enum(["pending", "approve", "reject", "canceled", "returned"])
+      .enum(["pending", "approve", "reject", "canceled", "returned", "out_for_deliver", "delivered"])
       .optional(),
   }),
 });
@@ -61,9 +61,12 @@ export const updateOrderStatusSchema = z.object({
   }),
   body: z
     .object({
-      status: z.enum(["pending", "approve", "reject", "faild", "canceled", "returned"], {
-        required_error: "status is required",
-      }),
+      status: z.enum(
+        ["pending", "approve", "reject", "faild", "canceled", "returned", "out_for_deliver", "delivered"],
+        {
+          required_error: "status is required",
+        }
+      ),
       reject_reason: z.string().trim().optional().nullable(),
     })
     .superRefine((data, ctx) => {
