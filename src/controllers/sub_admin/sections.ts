@@ -1,9 +1,10 @@
 import { Request, Response } from "express";
-import { and, eq, or, sql, SQL } from "drizzle-orm";
+import { and, asc, eq, or, sql, SQL } from "drizzle-orm";
 import { sections } from "../../models/schema";
-import { NotFound } from "../../Errors";
+import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { getFileUrl } from "../../middlewares/upload";
 
 function parseSectionData(rawData: string | null | undefined): any[] {
   if (!rawData) return [];
@@ -13,6 +14,17 @@ function parseSectionData(rawData: string | null | undefined): any[] {
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
+  }
+}
+
+function parseSectionSettings(rawSettings: string | null | undefined): Record<string, any> | null {
+  if (!rawSettings) return null;
+  if (typeof rawSettings === "object" && !Array.isArray(rawSettings)) return rawSettings;
+  try {
+    const parsed = JSON.parse(rawSettings);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
@@ -29,22 +41,80 @@ function normalizeInputArray(input: unknown): any[] {
   return [];
 }
 
+function normalizeInputSettings(input: unknown): Record<string, any> | undefined {
+  if (!input) return undefined;
+  if (typeof input === "object" && !Array.isArray(input)) return input as Record<string, any>;
+  if (typeof input === "string") {
+    try {
+      const parsed = JSON.parse(input);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Replaces `__file_<index>__` placeholders in section items with uploaded URLs from `image_<index>`.
+ */
+function resolveSectionDataFiles(req: Request, items: any[]): any[] {
+  const files = Array.isArray(req.files) ? (req.files as Express.Multer.File[]) : [];
+  const fileUrlMap = new Map<string, string>();
+
+  for (const file of files) {
+    fileUrlMap.set(file.fieldname, getFileUrl(req, file));
+  }
+
+  return items.map((item) => {
+    if (!item || typeof item !== "object") return item;
+    const updatedItem = { ...item };
+
+    for (const [key, val] of Object.entries(updatedItem)) {
+      if (typeof val === "string") {
+        const match = val.trim().match(/^__file_(\d+)__$/);
+        if (match) {
+          const fieldName = `image_${match[1]}`;
+          const uploadedUrl = fileUrlMap.get(fieldName);
+          if (uploadedUrl) {
+            updatedItem[key] = uploadedUrl;
+          }
+        }
+      }
+    }
+
+    return updatedItem;
+  });
+}
+
 function formatSection(row: typeof sections.$inferSelect) {
+  const data = parseSectionData(row.data);
+  const firstItem = data[0] && typeof data[0] === "object" ? data[0] : {};
+  const settings =
+    parseSectionSettings(row.settings) ??
+    (firstItem._settings && typeof firstItem._settings === "object"
+      ? firstItem._settings
+      : { full_width: false, theme_variant: "default" });
+
   return {
     id: row.id,
     name: row.name,
-    data: parseSectionData(row.data),
+    type: row.type ?? firstItem._section_type ?? "custom",
+    order: row.order ?? firstItem._order ?? 1,
+    settings,
+    data,
     status: row.status,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
 }
 
-// 1. Fetch All Sections (Paginated, with optional ?name= or ?status= filters)
+// 1. Fetch All Sections (Paginated, with optional ?name= or ?status= or ?type= filters)
 export async function getAllSections(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
   const nameFilter = typeof req.query.name === "string" ? req.query.name.trim() : undefined;
+  const typeFilter = typeof req.query.type === "string" ? req.query.type.trim() : undefined;
   const statusFilter =
     typeof req.query.status === "string"
       ? req.query.status === "true" || req.query.status === "1"
@@ -53,6 +123,9 @@ export async function getAllSections(req: Request, res: Response) {
   const conditions: SQL[] = [];
   if (nameFilter) {
     conditions.push(eq(sections.name, nameFilter));
+  }
+  if (typeFilter) {
+    conditions.push(eq(sections.type, typeFilter));
   }
   if (statusFilter !== undefined) {
     conditions.push(eq(sections.status, statusFilter));
@@ -70,6 +143,7 @@ export async function getAllSections(req: Request, res: Response) {
     .select()
     .from(sections)
     .where(whereClause)
+    .orderBy(asc(sections.order), asc(sections.createdAt))
     .limit(limit)
     .offset(offset);
 
@@ -104,8 +178,37 @@ export async function getSectionByIdentifier(req: Request, res: Response) {
 // 3. Create or Update Section by Name (Upsert)
 export async function upsertSection(req: Request, res: Response) {
   const db = req.db;
-  const trimmedName = String(req.body.name).trim();
-  const { data, status } = req.body;
+  const { name, type, order, settings, data, status } = req.body;
+
+  const rawDataArray = data !== undefined ? resolveSectionDataFiles(req, normalizeInputArray(data)) : undefined;
+  const firstItem = rawDataArray?.[0] && typeof rawDataArray[0] === "object" ? rawDataArray[0] : {};
+
+  const resolvedType =
+    type !== undefined
+      ? String(type).trim() || null
+      : firstItem._section_type
+        ? String(firstItem._section_type).trim()
+        : undefined;
+
+  const trimmedName = name
+    ? String(name).trim()
+    : resolvedType
+      ? resolvedType
+      : "";
+
+  if (!trimmedName) {
+    throw new BadRequest("Section name or type is required");
+  }
+
+  const resolvedOrder =
+    order !== undefined
+      ? Number(order)
+      : firstItem._order !== undefined
+        ? Number(firstItem._order)
+        : undefined;
+
+  const resolvedSettings =
+    normalizeInputSettings(settings) ?? normalizeInputSettings(firstItem._settings);
 
   const [existing] = await db
     .select()
@@ -116,11 +219,21 @@ export async function upsertSection(req: Request, res: Response) {
   if (existing) {
     const updateData: Partial<typeof sections.$inferInsert> = {};
 
-    if (data !== undefined) {
-      updateData.data = JSON.stringify(normalizeInputArray(data));
+    if (resolvedType !== undefined) {
+      updateData.type = resolvedType;
+    }
+    if (resolvedOrder !== undefined && !Number.isNaN(resolvedOrder)) {
+      updateData.order = resolvedOrder;
+    }
+    if (resolvedSettings !== undefined) {
+      updateData.settings = JSON.stringify(resolvedSettings);
+    }
+    if (rawDataArray !== undefined) {
+      updateData.data = JSON.stringify(rawDataArray);
     }
     if (status !== undefined) {
-      updateData.status = typeof status === "string" ? status === "true" || status === "1" : Boolean(status);
+      updateData.status =
+        typeof status === "string" ? status === "true" || status === "1" : Boolean(status);
     }
 
     if (Object.keys(updateData).length > 0) {
@@ -152,7 +265,10 @@ export async function upsertSection(req: Request, res: Response) {
 
   await db.insert(sections).values({
     name: trimmedName,
-    data: JSON.stringify(data !== undefined ? normalizeInputArray(data) : []),
+    type: resolvedType ?? null,
+    order: resolvedOrder !== undefined && !Number.isNaN(resolvedOrder) ? resolvedOrder : 1,
+    settings: resolvedSettings ? JSON.stringify(resolvedSettings) : null,
+    data: JSON.stringify(rawDataArray ?? []),
     status: parsedStatus,
   });
 

@@ -7,6 +7,7 @@ import {
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { uploadAnyImages } from "../../middlewares/upload";
 import {
   upsertSectionSchema,
   sectionIdentifierParamSchema,
@@ -18,8 +19,8 @@ const router = Router();
 router.get("/", checkOnlyAdmin(), catchAsync(getAllSections));
 router.get("/:identifier", checkOnlyAdmin(), validate(sectionIdentifierParamSchema), catchAsync(getSectionByIdentifier));
 
-// 2. Create or Update section by name (Supports POST and PUT)
-router.post("/", checkOnlyAdmin(), validate(upsertSectionSchema), catchAsync(upsertSection));
-router.put("/", checkOnlyAdmin(), validate(upsertSectionSchema), catchAsync(upsertSection));
+// 2. Create or Update section by name (Supports POST and PUT, JSON or multipart/form-data with image_<index>)
+router.post("/", checkOnlyAdmin(), uploadAnyImages, validate(upsertSectionSchema), catchAsync(upsertSection));
+router.put("/", checkOnlyAdmin(), uploadAnyImages, validate(upsertSectionSchema), catchAsync(upsertSection));
 
 export default router;

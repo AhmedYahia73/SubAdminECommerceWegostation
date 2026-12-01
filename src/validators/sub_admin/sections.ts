@@ -11,6 +11,23 @@ const arrayDataSchema = z.preprocess((val) => {
   return val;
 }, z.array(z.any()));
 
+const objectSettingsSchema = z.preprocess((val) => {
+  if (typeof val === "string") {
+    try {
+      return JSON.parse(val);
+    } catch {
+      return val;
+    }
+  }
+  return val;
+}, z.record(z.any()));
+
+const numberOrderSchema = z.preprocess((val) => {
+  if (val === undefined || val === null || val === "") return undefined;
+  const num = Number(val);
+  return Number.isNaN(num) ? val : num;
+}, z.number().int());
+
 const booleanStatusSchema = z.preprocess((val) => {
   if (typeof val === "string") {
     const lower = val.trim().toLowerCase();
@@ -22,7 +39,10 @@ const booleanStatusSchema = z.preprocess((val) => {
 
 export const upsertSectionSchema = z.object({
   body: z.object({
-    name: z.string({ required_error: "Section name is required" }).trim().min(1, "Section name is required"),
+    name: z.string().trim().optional(),
+    type: z.string().trim().optional(),
+    order: numberOrderSchema.optional(),
+    settings: objectSettingsSchema.optional(),
     data: arrayDataSchema.optional(),
     status: booleanStatusSchema.optional(),
   }),
@@ -30,6 +50,6 @@ export const upsertSectionSchema = z.object({
 
 export const sectionIdentifierParamSchema = z.object({
   params: z.object({
-    identifier: z.string({ required_error: "Section identifier is required" }).trim().min(1, "Section identifier is required"),
+    identifier: z.string().trim().min(1, "Section identifier is required"),
   }),
 });

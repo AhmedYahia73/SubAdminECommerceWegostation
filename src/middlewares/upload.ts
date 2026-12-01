@@ -150,3 +150,15 @@ export function uploadFieldsImages(fields: { name: string; maxCount?: number }[]
     });
   };
 }
+
+/**
+ * Middleware for dynamic image fields (e.g. image_0, image_1) in multipart/form-data.
+ * Also parses stringified JSON fields in req.body.
+ */
+export function uploadAnyImages(req: Request, res: Response, next: NextFunction) {
+  const multerMiddleware = upload.any();
+  multerMiddleware(req, res, (err: any) => {
+    if (err) return next(err);
+    parseFormDataJson(req, res, next);
+  });
+}
