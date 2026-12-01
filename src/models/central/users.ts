@@ -1,4 +1,4 @@
-import { mysqlTable, char, varchar, date, int, decimal, boolean, timestamp } from "drizzle-orm/mysql-core";
+import { mysqlTable, char, varchar, date, int, decimal, boolean, timestamp, mysqlEnum } from "drizzle-orm/mysql-core";
 import { sql, relations } from "drizzle-orm";
 import { orders } from "./orders";
 import { packages } from "./packages";
@@ -25,6 +25,16 @@ export const users = mysqlTable("users", {
   start_date: date("start_date", { mode: "string" }),
   end_date: date("end_date", { mode: "string" }),
   date_blocked: date("date_blocked", { mode: "string" }),
+  custom_domain: varchar("custom_domain", { length: 255 }).unique(),
+  custom_domain_status: mysqlEnum("custom_domain_status", [
+    "pending_dns",
+    "active",
+    "failed",
+    "disabled",
+  ]),
+  custom_domain_ssl: boolean("custom_domain_ssl").notNull().default(false),
+  custom_domain_created_at: timestamp("custom_domain_created_at"),
+  custom_domain_verified_at: timestamp("custom_domain_verified_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });

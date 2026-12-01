@@ -10,6 +10,7 @@ import { NotFound } from "../Errors";
 import { StatusCodes } from "http-status-codes";
 import { getLocalizedText } from "../utils/localization";
 import { getTenantUpgradeStatus } from "../services/orderLimitService";
+import { getParentDomain, normalizeDomainName } from "../services/pleskService";
 import "dotenv/config";
 
 export { centralDb };
@@ -36,6 +37,31 @@ export function getTenantDb(subdomain: string): MySql2Database<typeof tenantSche
   return tenantDb;
 }
 
+function extractSubdomainFromHost(rawHost: string): string {
+  const cleanHost = rawHost.split(":")[0].trim().toLowerCase();
+  if (!cleanHost) return "";
+
+  const parts = cleanHost.split(".");
+  if (parts.length > 1) {
+    if (parts[0] === "www" && parts.length > 2) {
+      return parts[1];
+    }
+    if (parts[0] !== "localhost" && parts[0] !== "127") {
+      return parts[0];
+    }
+  }
+  return "";
+}
+
+function extractHostFromUrl(rawUrl?: string): string {
+  if (!rawUrl) return "";
+  try {
+    return new URL(rawUrl).hostname.toLowerCase().trim();
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Extracts subdomain from request:
  * 1. Header 'x-subdomain'
@@ -43,7 +69,7 @@ export function getTenantDb(subdomain: string): MySql2Database<typeof tenantSche
  * 3. Host / Hostname: part before the first dot '.' (e.g. api-zara.wego.com -> api-zara)
  */
 export function extractSubdomain(req: Request): string {
-  let subdomain = (req.headers["x-subdomain"] as string) || "";
+  const subdomain = (req.headers["x-subdomain"] as string) || "";
   if (subdomain) {
     return subdomain.trim().toLowerCase();
   }
@@ -52,23 +78,42 @@ export function extractSubdomain(req: Request): string {
     return req.query.subdomain.trim().toLowerCase();
   }
 
-  const rawHost = req.headers.host || req.hostname || "";
-  const cleanHost = rawHost.split(":")[0].trim().toLowerCase();
+  const rawHost = (req.headers["x-forwarded-host"] as string) || req.headers.host || req.hostname || "";
+  return extractSubdomainFromHost(rawHost);
+}
 
-  if (cleanHost) {
-    const parts = cleanHost.split(".");
-    // Example: api-zara.wego.com -> parts = ["api-zara", "wego", "com"]
-    // Subdomain is the segment before the first "." (المقطع اللى قبل .)
-    if (parts.length > 1) {
-      if (parts[0] === "www" && parts.length > 2) {
-        subdomain = parts[1];
-      } else if (parts[0] !== "localhost" && parts[0] !== "127") {
-        subdomain = parts[0];
-      }
-    }
+/**
+ * Resolves a tenant record from central `users` table by custom_domain.
+ * Matches both `example.com` and `www.example.com`, skipping platform/localhost hosts.
+ */
+export async function findTenantByCustomDomain(rawDomain: string) {
+  const cleanDomain = normalizeDomainName(rawDomain);
+  if (!cleanDomain) return null;
+
+  const parentDomain = getParentDomain();
+  if (
+    cleanDomain === "localhost" ||
+    /^(\d{1,3}\.){3}\d{1,3}$/.test(cleanDomain) ||
+    cleanDomain === parentDomain ||
+    cleanDomain.endsWith(`.${parentDomain}`)
+  ) {
+    return null;
   }
 
-  return subdomain;
+  const withoutWww = cleanDomain.startsWith("www.") ? cleanDomain.slice(4) : cleanDomain;
+  const candidates = Array.from(
+    new Set([cleanDomain, withoutWww, `www.${withoutWww}`].filter(Boolean))
+  );
+
+  const matchedUsers = await centralDb
+    .select()
+    .from(users)
+    .where(inArray(users.custom_domain, candidates));
+
+  const activeMatch = matchedUsers.find(
+    (u) => u.custom_domain_status !== "disabled"
+  );
+  return activeMatch || null;
 }
 
 /**
@@ -165,21 +210,67 @@ async function fetchFormattedCentralPackages(lang: string) {
   }));
 }
 
-// 3. Subdomain Multi-Tenancy Middleware
+async function resolveTenantFromRequest(req: Request) {
+  // 1. Explicit header or query param
+  const explicitIdentifier =
+    ((req.headers["x-subdomain"] as string) || "").trim() ||
+    ((req.headers["x-custom-domain"] as string) || "").trim() ||
+    (typeof req.query?.subdomain === "string" ? req.query.subdomain.trim() : "");
+
+  if (explicitIdentifier) {
+    const bySub = await findTenantBySubdomain(explicitIdentifier);
+    if (bySub) return bySub;
+
+    if (explicitIdentifier.includes(".")) {
+      const byDomain = await findTenantByCustomDomain(explicitIdentifier);
+      if (byDomain) return byDomain;
+    }
+  }
+
+  // 2. Host / X-Forwarded-Host header (supports both custom domains and subdomains)
+  const rawHost =
+    (req.headers["x-forwarded-host"] as string) ||
+    req.headers.host ||
+    req.hostname ||
+    "";
+  if (rawHost) {
+    const byDomain = await findTenantByCustomDomain(rawHost);
+    if (byDomain) return byDomain;
+
+    const hostSub = extractSubdomainFromHost(rawHost);
+    if (hostSub) {
+      const bySub = await findTenantBySubdomain(hostSub);
+      if (bySub) return bySub;
+    }
+  }
+
+  // 3. Origin / Referer header (for CORS requests from custom-domain storefronts to shared API host)
+  const originHost = extractHostFromUrl(
+    (req.headers.origin as string) || (req.headers.referer as string)
+  );
+  if (originHost) {
+    const byDomain = await findTenantByCustomDomain(originHost);
+    if (byDomain) return byDomain;
+
+    const originSub = extractSubdomainFromHost(originHost);
+    if (originSub) {
+      const bySub = await findTenantBySubdomain(originSub);
+      if (bySub) return bySub;
+    }
+  }
+
+  return null;
+}
+
+// 3. Subdomain & Custom Domain Multi-Tenancy Middleware
 export async function tenantMiddleware(
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void | Response> {
   try {
-    const rawSubdomain = extractSubdomain(req);
-
-    if (!rawSubdomain) {
-      throw new NotFound("Subdomain not found");
-    }
-
-    // Verify subdomain exists in central database users table (supports api-zara & zara)
-    const currentTenant = await findTenantBySubdomain(rawSubdomain);
+    // Verify tenant exists in central database users table (by subdomain or custom_domain)
+    const currentTenant = await resolveTenantFromRequest(req);
 
     if (!currentTenant) {
       throw new NotFound("Subdomain not found");

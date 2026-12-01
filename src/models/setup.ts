@@ -88,6 +88,11 @@ async function createDatabaseAndTables() {
       \`start_date\` DATE,
       \`end_date\` DATE,
       \`date_blocked\` DATE NULL,
+      \`custom_domain\` VARCHAR(255) NULL UNIQUE,
+      \`custom_domain_status\` ENUM('pending_dns', 'active', 'failed', 'disabled') NULL,
+      \`custom_domain_ssl\` BOOLEAN NOT NULL DEFAULT 0,
+      \`custom_domain_created_at\` TIMESTAMP NULL,
+      \`custom_domain_verified_at\` TIMESTAMP NULL,
       \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       CONSTRAINT \`fk_users_package\` FOREIGN KEY (\`package_id\`) REFERENCES \`packages\` (\`id\`) ON DELETE SET NULL

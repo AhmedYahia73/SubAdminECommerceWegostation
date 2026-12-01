@@ -93,6 +93,31 @@ export async function syncCentralSchema(connection: Connection, dbName: string):
         "ALTER TABLE `users` ADD COLUMN `date_blocked` DATE NULL;"
       );
     }
+    if (!userCols.has("custom_domain")) {
+      await connection.query(
+        "ALTER TABLE `users` ADD COLUMN `custom_domain` VARCHAR(255) NULL UNIQUE;"
+      );
+    }
+    if (!userCols.has("custom_domain_status")) {
+      await connection.query(
+        "ALTER TABLE `users` ADD COLUMN `custom_domain_status` ENUM('pending_dns', 'active', 'failed', 'disabled') NULL;"
+      );
+    }
+    if (!userCols.has("custom_domain_ssl")) {
+      await connection.query(
+        "ALTER TABLE `users` ADD COLUMN `custom_domain_ssl` BOOLEAN NOT NULL DEFAULT 0;"
+      );
+    }
+    if (!userCols.has("custom_domain_created_at")) {
+      await connection.query(
+        "ALTER TABLE `users` ADD COLUMN `custom_domain_created_at` TIMESTAMP NULL;"
+      );
+    }
+    if (!userCols.has("custom_domain_verified_at")) {
+      await connection.query(
+        "ALTER TABLE `users` ADD COLUMN `custom_domain_verified_at` TIMESTAMP NULL;"
+      );
+    }
   }
 
   // 3. Sync `user_orders`

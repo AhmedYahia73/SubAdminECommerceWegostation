@@ -1,5 +1,5 @@
 import { Server, Socket } from "socket.io";
-import { findTenantBySubdomain } from "../models/tenantDb";
+import { findTenantByCustomDomain, findTenantBySubdomain } from "../models/tenantDb";
 
 let ioInstance: Server | null = null;
 
@@ -23,10 +23,24 @@ function extractSubdomainFromHost(rawHost: unknown): string {
   return "";
 }
 
-async function resolveCanonicalTenantSubdomain(rawSubdomain: string): Promise<string> {
-  const normalized = normalizeSubdomain(rawSubdomain);
+async function resolveCanonicalTenantSubdomain(rawInput: string): Promise<string> {
+  const normalized = normalizeSubdomain(rawInput);
   if (!normalized) return "";
   try {
+    if (normalized.includes(".")) {
+      const byDomain = await findTenantByCustomDomain(normalized);
+      if (byDomain?.subdomain) {
+        return normalizeSubdomain(byDomain.subdomain);
+      }
+      const extracted = extractSubdomainFromHost(normalized);
+      if (extracted) {
+        const tenant = await findTenantBySubdomain(extracted);
+        if (tenant?.subdomain) {
+          return normalizeSubdomain(tenant.subdomain);
+        }
+        return extracted;
+      }
+    }
     const tenant = await findTenantBySubdomain(normalized);
     if (tenant?.subdomain) {
       return normalizeSubdomain(tenant.subdomain);
@@ -46,10 +60,15 @@ export function initSocket(io: Server): void {
   ioInstance = io;
 
   io.on("connection", async (socket: Socket) => {
+    const rawHost =
+      typeof socket.handshake.headers.host === "string"
+        ? socket.handshake.headers.host.split(":")[0].trim().toLowerCase()
+        : "";
     const rawSubdomain =
       normalizeSubdomain(socket.handshake.query?.subdomain) ||
       normalizeSubdomain(socket.handshake.auth?.subdomain) ||
       normalizeSubdomain(socket.handshake.headers["x-subdomain"]) ||
+      rawHost ||
       extractSubdomainFromHost(socket.handshake.headers.host);
 
     if (rawSubdomain) {

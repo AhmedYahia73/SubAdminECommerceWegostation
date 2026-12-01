@@ -11,6 +11,7 @@ import helmet from "helmet";
 import http from "http";
 import { Server } from "socket.io";
 import { initSocket } from "./utils/socket";
+import { initPeriodicCustomDomainWorker } from "./services/customDomainBackgroundService";
 
 dotenv.config();
 
@@ -38,6 +39,7 @@ app.use(
       "X-Requested-With",
       "Accept",
       "x-subdomain",
+      "x-custom-domain",
       "lang",
     ],
     preflightContinue: false,
@@ -74,4 +76,5 @@ const PORT = process.env.PORT || 3001;
 
 httpServer.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
+  initPeriodicCustomDomainWorker();
 });
