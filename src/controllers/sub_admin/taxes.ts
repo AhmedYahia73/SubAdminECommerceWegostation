@@ -3,8 +3,9 @@ import { taxes } from "../../models/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
+import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { assignTargetToCategories, assignTargetToProducts } from "../../services/productBulkAssignService";
 
 export async function getAllTaxes(req: Request, res: Response) {
   const db = req.db;
@@ -33,7 +34,7 @@ export async function getAllTaxes(req: Request, res: Response) {
 
 export async function getTaxesSelection(req: Request, res: Response) {
   const db = req.db;
-  const lang = req.query.lang as string | undefined;
+  const lang = extractLang(req);
 
   const list = await db
     .select({
@@ -132,4 +133,24 @@ export async function bulkDeleteTaxes(req: Request, res: Response) {
     },
     200
   );
+}
+
+export async function applyTaxToProducts(req: Request, res: Response) {
+  const { tax_id, product_ids } = req.body as {
+    tax_id: string;
+    product_ids: string[];
+  };
+
+  const result = await assignTargetToProducts(req.db, "tax", tax_id, product_ids);
+  return SuccessResponse(res, result, 200);
+}
+
+export async function applyTaxToCategories(req: Request, res: Response) {
+  const { tax_id, category_ids } = req.body as {
+    tax_id: string;
+    category_ids: string[];
+  };
+
+  const result = await assignTargetToCategories(req.db, "tax", tax_id, category_ids);
+  return SuccessResponse(res, result, 200);
 }

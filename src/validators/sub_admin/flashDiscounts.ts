@@ -1,4 +1,5 @@
 import z from "zod";
+import { createApplyToCategoriesSchema, createApplyToProductsSchema } from "./common";
 
 export const createFlashDiscountSchema = z.object({
   body: z.object({
@@ -32,3 +33,12 @@ export const flashDiscountIdParamSchema = z.object({
     id: z.string({ required_error: "Flash discount ID is required" }).uuid("Invalid flash discount ID"),
   }),
 });
+
+export const applyFlashDiscountToProductsSchema = createApplyToProductsSchema(
+  "flash_discount_id",
+  "Flash discount"
+);
+export const applyFlashDiscountToCategoriesSchema = createApplyToCategoriesSchema(
+  "flash_discount_id",
+  "Flash discount"
+);

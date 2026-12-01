@@ -12,7 +12,7 @@ import {
 import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
+import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import { randomInt, randomUUID } from "crypto";
@@ -196,7 +196,7 @@ export async function getProductLists(req: Request, res: Response) {
 // 2.1 Selection List Endpoint for Products themselves
 export async function getProductsSelection(req: Request, res: Response) {
   const db = req.db;
-  const lang = req.query.lang as string | undefined;
+  const lang = extractLang(req);
 
   const list = await db
     .select({

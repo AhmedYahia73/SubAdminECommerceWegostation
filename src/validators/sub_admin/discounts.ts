@@ -1,4 +1,5 @@
 import z from "zod";
+import { createApplyToCategoriesSchema, createApplyToProductsSchema } from "./common";
 
 export const createDiscountSchema = z.object({
   body: z.object({
@@ -28,3 +29,6 @@ export const discountIdParamSchema = z.object({
     id: z.string({ required_error: "Discount ID is required" }).uuid("Invalid discount ID"),
   }),
 });
+
+export const applyDiscountToProductsSchema = createApplyToProductsSchema("discount_id", "Discount");
+export const applyDiscountToCategoriesSchema = createApplyToCategoriesSchema("discount_id", "Discount");

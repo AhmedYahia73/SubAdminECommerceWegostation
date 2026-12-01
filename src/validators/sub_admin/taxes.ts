@@ -1,4 +1,5 @@
 import z from "zod";
+import { createApplyToCategoriesSchema, createApplyToProductsSchema } from "./common";
 
 export const createTaxSchema = z.object({
   body: z.object({
@@ -28,3 +29,6 @@ export const taxIdParamSchema = z.object({
     id: z.string({ required_error: "Tax ID is required" }).uuid("Invalid tax ID"),
   }),
 });
+
+export const applyTaxToProductsSchema = createApplyToProductsSchema("tax_id", "Tax");
+export const applyTaxToCategoriesSchema = createApplyToCategoriesSchema("tax_id", "Tax");

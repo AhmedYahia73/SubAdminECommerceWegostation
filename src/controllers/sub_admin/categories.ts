@@ -3,7 +3,7 @@ import { categories } from "../../models/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
+import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 
@@ -34,7 +34,7 @@ export async function getAllCategories(req: Request, res: Response) {
 
 export async function getCategoriesSelection(req: Request, res: Response) {
   const db = req.db;
-  const lang = req.query.lang as string | undefined;
+  const lang = extractLang(req);
 
   const list = await db
     .select({
