@@ -29,7 +29,7 @@ export const validate = (
   ): Promise<void> => {
     try {
       await schema.parseAsync({
-        body: req.body,
+        body: req.body ?? {},
         query: req.query,
         params: req.params,
       });

@@ -45,8 +45,10 @@ export const upload = multer({
  * Example: FormData sending name='{"ar":"سيارة","en":"Car"}' or gallery='["http://..."]'
  */
 export function parseFormDataJson(req: Request, _res: Response, next: NextFunction) {
-  if (req.body && typeof req.body === "object") {
-    for (const key of Object.keys(req.body)) {
+  if (!req.body || typeof req.body !== "object") {
+    req.body = {};
+  }
+  for (const key of Object.keys(req.body)) {
       const val = req.body[key];
       if (typeof val === "string") {
         const trimmed = val.trim();
@@ -68,7 +70,6 @@ export function parseFormDataJson(req: Request, _res: Response, next: NextFuncti
         }
       }
     }
-  }
   next();
 }
 
