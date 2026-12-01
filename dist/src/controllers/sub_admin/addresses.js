@@ -16,7 +16,14 @@ const pagination_1 = require("../../utils/pagination");
 async function getAllAddresses(req, res) {
     const db = req.db;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.addresses);
+    const customerId = String(req.query.customer_id || "").trim();
+    if (!customerId) {
+        throw new Errors_1.BadRequest("customer_id is required");
+    }
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.addresses)
+        .where((0, drizzle_orm_1.eq)(schema_1.addresses.customer_id, customerId));
     const total = Number(countResult?.total || 0);
     const list = await db
         .select({
@@ -37,6 +44,7 @@ async function getAllAddresses(req, res) {
     })
         .from(schema_1.addresses)
         .leftJoin(schema_1.customers, (0, drizzle_orm_1.eq)(schema_1.addresses.customer_id, schema_1.customers.id))
+        .where((0, drizzle_orm_1.eq)(schema_1.addresses.customer_id, customerId))
         .limit(limit)
         .offset(offset);
     const formatted = list.map((item) => ({
@@ -60,7 +68,7 @@ async function getAddressLists(req, res) {
         .where((0, drizzle_orm_1.eq)(schema_1.cities.status, true));
     const citiesList = citiesRaw.map((c) => ({
         id: c.id,
-        name: Array.isArray(c.name) ? c.name[0] : c.name,
+        name: (0, localization_1.getSelectionName)(c.name),
     }));
     const zonesRaw = await db
         .select({ id: schema_1.zones.id, name: schema_1.zones.name, city_id: schema_1.zones.city_id })
@@ -68,7 +76,7 @@ async function getAddressLists(req, res) {
         .where((0, drizzle_orm_1.eq)(schema_1.zones.status, true));
     const zonesList = zonesRaw.map((z) => ({
         id: z.id,
-        name: Array.isArray(z.name) ? z.name[0] : z.name,
+        name: (0, localization_1.getSelectionName)(z.name),
         city_id: z.city_id,
     }));
     return (0, response_1.SuccessResponse)(res, {

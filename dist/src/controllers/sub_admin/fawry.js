@@ -27,7 +27,7 @@ async function getFawry(req, res) {
     const formatted = {
         ...item,
         name: (0, localization_1.getLocalizedText)(item.name, lang),
-        names: item.name,
+        names: (0, localization_1.parseJsonIfNeeded)(item.name),
         callback_url: callbackUrl,
         full_callback_url: fullCallbackUrl,
     };
@@ -64,6 +64,7 @@ async function createOrUpdateFawry(req, res) {
             message: "Fawry settings updated successfully",
             fawry: {
                 ...updated[0],
+                name: (0, localization_1.parseJsonIfNeeded)(updated[0].name),
                 callback_url: callbackUrl,
             },
         }, 200);
@@ -90,6 +91,7 @@ async function createOrUpdateFawry(req, res) {
             message: "Fawry settings created successfully",
             fawry: {
                 ...created[0],
+                name: (0, localization_1.parseJsonIfNeeded)(created[0].name),
                 callback_url: callbackUrl,
             },
         }, 201);

@@ -278,16 +278,21 @@ export async function tenantMiddleware(
 
     // Check subscription active: start_date <= now() AND end_date >= now()
     const normalizedPath = req.path.replace(/\/+$/, "") || "/";
+    const fullPath =
+      `${req.baseUrl || ""}${req.path || ""}`.replace(/\/+$/, "") || "/";
     const isCallbackEndpoint =
       req.path.includes("_callback") || req.originalUrl.includes("_callback");
     const isAdminLoginEndpoint =
       req.method === "POST" &&
-      req.baseUrl.endsWith("/sub_admin") &&
-      normalizedPath === "/admins/login";
+      (fullPath.endsWith("/sub_admin/admins/login") ||
+        (req.baseUrl.endsWith("/sub_admin") && normalizedPath === "/admins/login"));
     const isPackageUpgradeEndpoint =
-      req.baseUrl.endsWith("/sub_admin") &&
-      ((req.method === "GET" && normalizedPath === "/packages") ||
-        (req.method === "POST" && normalizedPath === "/packages/order"));
+      (req.method === "GET" &&
+        (fullPath.endsWith("/sub_admin/packages") ||
+          (req.baseUrl.endsWith("/sub_admin") && normalizedPath === "/packages"))) ||
+      (req.method === "POST" &&
+        (fullPath.endsWith("/sub_admin/packages/order") ||
+          (req.baseUrl.endsWith("/sub_admin") && normalizedPath === "/packages/order")));
     const active = isSubscriptionActive(currentTenant.start_date, currentTenant.end_date);
 
     if (!active && !isCallbackEndpoint) {

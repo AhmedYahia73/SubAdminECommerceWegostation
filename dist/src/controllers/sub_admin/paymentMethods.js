@@ -13,14 +13,22 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const imageService_1 = require("../../services/imageService");
 const pagination_1 = require("../../utils/pagination");
+const localization_1 = require("../../utils/localization");
 async function getAllPaymentMethods(req, res) {
     const db = req.db;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
     const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.paymentMethods);
     const total = Number(countResult?.total || 0);
     const list = await db.select().from(schema_1.paymentMethods).limit(limit).offset(offset);
+    const formatted = list.map((item) => ({
+        ...item,
+        name: (0, localization_1.parseJsonIfNeeded)(item.name),
+        description: item.description !== null && item.description !== undefined
+            ? (0, localization_1.parseJsonIfNeeded)(item.description)
+            : item.description,
+    }));
     return (0, response_1.SuccessResponse)(res, {
-        payment_methods: list,
+        payment_methods: formatted,
         pagination: (0, pagination_1.buildPaginationMeta)(total, page, limit),
     }, 200);
 }
@@ -35,7 +43,7 @@ async function getPaymentMethodsSelection(req, res) {
         .where((0, drizzle_orm_1.eq)(schema_1.paymentMethods.status, true));
     const formatted = list.map((item) => ({
         id: item.id,
-        name: Array.isArray(item.name) ? item.name[0] : item.name,
+        name: (0, localization_1.getSelectionName)(item.name),
     }));
     return (0, response_1.SuccessResponse)(res, { paymentMethods: formatted }, 200);
 }
@@ -45,7 +53,15 @@ async function getPaymentMethodById(req, res) {
     const row = await db.select().from(schema_1.paymentMethods).where((0, drizzle_orm_1.eq)(schema_1.paymentMethods.id, id)).limit(1);
     if (!row[0])
         throw new Errors_1.NotFound("Payment method not found");
-    return (0, response_1.SuccessResponse)(res, { paymentMethod: row[0] }, 200);
+    return (0, response_1.SuccessResponse)(res, {
+        paymentMethod: {
+            ...row[0],
+            name: (0, localization_1.parseJsonIfNeeded)(row[0].name),
+            description: row[0].description !== null && row[0].description !== undefined
+                ? (0, localization_1.parseJsonIfNeeded)(row[0].description)
+                : row[0].description,
+        },
+    }, 200);
 }
 async function createPaymentMethod(req, res) {
     const db = req.db;

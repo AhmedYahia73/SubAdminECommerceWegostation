@@ -18,6 +18,7 @@ router.delete("/bulk", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1
 router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(products_1.getAllProducts));
 router.get("/lists", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(products_1.getProductLists));
 router.get("/select", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(products_1.getProductsSelection));
+router.get("/generate-sku", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(products_1.generateProductSku));
 router.get("/:id", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(products_2.productIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getProductById));
 router.post("/", (0, checkpermission_1.checkOnlyAdmin)(), productUpload, (0, validation_1.validate)(products_2.createProductSchema), (0, catchAsync_1.catchAsync)(products_1.createProduct));
 router.put("/:id", (0, checkpermission_1.checkOnlyAdmin)(), productUpload, (0, validation_1.validate)(products_2.updateProductSchema), (0, catchAsync_1.catchAsync)(products_1.updateProduct));

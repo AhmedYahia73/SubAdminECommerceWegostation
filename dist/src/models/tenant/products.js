@@ -37,6 +37,8 @@ exports.products = (0, mysql_core_1.mysqlTable)("products", {
     today_deal: (0, mysql_core_1.boolean)("today_deal").default(false).notNull(),
     free_shipping: (0, mysql_core_1.boolean)("free_shipping").default(false).notNull(),
     shipping_days: (0, mysql_core_1.int)("shipping_days").default(0).notNull(),
+    stock: (0, mysql_core_1.int)("stock").default(0).notNull(),
+    price: (0, mysql_core_1.decimal)("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
     gallery: (0, mysql_core_1.json)("gallery").$type(),
     published: (0, mysql_core_1.boolean)("published").default(true).notNull(),
     createdAt: (0, mysql_core_1.timestamp)("created_at").defaultNow().notNull(),

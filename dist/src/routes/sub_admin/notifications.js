@@ -1,0 +1,14 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const notifications_1 = require("../../controllers/sub_admin/notifications");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const notifications_2 = require("../../validators/sub_admin/notifications");
+const router = (0, express_1.Router)();
+router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(notifications_2.getNotificationsQuerySchema), (0, catchAsync_1.catchAsync)(notifications_1.getAllNotifications));
+router.patch("/read-all", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(notifications_1.markAllNotificationsRead));
+router.delete("/:id", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(notifications_2.notificationIdParamSchema), (0, catchAsync_1.catchAsync)(notifications_1.deleteNotification));
+router.delete("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(notifications_2.deleteNotificationsSchema), (0, catchAsync_1.catchAsync)(notifications_1.deleteNotifications));
+exports.default = router;

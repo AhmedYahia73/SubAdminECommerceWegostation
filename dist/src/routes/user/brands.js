@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const brands_1 = require("../../controllers/user/brands");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const products_1 = require("../../validators/user/products");
+const router = (0, express_1.Router)();
+router.get("/", (0, validation_1.validate)(products_1.userPaginationQuerySchema), (0, catchAsync_1.catchAsync)(brands_1.getUserBrands));
+exports.default = router;

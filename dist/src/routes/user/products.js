@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const products_1 = require("../../controllers/user/products");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const products_2 = require("../../validators/user/products");
+const router = (0, express_1.Router)();
+router.get("/", (0, validation_1.validate)(products_2.userProductsQuerySchema), (0, catchAsync_1.catchAsync)(products_1.getUserProducts));
+router.get("/discounts", (0, validation_1.validate)(products_2.userPaginationQuerySchema), (0, catchAsync_1.catchAsync)(products_1.getUserDiscountedProducts));
+router.get("/flash-discounts", (0, validation_1.validate)(products_2.userPaginationQuerySchema), (0, catchAsync_1.catchAsync)(products_1.getUserFlashDiscountProducts));
+router.get("/brand/:brand_id", (0, validation_1.validate)(products_2.userProductsByBrandSchema), (0, catchAsync_1.catchAsync)(products_1.getUserProductsByBrand));
+router.post("/variant", (0, validation_1.validate)(products_2.userProductVariantSchema), (0, catchAsync_1.catchAsync)(products_1.getUserProductVariant));
+router.get("/:id", (0, validation_1.validate)(products_2.userProductIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getUserProductById));
+exports.default = router;

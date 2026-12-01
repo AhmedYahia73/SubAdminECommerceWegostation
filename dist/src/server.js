@@ -15,7 +15,10 @@ const cookie_parser_1 = __importDefault(require("cookie-parser"));
 const helmet_1 = __importDefault(require("helmet"));
 const http_1 = __importDefault(require("http"));
 const socket_io_1 = require("socket.io");
+const socket_1 = require("./utils/socket");
+const customDomainBackgroundService_1 = require("./services/customDomainBackgroundService");
 dotenv_1.default.config();
+// pm2 restart wegostores-api
 const app = (0, express_1.default)();
 app.set("trust proxy", true);
 const httpServer = http_1.default.createServer(app);
@@ -25,6 +28,7 @@ const io = new socket_io_1.Server(httpServer, {
         methods: ["GET", "POST"],
     },
 });
+(0, socket_1.initSocket)(io);
 app.use((0, cors_1.default)({
     origin: "*",
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
@@ -33,6 +37,9 @@ app.use((0, cors_1.default)({
         "Authorization",
         "X-Requested-With",
         "Accept",
+        "x-subdomain",
+        "x-custom-domain",
+        "lang",
     ],
     preflightContinue: false,
     optionsSuccessStatus: 204,
@@ -57,4 +64,5 @@ app.use(errorHandler_1.errorHandler);
 const PORT = process.env.PORT || 3001;
 httpServer.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
+    (0, customDomainBackgroundService_1.initPeriodicCustomDomainWorker)();
 });

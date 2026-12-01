@@ -13,14 +13,19 @@ const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const pagination_1 = require("../../utils/pagination");
+const localization_1 = require("../../utils/localization");
 async function getAllZones(req, res) {
     const db = req.db;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
     const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.zones);
     const total = Number(countResult?.total || 0);
     const list = await db.select().from(schema_1.zones).limit(limit).offset(offset);
+    const formatted = list.map((item) => ({
+        ...item,
+        name: (0, localization_1.parseJsonIfNeeded)(item.name),
+    }));
     return (0, response_1.SuccessResponse)(res, {
-        zones: list,
+        zones: formatted,
         pagination: (0, pagination_1.buildPaginationMeta)(total, page, limit),
     }, 200);
 }
@@ -35,7 +40,7 @@ async function getZoneLists(req, res) {
         .where((0, drizzle_orm_1.eq)(schema_1.cities.status, true));
     const citiesList = citiesRaw.map((c) => ({
         id: c.id,
-        name: Array.isArray(c.name) ? c.name[0] : c.name,
+        name: (0, localization_1.getSelectionName)(c.name),
     }));
     return (0, response_1.SuccessResponse)(res, { cities: citiesList }, 200);
 }
@@ -51,7 +56,7 @@ async function getZonesSelection(req, res) {
         .where((0, drizzle_orm_1.eq)(schema_1.zones.status, true));
     const formatted = list.map((item) => ({
         id: item.id,
-        name: Array.isArray(item.name) ? item.name[0] : item.name,
+        name: (0, localization_1.getSelectionName)(item.name),
         city_id: item.city_id,
     }));
     return (0, response_1.SuccessResponse)(res, { zones: formatted }, 200);
@@ -62,7 +67,12 @@ async function getZoneById(req, res) {
     const row = await db.select().from(schema_1.zones).where((0, drizzle_orm_1.eq)(schema_1.zones.id, id)).limit(1);
     if (!row[0])
         throw new Errors_1.NotFound("Zone not found");
-    return (0, response_1.SuccessResponse)(res, { zone: row[0] }, 200);
+    return (0, response_1.SuccessResponse)(res, {
+        zone: {
+            ...row[0],
+            name: (0, localization_1.parseJsonIfNeeded)(row[0].name),
+        },
+    }, 200);
 }
 async function createZone(req, res) {
     const db = req.db;

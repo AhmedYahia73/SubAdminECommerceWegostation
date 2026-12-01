@@ -42,13 +42,13 @@ async function getAllAttributes(req, res) {
         return {
             id: attr.id,
             name: (0, localization_1.getLocalizedText)(attr.name, lang),
-            names: attr.name,
+            names: (0, localization_1.parseJsonIfNeeded)(attr.name),
             createdAt: attr.createdAt,
             updatedAt: attr.updatedAt,
             values: attrValues.map((v) => ({
                 id: v.id,
                 name: (0, localization_1.getLocalizedText)(v.name, lang),
-                names: v.name,
+                names: (0, localization_1.parseJsonIfNeeded)(v.name),
                 createdAt: v.createdAt,
                 updatedAt: v.updatedAt,
             })),
@@ -105,13 +105,13 @@ async function getAttributeById(req, res) {
     const formatted = {
         id: row[0].id,
         name: (0, localization_1.getLocalizedText)(row[0].name, lang),
-        names: row[0].name,
+        names: (0, localization_1.parseJsonIfNeeded)(row[0].name),
         createdAt: row[0].createdAt,
         updatedAt: row[0].updatedAt,
         values: attrValues.map((v) => ({
             id: v.id,
             name: (0, localization_1.getLocalizedText)(v.name, lang),
-            names: v.name,
+            names: (0, localization_1.parseJsonIfNeeded)(v.name),
             createdAt: v.createdAt,
             updatedAt: v.updatedAt,
         })),

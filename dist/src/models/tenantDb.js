@@ -39,29 +39,24 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.centralDb = void 0;
 exports.getTenantDb = getTenantDb;
 exports.extractSubdomain = extractSubdomain;
+exports.findTenantByCustomDomain = findTenantByCustomDomain;
+exports.findTenantBySubdomain = findTenantBySubdomain;
 exports.isSubscriptionActive = isSubscriptionActive;
 exports.tenantMiddleware = tenantMiddleware;
 const mysql2_1 = require("drizzle-orm/mysql2");
 const promise_1 = __importDefault(require("mysql2/promise"));
 const tenantSchema = __importStar(require("./schema"));
+const centralDb_1 = require("./centralDb");
+Object.defineProperty(exports, "centralDb", { enumerable: true, get: function () { return centralDb_1.centralDb; } });
 const users_1 = require("./central/users");
 const packages_1 = require("./central/packages");
 const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../Errors");
 const http_status_codes_1 = require("http-status-codes");
 const localization_1 = require("../utils/localization");
+const orderLimitService_1 = require("../services/orderLimitService");
+const pleskService_1 = require("../services/pleskService");
 require("dotenv/config");
-// 1. Central Database Pool & Instance
-const centralPool = promise_1.default.createPool({
-    host: process.env.DB_HOST || "localhost",
-    user: process.env.DB_USER || "root",
-    password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_CENTRAL_NAME || process.env.DB_NAME || "systigo",
-    waitForConnections: true,
-    connectionLimit: 10,
-    queueLimit: 0,
-});
-exports.centralDb = (0, mysql2_1.drizzle)(centralPool);
 // 2. Cache of Tenant Database Pools
 const tenantPools = new Map();
 function getTenantDb(subdomain) {
@@ -81,36 +76,99 @@ function getTenantDb(subdomain) {
     tenantPools.set(subdomain, tenantDb);
     return tenantDb;
 }
+function extractSubdomainFromHost(rawHost) {
+    const cleanHost = rawHost.split(":")[0].trim().toLowerCase();
+    if (!cleanHost)
+        return "";
+    const parts = cleanHost.split(".");
+    if (parts.length > 1) {
+        if (parts[0] === "www" && parts.length > 2) {
+            return parts[1];
+        }
+        if (parts[0] !== "localhost" && parts[0] !== "127") {
+            return parts[0];
+        }
+    }
+    return "";
+}
+function extractHostFromUrl(rawUrl) {
+    if (!rawUrl)
+        return "";
+    try {
+        return new URL(rawUrl).hostname.toLowerCase().trim();
+    }
+    catch {
+        return "";
+    }
+}
 /**
  * Extracts subdomain from request:
  * 1. Header 'x-subdomain'
  * 2. Query param 'subdomain'
- * 3. Host / Hostname: part before the first dot '.' (e.g. ahmed.wego.com -> ahmed)
+ * 3. Host / Hostname: part before the first dot '.' (e.g. api-zara.wego.com -> api-zara)
  */
 function extractSubdomain(req) {
-    let subdomain = req.headers["x-subdomain"] || "";
+    const subdomain = req.headers["x-subdomain"] || "";
     if (subdomain) {
         return subdomain.trim().toLowerCase();
     }
     if (req.query?.subdomain && typeof req.query.subdomain === "string") {
         return req.query.subdomain.trim().toLowerCase();
     }
-    const rawHost = req.headers.host || req.hostname || "";
-    const cleanHost = rawHost.split(":")[0].trim().toLowerCase();
-    if (cleanHost) {
-        const parts = cleanHost.split(".");
-        // Example: ahmed.wego.com -> parts = ["ahmed", "wego", "com"]
-        // Subdomain is the segment before the first "." (المقطع اللى قبل .)
-        if (parts.length > 1) {
-            if (parts[0] === "www" && parts.length > 2) {
-                subdomain = parts[1];
-            }
-            else if (parts[0] !== "localhost" && parts[0] !== "127") {
-                subdomain = parts[0];
-            }
-        }
+    const rawHost = req.headers["x-forwarded-host"] || req.headers.host || req.hostname || "";
+    return extractSubdomainFromHost(rawHost);
+}
+/**
+ * Resolves a tenant record from central `users` table by custom_domain.
+ * Matches both `example.com` and `www.example.com`, skipping platform/localhost hosts.
+ */
+async function findTenantByCustomDomain(rawDomain) {
+    const cleanDomain = (0, pleskService_1.normalizeDomainName)(rawDomain);
+    if (!cleanDomain)
+        return null;
+    const parentDomain = (0, pleskService_1.getParentDomain)();
+    if (cleanDomain === "localhost" ||
+        /^(\d{1,3}\.){3}\d{1,3}$/.test(cleanDomain) ||
+        cleanDomain === parentDomain ||
+        cleanDomain.endsWith(`.${parentDomain}`)) {
+        return null;
     }
-    return subdomain;
+    const withoutWww = cleanDomain.startsWith("www.") ? cleanDomain.slice(4) : cleanDomain;
+    const candidates = Array.from(new Set([cleanDomain, withoutWww, `www.${withoutWww}`].filter(Boolean)));
+    const matchedUsers = await centralDb_1.centralDb
+        .select()
+        .from(users_1.users)
+        .where((0, drizzle_orm_1.inArray)(users_1.users.custom_domain, candidates));
+    const activeMatch = matchedUsers.find((u) => u.custom_domain_status !== "disabled");
+    return activeMatch || null;
+}
+/**
+ * Resolves a tenant record from central `users` table by subdomain.
+ * Supports both backend (`api-zara`) and frontend (`zara`) subdomain inputs,
+ * preferring the `api-<name>` backend subdomain when a bare name is provided.
+ */
+async function findTenantBySubdomain(rawSubdomain) {
+    const normalized = rawSubdomain.trim().toLowerCase();
+    if (!normalized) {
+        return null;
+    }
+    const candidates = normalized.startsWith("api-")
+        ? [normalized, normalized.slice(4)]
+        : [`api-${normalized}`, normalized];
+    const uniqueCandidates = Array.from(new Set(candidates.filter(Boolean)));
+    const matchedUsers = await centralDb_1.centralDb
+        .select()
+        .from(users_1.users)
+        .where((0, drizzle_orm_1.inArray)(users_1.users.subdomain, uniqueCandidates));
+    if (matchedUsers.length === 0) {
+        return null;
+    }
+    for (const candidate of uniqueCandidates) {
+        const found = matchedUsers.find((u) => u.subdomain.toLowerCase() === candidate);
+        if (found)
+            return found;
+    }
+    return matchedUsers[0];
 }
 /**
  * Checks whether the tenant's central subscription is currently active:
@@ -138,45 +196,98 @@ function isSubscriptionActive(startDateVal, endDateVal) {
     const isEndValid = endStr >= todayUtcStr || endStr >= todayLocalStr;
     return isStartValid && isEndValid;
 }
-// 3. Subdomain Multi-Tenancy Middleware
+async function fetchFormattedCentralPackages(lang) {
+    const centralPackages = await centralDb_1.centralDb
+        .select({
+        id: packages_1.packages.id,
+        name: packages_1.packages.name,
+        price: packages_1.packages.price,
+        orders_from: packages_1.packages.orders_from,
+        orders_to: packages_1.packages.orders_to,
+        sort: packages_1.packages.sort,
+    })
+        .from(packages_1.packages)
+        .orderBy((0, drizzle_orm_1.asc)(packages_1.packages.sort));
+    return centralPackages.map((pkg) => ({
+        id: pkg.id,
+        name: (0, localization_1.getLocalizedText)(pkg.name, lang, "en"),
+        price: pkg.price,
+        orders_from: pkg.orders_from,
+        orders_to: pkg.orders_to,
+        sort: pkg.sort,
+    }));
+}
+async function resolveTenantFromRequest(req) {
+    // 1. Explicit header or query param
+    const explicitIdentifier = (req.headers["x-subdomain"] || "").trim() ||
+        (req.headers["x-custom-domain"] || "").trim() ||
+        (typeof req.query?.subdomain === "string" ? req.query.subdomain.trim() : "");
+    if (explicitIdentifier) {
+        const bySub = await findTenantBySubdomain(explicitIdentifier);
+        if (bySub)
+            return bySub;
+        if (explicitIdentifier.includes(".")) {
+            const byDomain = await findTenantByCustomDomain(explicitIdentifier);
+            if (byDomain)
+                return byDomain;
+        }
+    }
+    // 2. Host / X-Forwarded-Host header (supports both custom domains and subdomains)
+    const rawHost = req.headers["x-forwarded-host"] ||
+        req.headers.host ||
+        req.hostname ||
+        "";
+    if (rawHost) {
+        const byDomain = await findTenantByCustomDomain(rawHost);
+        if (byDomain)
+            return byDomain;
+        const hostSub = extractSubdomainFromHost(rawHost);
+        if (hostSub) {
+            const bySub = await findTenantBySubdomain(hostSub);
+            if (bySub)
+                return bySub;
+        }
+    }
+    // 3. Origin / Referer header (for CORS requests from custom-domain storefronts to shared API host)
+    const originHost = extractHostFromUrl(req.headers.origin || req.headers.referer);
+    if (originHost) {
+        const byDomain = await findTenantByCustomDomain(originHost);
+        if (byDomain)
+            return byDomain;
+        const originSub = extractSubdomainFromHost(originHost);
+        if (originSub) {
+            const bySub = await findTenantBySubdomain(originSub);
+            if (bySub)
+                return bySub;
+        }
+    }
+    return null;
+}
+// 3. Subdomain & Custom Domain Multi-Tenancy Middleware
 async function tenantMiddleware(req, res, next) {
     try {
-        const subdomain = extractSubdomain(req);
-        if (!subdomain) {
+        // Verify tenant exists in central database users table (by subdomain or custom_domain)
+        const currentTenant = await resolveTenantFromRequest(req);
+        if (!currentTenant) {
             throw new Errors_1.NotFound("Subdomain not found");
         }
-        // Verify subdomain exists in central database users table
-        const tenantUser = await exports.centralDb
-            .select()
-            .from(users_1.users)
-            .where((0, drizzle_orm_1.eq)(users_1.users.subdomain, subdomain))
-            .limit(1);
-        if (!tenantUser[0]) {
-            throw new Errors_1.NotFound("Subdomain not found");
-        }
-        const currentTenant = tenantUser[0];
         // Check subscription active: start_date <= now() AND end_date >= now()
+        const normalizedPath = req.path.replace(/\/+$/, "") || "/";
+        const fullPath = `${req.baseUrl || ""}${req.path || ""}`.replace(/\/+$/, "") || "/";
         const isCallbackEndpoint = req.path.includes("_callback") || req.originalUrl.includes("_callback");
+        const isAdminLoginEndpoint = req.method === "POST" &&
+            (fullPath.endsWith("/sub_admin/admins/login") ||
+                (req.baseUrl.endsWith("/sub_admin") && normalizedPath === "/admins/login"));
+        const isPackageUpgradeEndpoint = (req.method === "GET" &&
+            (fullPath.endsWith("/sub_admin/packages") ||
+                (req.baseUrl.endsWith("/sub_admin") && normalizedPath === "/packages"))) ||
+            (req.method === "POST" &&
+                (fullPath.endsWith("/sub_admin/packages/order") ||
+                    (req.baseUrl.endsWith("/sub_admin") && normalizedPath === "/packages/order")));
         const active = isSubscriptionActive(currentTenant.start_date, currentTenant.end_date);
         if (!active && !isCallbackEndpoint) {
             const lang = req.query.lang || req.headers["lang"] || "en";
-            // Fetch all packages from central database
-            const centralPackages = await exports.centralDb
-                .select({
-                id: packages_1.packages.id,
-                name: packages_1.packages.name,
-                type: packages_1.packages.type,
-                price: packages_1.packages.price,
-                status: packages_1.packages.status,
-            })
-                .from(packages_1.packages);
-            const formattedPackages = centralPackages.map((pkg) => ({
-                id: pkg.id,
-                name: (0, localization_1.getLocalizedText)(pkg.name, lang, "en"),
-                type: pkg.type,
-                price: pkg.price,
-                status: pkg.status,
-            }));
+            const formattedPackages = await fetchFormattedCentralPackages(lang);
             return res.status(http_status_codes_1.StatusCodes.FORBIDDEN).json({
                 status: false,
                 success: false,
@@ -184,10 +295,25 @@ async function tenantMiddleware(req, res, next) {
                 packages: formattedPackages,
             });
         }
-        // Attach tenant db instance and info to request
-        req.subdomain = subdomain;
+        if (!isCallbackEndpoint && !isAdminLoginEndpoint && !isPackageUpgradeEndpoint) {
+            const { upgrade, blocked_to_upgrade } = await (0, orderLimitService_1.getTenantUpgradeStatus)(currentTenant);
+            if (blocked_to_upgrade) {
+                const lang = req.query.lang || req.headers["lang"] || "en";
+                const formattedPackages = await fetchFormattedCentralPackages(lang);
+                return res.status(http_status_codes_1.StatusCodes.PAYMENT_REQUIRED).json({
+                    status: false,
+                    success: false,
+                    message: "Your package order limit has been reached and the grace period has expired. Please renew or upgrade your package to continue.",
+                    upgrade,
+                    blocked_to_upgrade: true,
+                    packages: formattedPackages,
+                });
+            }
+        }
+        // Attach tenant db instance and info to request using the resolved schema/subdomain
+        req.subdomain = currentTenant.subdomain;
         req.tenant = currentTenant;
-        req.db = getTenantDb(subdomain);
+        req.db = getTenantDb(currentTenant.subdomain);
         next();
     }
     catch (error) {

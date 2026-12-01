@@ -9,6 +9,7 @@ exports.getFileUrl = getFileUrl;
 exports.uploadSingleImage = uploadSingleImage;
 exports.uploadMultipleImages = uploadMultipleImages;
 exports.uploadFieldsImages = uploadFieldsImages;
+exports.uploadAnyImages = uploadAnyImages;
 const multer_1 = __importDefault(require("multer"));
 const path_1 = __importDefault(require("path"));
 const fs_1 = __importDefault(require("fs"));
@@ -47,29 +48,30 @@ exports.upload = (0, multer_1.default)({
  * Example: FormData sending name='{"ar":"سيارة","en":"Car"}' or gallery='["http://..."]'
  */
 function parseFormDataJson(req, _res, next) {
-    if (req.body && typeof req.body === "object") {
-        for (const key of Object.keys(req.body)) {
-            const val = req.body[key];
-            if (typeof val === "string") {
-                const trimmed = val.trim();
-                if ((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
-                    (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
-                    try {
-                        req.body[key] = JSON.parse(trimmed);
-                    }
-                    catch {
-                        // Keep original string if not valid JSON
-                    }
+    if (!req.body || typeof req.body !== "object") {
+        req.body = {};
+    }
+    for (const key of Object.keys(req.body)) {
+        const val = req.body[key];
+        if (typeof val === "string") {
+            const trimmed = val.trim();
+            if ((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+                (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+                try {
+                    req.body[key] = JSON.parse(trimmed);
                 }
-                else if (trimmed === "true") {
-                    req.body[key] = true;
+                catch {
+                    // Keep original string if not valid JSON
                 }
-                else if (trimmed === "false") {
-                    req.body[key] = false;
-                }
-                else if (trimmed === "null") {
-                    req.body[key] = null;
-                }
+            }
+            else if (trimmed === "true") {
+                req.body[key] = true;
+            }
+            else if (trimmed === "false") {
+                req.body[key] = false;
+            }
+            else if (trimmed === "null") {
+                req.body[key] = null;
             }
         }
     }
@@ -154,4 +156,16 @@ function uploadFieldsImages(fields) {
             });
         });
     };
+}
+/**
+ * Middleware for dynamic image fields (e.g. image_0, image_1) in multipart/form-data.
+ * Also parses stringified JSON fields in req.body.
+ */
+function uploadAnyImages(req, res, next) {
+    const multerMiddleware = exports.upload.any();
+    multerMiddleware(req, res, (err) => {
+        if (err)
+            return next(err);
+        parseFormDataJson(req, res, next);
+    });
 }

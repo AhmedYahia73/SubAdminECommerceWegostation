@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const addresses_1 = require("../../controllers/user/addresses");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const customerAuth_1 = require("../../middlewares/customerAuth");
+const addresses_2 = require("../../validators/user/addresses");
+const router = (0, express_1.Router)();
+router.use(customerAuth_1.customerAuth);
+router.get("/", (0, validation_1.validate)(addresses_2.userAddressesQuerySchema), (0, catchAsync_1.catchAsync)(addresses_1.getCustomerAddresses));
+router.get("/:id", (0, validation_1.validate)(addresses_2.userAddressIdParamSchema), (0, catchAsync_1.catchAsync)(addresses_1.getCustomerAddressById));
+router.post("/", (0, validation_1.validate)(addresses_2.userCreateAddressSchema), (0, catchAsync_1.catchAsync)(addresses_1.createCustomerAddress));
+router.put("/:id", (0, validation_1.validate)(addresses_2.userUpdateAddressSchema), (0, catchAsync_1.catchAsync)(addresses_1.updateCustomerAddress));
+router.delete("/:id", (0, validation_1.validate)(addresses_2.userAddressIdParamSchema), (0, catchAsync_1.catchAsync)(addresses_1.deleteCustomerAddress));
+exports.default = router;

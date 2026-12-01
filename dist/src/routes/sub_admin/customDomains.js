@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const customDomains_1 = require("../../controllers/sub_admin/customDomains");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const customDomains_2 = require("../../validators/sub_admin/customDomains");
+const router = (0, express_1.Router)();
+router.get("/server-info", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(customDomains_1.getServerDnsInfoHandler));
+router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(customDomains_1.listCustomDomainsHandler));
+router.post("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(customDomains_2.assignCustomDomainSchema), (0, catchAsync_1.catchAsync)(customDomains_1.assignCustomDomainHandler));
+router.delete("/:id", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(customDomains_2.customDomainIdParamSchema), (0, catchAsync_1.catchAsync)(customDomains_1.removeCustomDomainHandler));
+router.post("/:id/verify-dns", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(customDomains_2.customDomainIdParamSchema), (0, catchAsync_1.catchAsync)(customDomains_1.verifyCustomDomainDnsHandler));
+router.post("/:id/ssl", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(customDomains_2.customDomainIdParamSchema), (0, catchAsync_1.catchAsync)(customDomains_1.installCustomDomainSslHandler));
+exports.default = router;

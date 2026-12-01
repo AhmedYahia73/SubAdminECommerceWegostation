@@ -12,7 +12,7 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const auth_1 = require("../../utils/auth");
 const tenantDb_1 = require("../../models/tenantDb");
-const users_1 = require("../../models/central/users");
+const orderLimitService_1 = require("../../services/orderLimitService");
 /**
  * Ensures a tenant database connection is available for the request.
  * If req.db is already initialized by tenantMiddleware, it is returned directly.
@@ -24,27 +24,22 @@ async function resolveTenantDb(req) {
     if (req.db) {
         return req.db;
     }
-    const subdomain = (0, tenantDb_1.extractSubdomain)(req);
-    if (!subdomain) {
+    const rawSubdomain = (0, tenantDb_1.extractSubdomain)(req);
+    if (!rawSubdomain) {
         throw new Errors_1.NotFound("Subdomain not found");
     }
-    // Verify subdomain exists in central database users table
-    const tenantUser = await tenantDb_1.centralDb
-        .select()
-        .from(users_1.users)
-        .where((0, drizzle_orm_1.eq)(users_1.users.subdomain, subdomain))
-        .limit(1);
-    if (!tenantUser[0]) {
+    // Verify subdomain exists in central database users table (supports api-zara & zara)
+    const currentTenant = await (0, tenantDb_1.findTenantBySubdomain)(rawSubdomain);
+    if (!currentTenant) {
         throw new Errors_1.NotFound("Subdomain not found");
     }
-    const currentTenant = tenantUser[0];
     // Verify active subscription
     const active = (0, tenantDb_1.isSubscriptionActive)(currentTenant.start_date, currentTenant.end_date);
     if (!active) {
         throw new Errors_1.ForbiddenError("Tenant subscription has expired or is inactive");
     }
-    const tenantDb = (0, tenantDb_1.getTenantDb)(subdomain);
-    req.subdomain = subdomain;
+    const tenantDb = (0, tenantDb_1.getTenantDb)(currentTenant.subdomain);
+    req.subdomain = currentTenant.subdomain;
     req.tenant = currentTenant;
     req.db = tenantDb;
     return tenantDb;
@@ -115,9 +110,12 @@ async function login(req, res) {
         email: admin.email,
         phone: admin.phone,
     });
+    const { upgrade, blocked_to_upgrade } = await (0, orderLimitService_1.getTenantUpgradeStatus)(req.tenant);
     return (0, response_1.SuccessResponse)(res, {
         message: "Admin login successful",
         token,
+        upgrade,
+        blocked_to_upgrade,
         admin: {
             id: admin.id,
             name: admin.name,

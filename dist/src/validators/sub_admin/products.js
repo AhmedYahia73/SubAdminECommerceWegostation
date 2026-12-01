@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.productIdParamSchema = exports.updateProductSchema = exports.createProductSchema = exports.variantItemSchema = void 0;
 const zod_1 = __importDefault(require("zod"));
+const nonNegativeIntSchema = zod_1.default.preprocess((val) => (typeof val === "string" && val.trim() !== "" ? Number(val) : val), zod_1.default.number().int().min(0));
 exports.variantItemSchema = zod_1.default.object({
     id: zod_1.default.string().uuid().optional(),
     value_ids: zod_1.default.array(zod_1.default.string()).min(1, "At least one value ID is required"),
@@ -28,6 +29,8 @@ exports.createProductSchema = zod_1.default.object({
         today_deal: zod_1.default.boolean().optional(),
         free_shipping: zod_1.default.boolean().optional(),
         shipping_days: zod_1.default.number().int().optional(),
+        stock: nonNegativeIntSchema.default(0),
+        price: zod_1.default.union([zod_1.default.number().min(0), zod_1.default.string().regex(/^\d+(\.\d{1,2})?$/)]).default(0),
         published: zod_1.default.boolean().optional(),
         image: zod_1.default.string({ required_error: "Main product image is required" }).min(1, "Main product image is required"),
         gallery: zod_1.default.array(zod_1.default.string()).optional().nullable(),
@@ -52,6 +55,8 @@ exports.updateProductSchema = zod_1.default.object({
         today_deal: zod_1.default.boolean().optional(),
         free_shipping: zod_1.default.boolean().optional(),
         shipping_days: zod_1.default.number().int().optional(),
+        stock: nonNegativeIntSchema.optional(),
+        price: zod_1.default.union([zod_1.default.number().min(0), zod_1.default.string().regex(/^\d+(\.\d{1,2})?$/)]).optional(),
         published: zod_1.default.boolean().optional(),
         image: zod_1.default.string().optional(),
         gallery: zod_1.default.array(zod_1.default.string()).optional().nullable(),

@@ -24,7 +24,7 @@ async function getAllWarranties(req, res) {
     const formatted = list.map((item) => ({
         ...item,
         text: (0, localization_1.getLocalizedText)(item.text, lang),
-        texts: item.text,
+        texts: (0, localization_1.parseJsonIfNeeded)(item.text),
     }));
     return (0, response_1.SuccessResponse)(res, {
         warranties: formatted,
@@ -55,6 +55,7 @@ async function getWarrantyById(req, res) {
         throw new Errors_1.NotFound("Warranty not found");
     const warranty = {
         ...row[0],
+        text: (0, localization_1.parseJsonIfNeeded)(row[0].text),
         localized_text: (0, localization_1.getLocalizedText)(row[0].text, lang),
     };
     return (0, response_1.SuccessResponse)(res, { warranty }, 200);

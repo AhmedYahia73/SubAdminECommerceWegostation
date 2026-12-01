@@ -53,11 +53,11 @@ async function getAllPopups(req, res) {
     const formatted = list.map((item) => ({
         id: item.id,
         name: (0, localization_1.getLocalizedText)(item.name, lang),
-        names: item.name,
+        names: (0, localization_1.parseJsonIfNeeded)(item.name),
         image: parseImages(item.image, req),
         link: item.link,
         description: item.description ? (0, localization_1.getLocalizedText)(item.description, lang) : null,
-        descriptions: item.description ?? null,
+        descriptions: item.description !== null && item.description !== undefined ? (0, localization_1.parseJsonIfNeeded)(item.description) : null,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
     }));
@@ -93,11 +93,11 @@ async function getPopupById(req, res) {
     const formatted = {
         id: row[0].id,
         name: (0, localization_1.getLocalizedText)(row[0].name, lang),
-        names: row[0].name,
+        names: (0, localization_1.parseJsonIfNeeded)(row[0].name),
         image: parseImages(row[0].image, req),
         link: row[0].link,
         description: row[0].description ? (0, localization_1.getLocalizedText)(row[0].description, lang) : null,
-        descriptions: row[0].description ?? null,
+        descriptions: row[0].description !== null && row[0].description !== undefined ? (0, localization_1.parseJsonIfNeeded)(row[0].description) : null,
         createdAt: row[0].createdAt,
         updatedAt: row[0].updatedAt,
     };
@@ -126,10 +126,10 @@ async function createPopup(req, res) {
         message: "Popup created successfully",
         popup: {
             id: created[0].id,
-            name: created[0].name,
+            name: (0, localization_1.parseJsonIfNeeded)(created[0].name),
             image: parseImages(created[0].image, req),
             link: created[0].link,
-            description: created[0].description,
+            description: created[0].description !== null && created[0].description !== undefined ? (0, localization_1.parseJsonIfNeeded)(created[0].description) : null,
             createdAt: created[0].createdAt,
             updatedAt: created[0].updatedAt,
         },
@@ -178,10 +178,10 @@ async function updatePopup(req, res) {
         message: "Popup updated successfully",
         popup: {
             id: updated[0].id,
-            name: updated[0].name,
+            name: (0, localization_1.parseJsonIfNeeded)(updated[0].name),
             image: parseImages(updated[0].image, req),
             link: updated[0].link,
-            description: updated[0].description,
+            description: updated[0].description !== null && updated[0].description !== undefined ? (0, localization_1.parseJsonIfNeeded)(updated[0].description) : null,
             createdAt: updated[0].createdAt,
             updatedAt: updated[0].updatedAt,
         },

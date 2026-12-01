@@ -27,7 +27,7 @@ async function getGedia(req, res) {
     const formatted = {
         ...item,
         name: (0, localization_1.getLocalizedText)(item.name, lang),
-        names: item.name,
+        names: (0, localization_1.parseJsonIfNeeded)(item.name),
         callback_url: callbackUrl,
         full_callback_url: fullCallbackUrl,
     };
@@ -62,6 +62,7 @@ async function createOrUpdateGedia(req, res) {
             message: "Gedia settings updated successfully",
             gedia: {
                 ...updated[0],
+                name: (0, localization_1.parseJsonIfNeeded)(updated[0].name),
                 callback_url: callbackUrl,
             },
         }, 200);
@@ -87,6 +88,7 @@ async function createOrUpdateGedia(req, res) {
             message: "Gedia settings created successfully",
             gedia: {
                 ...created[0],
+                name: (0, localization_1.parseJsonIfNeeded)(created[0].name),
                 callback_url: callbackUrl,
             },
         }, 201);

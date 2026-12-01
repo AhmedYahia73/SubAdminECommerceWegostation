@@ -1,0 +1,11 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const contacts_1 = require("../../controllers/user/contacts");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const contactRateLimiter_1 = require("../../middlewares/contactRateLimiter");
+const contacts_2 = require("../../validators/user/contacts");
+const router = (0, express_1.Router)();
+router.post("/", contactRateLimiter_1.contactRateLimiter, (0, validation_1.validate)(contacts_2.createContactSchema), (0, catchAsync_1.catchAsync)(contacts_1.createContact));
+exports.default = router;

@@ -8,6 +8,7 @@ exports.createProduct = createProduct;
 exports.updateProduct = updateProduct;
 exports.deleteProduct = deleteProduct;
 exports.bulkDeleteProducts = bulkDeleteProducts;
+exports.generateProductSku = generateProductSku;
 const schema_1 = require("../../models/schema");
 const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
@@ -45,6 +46,8 @@ async function getAllProducts(req, res) {
         today_deal: schema_1.products.today_deal,
         free_shipping: schema_1.products.free_shipping,
         shipping_days: schema_1.products.shipping_days,
+        stock: schema_1.products.stock,
+        price: schema_1.products.price,
         image: schema_1.products.image,
         gallery: schema_1.products.gallery,
         published: schema_1.products.published,
@@ -70,9 +73,9 @@ async function getAllProducts(req, res) {
         return {
             id: p.id,
             name: (0, localization_1.getLocalizedText)(p.name, lang),
-            names: p.name,
+            names: (0, localization_1.parseJsonIfNeeded)(p.name),
             description: (0, localization_1.getLocalizedText)(p.description, lang),
-            descriptions: p.description,
+            descriptions: (0, localization_1.parseJsonIfNeeded)(p.description),
             category: p.category_id
                 ? { id: p.category_id, name: (0, localization_1.getLocalizedText)(p.category_name, lang) }
                 : null,
@@ -92,6 +95,8 @@ async function getAllProducts(req, res) {
             today_deal: p.today_deal,
             free_shipping: p.free_shipping,
             shipping_days: p.shipping_days,
+            stock: p.stock,
+            price: p.price,
             image: p.image,
             gallery: p.gallery || [],
             published: p.published,
@@ -209,6 +214,8 @@ async function getProductById(req, res) {
         today_deal: schema_1.products.today_deal,
         free_shipping: schema_1.products.free_shipping,
         shipping_days: schema_1.products.shipping_days,
+        stock: schema_1.products.stock,
+        price: schema_1.products.price,
         image: schema_1.products.image,
         gallery: schema_1.products.gallery,
         published: schema_1.products.published,
@@ -234,9 +241,9 @@ async function getProductById(req, res) {
     const product = {
         id: p.id,
         name: (0, localization_1.getLocalizedText)(p.name, lang),
-        names: p.name,
+        names: (0, localization_1.parseJsonIfNeeded)(p.name),
         description: (0, localization_1.getLocalizedText)(p.description, lang),
-        descriptions: p.description,
+        descriptions: (0, localization_1.parseJsonIfNeeded)(p.description),
         category: p.category_id
             ? { id: p.category_id, name: (0, localization_1.getLocalizedText)(p.category_name, lang) }
             : null,
@@ -256,6 +263,8 @@ async function getProductById(req, res) {
         today_deal: p.today_deal,
         free_shipping: p.free_shipping,
         shipping_days: p.shipping_days,
+        stock: p.stock,
+        price: p.price,
         image: p.image,
         gallery: p.gallery || [],
         published: p.published,
@@ -268,7 +277,7 @@ async function getProductById(req, res) {
 // 4. Create Product with Images, Gallery, and Variants
 async function createProduct(req, res) {
     const db = req.db;
-    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, published, image, gallery, product_values, } = req.body;
+    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, stock, price, published, image, gallery, product_values, } = req.body;
     // Validate Category
     const catExists = await db.select({ id: schema_1.categories.id }).from(schema_1.categories).where((0, drizzle_orm_1.eq)(schema_1.categories.id, category_id)).limit(1);
     if (!catExists[0])
@@ -301,6 +310,8 @@ async function createProduct(req, res) {
         today_deal: today_deal ?? false,
         free_shipping: free_shipping ?? false,
         shipping_days: shipping_days ?? 0,
+        stock: stock !== undefined ? Number(stock) : 0,
+        price: price !== undefined ? String(price) : "0.00",
         published: published ?? true,
         image: mainImageUrl,
         gallery: galleryUrls,
@@ -330,7 +341,7 @@ async function createProduct(req, res) {
 async function updateProduct(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, published, image, gallery, product_values, } = req.body;
+    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, stock, price, published, image, gallery, product_values, } = req.body;
     const existing = await db.select().from(schema_1.products).where((0, drizzle_orm_1.eq)(schema_1.products.id, id)).limit(1);
     if (!existing[0])
         throw new Errors_1.NotFound("Product not found");
@@ -361,6 +372,10 @@ async function updateProduct(req, res) {
         updateData.free_shipping = free_shipping;
     if (shipping_days !== undefined)
         updateData.shipping_days = shipping_days;
+    if (stock !== undefined)
+        updateData.stock = Number(stock);
+    if (price !== undefined)
+        updateData.price = String(price);
     if (published !== undefined)
         updateData.published = published;
     // 1. Update Main Image if provided
@@ -494,4 +509,25 @@ async function bulkDeleteProducts(req, res) {
         message: `${existing.length} product(s) deleted successfully`,
         deletedCount: existing.length,
     }, 200);
+}
+// 7. Generate Unique Random Product SKU (Admin only)
+async function generateProductSku(req, res) {
+    const db = req.db;
+    let sku = "";
+    for (let attempt = 0; attempt < 10; attempt++) {
+        const candidate = String((0, crypto_1.randomInt)(10000000, 100000000));
+        const [existing] = await db
+            .select({ id: schema_1.productValues.id })
+            .from(schema_1.productValues)
+            .where((0, drizzle_orm_1.eq)(schema_1.productValues.sku, candidate))
+            .limit(1);
+        if (!existing) {
+            sku = candidate;
+            break;
+        }
+    }
+    if (!sku) {
+        sku = `${Date.now()}${(0, crypto_1.randomInt)(100, 1000)}`;
+    }
+    return (0, response_1.SuccessResponse)(res, { sku }, 200);
 }

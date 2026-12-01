@@ -456,7 +456,7 @@ const setupSwagger = (app, apiRouter) => {
                         type: "apiKey",
                         in: "header",
                         name: "x-subdomain",
-                        description: "Tenant Subdomain (e.g. ahmed or store1)",
+                        description: "Tenant Subdomain (e.g. api-zara or zara)",
                     },
                 },
             },

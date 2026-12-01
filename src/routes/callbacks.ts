@@ -10,8 +10,11 @@ import { catchAsync } from "../utils/catchAsync";
 
 const router = Router();
 
-// Resolve tenant wildcard schema based on subdomain
-router.use(tenantMiddleware);
+// Resolve tenant wildcard schema based on subdomain (only for callback routes)
+router.use(
+  ["/gedia_callback", "/paymob_callback", "/kashier_callback", "/fawry_callback"],
+  tenantMiddleware
+);
 
 // 1. Geidea Callback
 router.post("/gedia_callback", catchAsync(gediaCallback));

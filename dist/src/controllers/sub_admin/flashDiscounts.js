@@ -23,7 +23,7 @@ async function getAllFlashDiscounts(req, res) {
     const formatted = list.map((item) => ({
         ...item,
         name: (0, localization_1.getLocalizedText)(item.name, lang),
-        names: item.name,
+        names: (0, localization_1.parseJsonIfNeeded)(item.name),
     }));
     return (0, response_1.SuccessResponse)(res, {
         flash_discounts: formatted,
@@ -55,6 +55,7 @@ async function getFlashDiscountById(req, res) {
         throw new Errors_1.NotFound("Flash discount not found");
     const flashDiscount = {
         ...row[0],
+        name: (0, localization_1.parseJsonIfNeeded)(row[0].name),
         localized_name: (0, localization_1.getLocalizedText)(row[0].name, lang),
     };
     return (0, response_1.SuccessResponse)(res, { flashDiscount }, 200);

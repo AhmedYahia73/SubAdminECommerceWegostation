@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const lookups_1 = require("../../controllers/user/lookups");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const lookups_2 = require("../../validators/user/lookups");
+const router = (0, express_1.Router)();
+router.get("/", (0, validation_1.validate)(lookups_2.userLangQuerySchema), (0, catchAsync_1.catchAsync)(lookups_1.getUserCities));
+exports.default = router;

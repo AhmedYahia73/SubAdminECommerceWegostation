@@ -10,7 +10,7 @@ const common_1 = require("../../validators/sub_admin/common");
 const router = (0, express_1.Router)();
 router.post("/bulk-delete", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(addresses_1.bulkDeleteAddresses));
 router.delete("/bulk", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(addresses_1.bulkDeleteAddresses));
-router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(addresses_1.getAllAddresses));
+router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(addresses_2.getAllAddressesSchema), (0, catchAsync_1.catchAsync)(addresses_1.getAllAddresses));
 router.get("/lists", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(addresses_1.getAddressLists));
 router.get("/:id", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(addresses_2.addressIdParamSchema), (0, catchAsync_1.catchAsync)(addresses_1.getAddressById));
 router.post("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(addresses_2.createAddressSchema), (0, catchAsync_1.catchAsync)(addresses_1.createAddress));

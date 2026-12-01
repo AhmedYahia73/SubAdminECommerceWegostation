@@ -1,0 +1,26 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.getUserBrands = getUserBrands;
+const drizzle_orm_1 = require("drizzle-orm");
+const schema_1 = require("../../models/schema");
+const response_1 = require("../../utils/response");
+const pagination_1 = require("../../utils/pagination");
+async function getUserBrands(req, res) {
+    const db = req.db;
+    const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
+    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.brands);
+    const total = Number(countResult?.total || 0);
+    const list = await db
+        .select({
+        id: schema_1.brands.id,
+        name: schema_1.brands.name,
+        logo: schema_1.brands.logo,
+    })
+        .from(schema_1.brands)
+        .limit(limit)
+        .offset(offset);
+    return (0, response_1.SuccessResponse)(res, {
+        brands: list,
+        pagination: (0, pagination_1.buildPaginationMeta)(total, page, limit),
+    }, 200);
+}

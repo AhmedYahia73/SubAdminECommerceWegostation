@@ -11,8 +11,7 @@ exports.addresses = (0, mysql_core_1.mysqlTable)("address", {
         .primaryKey()
         .default((0, drizzle_orm_1.sql) `(UUID())`),
     customer_id: (0, mysql_core_1.char)("customer_id", { length: 36 })
-        .notNull()
-        .references(() => customers_1.customers.id, { onDelete: "cascade" }),
+        .references(() => customers_1.customers.id, { onDelete: "set null" }),
     city_id: (0, mysql_core_1.char)("city_id", { length: 36 })
         .notNull()
         .references(() => cities_1.cities.id, { onDelete: "restrict" }),

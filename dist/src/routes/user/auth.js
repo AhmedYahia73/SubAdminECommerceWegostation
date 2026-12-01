@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_1 = require("../../controllers/user/auth");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const upload_1 = require("../../middlewares/upload");
+const auth_2 = require("../../validators/user/auth");
+const router = (0, express_1.Router)();
+router.post("/signup", (0, upload_1.uploadSingleImage)("image"), (0, validation_1.validate)(auth_2.customerSignupSchema), (0, catchAsync_1.catchAsync)(auth_1.customerSignup));
+router.post("/login", (0, validation_1.validate)(auth_2.customerLoginSchema), (0, catchAsync_1.catchAsync)(auth_1.customerLogin));
+exports.default = router;

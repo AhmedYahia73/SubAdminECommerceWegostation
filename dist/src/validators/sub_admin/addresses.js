@@ -3,8 +3,15 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.addressIdParamSchema = exports.updateAddressSchema = exports.createAddressSchema = void 0;
+exports.addressIdParamSchema = exports.updateAddressSchema = exports.createAddressSchema = exports.getAllAddressesSchema = void 0;
 const zod_1 = __importDefault(require("zod"));
+exports.getAllAddressesSchema = zod_1.default.object({
+    query: zod_1.default.object({
+        customer_id: zod_1.default
+            .string({ required_error: "customer_id is required" })
+            .uuid("Invalid customer ID"),
+    }),
+});
 exports.createAddressSchema = zod_1.default.object({
     body: zod_1.default.object({
         customer_id: zod_1.default.string({ required_error: "Customer ID is required" }).uuid("Invalid customer ID"),
