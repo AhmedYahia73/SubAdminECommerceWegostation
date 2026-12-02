@@ -4,9 +4,13 @@ import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import { checkOnlyAdmin } from "../../middlewares/checkpermission";
 import { createUpdatePaymobSchema } from "../../validators/sub_admin/paymob";
-import { uploadSingleImage } from "../../middlewares/upload";
+import { uploadFieldsImages } from "../../middlewares/upload";
 
 const router = Router();
+const uploadPaymobLogos = uploadFieldsImages([
+  { name: "logo", maxCount: 1 },
+  { name: "wallet_logo", maxCount: 1 },
+]);
 
 // 1. View Paymob Configuration
 router.get("/", checkOnlyAdmin(), catchAsync(getPaymob));
@@ -15,7 +19,7 @@ router.get("/", checkOnlyAdmin(), catchAsync(getPaymob));
 router.post(
   "/",
   checkOnlyAdmin(),
-  uploadSingleImage("logo"),
+  uploadPaymobLogos,
   validate(createUpdatePaymobSchema),
   catchAsync(createOrUpdatePaymob)
 );
@@ -23,7 +27,7 @@ router.post(
 router.put(
   "/",
   checkOnlyAdmin(),
-  uploadSingleImage("logo"),
+  uploadPaymobLogos,
   validate(createUpdatePaymobSchema),
   catchAsync(createOrUpdatePaymob)
 );

@@ -27,6 +27,14 @@ export const createUpdatePaymobSchema = z.object({
       iframid: optionalIdField,
       integration_id: optionalIdField,
       wallet_integration_id: optionalIdField,
+      wallet_name: multilingualNameSchema.optional().nullable(),
+      wallet_logo: z.string().min(1).optional().nullable(),
+      wallet_status: z
+        .preprocess((val) => {
+          if (val === undefined || val === null) return val;
+          return typeof val === "string" ? val === "true" || val === "1" : Boolean(val);
+        }, z.boolean())
+        .optional(),
       hmac: z.string({ required_error: "HMAC is required" }).min(1, "HMAC is required"),
       type: z.enum(["test", "live"], { required_error: "Type must be test or live" }).default("test"),
       status: z

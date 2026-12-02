@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { BadRequest } from "../../Errors/BadRequest";
 import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
-import { uploadImage, updateImage } from "../../services/imageService";
+import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 
 // 1. View Paymob Configuration (Returns single record)
 export async function getPaymob(req: Request, res: Response) {
@@ -37,6 +37,10 @@ export async function getPaymob(req: Request, res: Response) {
     ...item,
     name: getLocalizedText(item.name, lang),
     names: parseJsonIfNeeded(item.name),
+    wallet_name: item.wallet_name ? getLocalizedText(item.wallet_name, lang) : null,
+    wallet_names: item.wallet_name ? parseJsonIfNeeded(item.wallet_name) : null,
+    wallet_logo: item.wallet_logo ?? null,
+    wallet_status: item.wallet_status,
     callback_url: callbackUrl,
     full_callback_url: fullCallbackUrl,
   };
@@ -53,9 +57,22 @@ function normalizeNullableId(value: unknown): string | null {
 // 2. Create or Update Paymob Configuration (Upsert)
 export async function createOrUpdatePaymob(req: Request, res: Response) {
   const db = req.db;
-  const { name, api_key, integration_id, wallet_integration_id, hmac, type, status } = req.body;
+  const {
+    name,
+    api_key,
+    integration_id,
+    wallet_integration_id,
+    wallet_name,
+    wallet_status,
+    hmac,
+    type,
+    status,
+  } = req.body;
   const iframeId = req.body.iframe_id !== undefined ? req.body.iframe_id : req.body.iframid;
-  const logoInput = req.file || req.body.logo;
+  const filesMap = (req.files || {}) as { [fieldname: string]: Express.Multer.File[] };
+  const logoInput = filesMap.logo?.[0] || req.file || req.body.logo;
+  const walletLogoFile = filesMap.wallet_logo?.[0];
+  const walletLogoInput = walletLogoFile || req.body.wallet_logo;
 
   const existing = await db.select().from(paymob).limit(1);
 
@@ -70,12 +87,29 @@ export async function createOrUpdatePaymob(req: Request, res: Response) {
     if (wallet_integration_id !== undefined) {
       updateData.wallet_integration_id = normalizeNullableId(wallet_integration_id);
     }
+    if (wallet_name !== undefined) updateData.wallet_name = wallet_name ?? null;
+    if (wallet_status !== undefined) updateData.wallet_status = Boolean(wallet_status);
     if (hmac !== undefined) updateData.hmac = hmac;
     if (type !== undefined) updateData.type = type;
     if (status !== undefined) updateData.status = Boolean(status);
 
     if (logoInput) {
       updateData.logo = await updateImage(req, logoInput, "uploads", existing[0].logo);
+    }
+    if (walletLogoInput !== undefined) {
+      if (!walletLogoFile && (req.body.wallet_logo === null || req.body.wallet_logo === "")) {
+        if (existing[0].wallet_logo) {
+          await deleteImage(existing[0].wallet_logo);
+        }
+        updateData.wallet_logo = null;
+      } else {
+        updateData.wallet_logo = await updateImage(
+          req,
+          walletLogoInput,
+          "uploads",
+          existing[0].wallet_logo
+        );
+      }
     }
 
     await db.update(paymob).set(updateData).where(eq(paymob.id, existing[0].id));
@@ -93,6 +127,7 @@ export async function createOrUpdatePaymob(req: Request, res: Response) {
         paymob: {
           ...updated[0],
           name: parseJsonIfNeeded(updated[0].name),
+          wallet_name: updated[0].wallet_name ? parseJsonIfNeeded(updated[0].wallet_name) : null,
           callback_url: callbackUrl,
         },
       },
@@ -105,6 +140,7 @@ export async function createOrUpdatePaymob(req: Request, res: Response) {
     }
 
     const logoUrl = await uploadImage(req, logoInput, "uploads");
+    const walletLogoUrl = walletLogoInput ? await uploadImage(req, walletLogoInput, "uploads") : null;
     const callbackUrl = `${req.subdomain}/api/paymob_callback`;
 
     await db.insert(paymob).values({
@@ -114,6 +150,9 @@ export async function createOrUpdatePaymob(req: Request, res: Response) {
       iframe_id: normalizeNullableId(iframeId),
       integration_id: normalizeNullableId(integration_id),
       wallet_integration_id: normalizeNullableId(wallet_integration_id),
+      wallet_name: wallet_name ?? null,
+      wallet_logo: walletLogoUrl,
+      wallet_status: wallet_status !== undefined ? Boolean(wallet_status) : true,
       hmac,
       type: type || "test",
       status: status !== undefined ? Boolean(status) : true,
@@ -129,6 +168,7 @@ export async function createOrUpdatePaymob(req: Request, res: Response) {
         paymob: {
           ...created[0],
           name: parseJsonIfNeeded(created[0].name),
+          wallet_name: created[0].wallet_name ? parseJsonIfNeeded(created[0].wallet_name) : null,
           callback_url: callbackUrl,
         },
       },

@@ -259,6 +259,9 @@ async function initiatePaymobWalletPayment(
   input: InitiateGatewayPaymentInput
 ): Promise<GatewayInitiationResult> {
   const config = await getActivePaymobConfig(input.db);
+  if (!config.wallet_status) {
+    throw new BadRequest("Paymob Mobile Wallet (Vodafone Cash) is currently disabled");
+  }
   if (!config.wallet_integration_id) {
     throw new BadRequest("Paymob Mobile Wallet (Vodafone Cash) integration_id is not configured");
   }

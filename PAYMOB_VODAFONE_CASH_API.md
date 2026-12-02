@@ -36,7 +36,11 @@
 - **Query Params:**
   - `lang` *(اختياري)*: `ar` | `en`
 - **التعديل في الـ Response:**
-  - أصبح كائن `paymob` يحتوي على حقل جديد `wallet_integration_id` (`string | null`).
+  - أصبح كائن `paymob` يحتوي على الحقول الجديدة الخاصة بفودافون كاش:
+    - `wallet_integration_id` (`string | null`)
+    - `wallet_name` (`string | null` — مترجم حسب `lang`) و `wallet_names` (`{ ar, en } | null`)
+    - `wallet_logo` (`string | null`)
+    - `wallet_status` (`boolean`)
   - أصبح `iframe_id` و `integration_id` قد يرجعان `null` إذا كان التاجر مفعّل المحفظة فقط.
 
 ```json
@@ -52,6 +56,10 @@
       "iframe_id": "789012",
       "integration_id": "123456",
       "wallet_integration_id": "654321",
+      "wallet_name": "فودافون كاش",
+      "wallet_names": { "ar": "فودافون كاش", "en": "Vodafone Cash" },
+      "wallet_logo": "https://.../uploads/vodafone-cash.png",
+      "wallet_status": true,
       "hmac": "...",
       "type": "test",
       "status": true,
@@ -81,6 +89,9 @@
 | `iframe_id` | `string \| number \| null` | اختياري* | Iframe ID الخاص بالدفع بالكارت |
 | `integration_id` | `string \| number \| null` | اختياري* | Integration ID الخاص بالدفع بالكارت |
 | `wallet_integration_id` | `string \| number \| null` | اختياري* **(جديد)** | Integration ID الخاص بالمحافظ الإلكترونية (Vodafone Cash) |
+| `wallet_name` | `object \| string \| null` | اختياري **(جديد)** | اسم المحفظة متعدد اللغات مثل `{"ar":"فودافون كاش","en":"Vodafone Cash"}` |
+| `wallet_logo` | `File \| string \| null` | اختياري **(جديد)** | لوجو فودافون كاش (ملف صورة في `multipart/form-data` أو رابط URL) |
+| `wallet_status` | `boolean` | اختياري (افتراضي `true`) **(جديد)** | تفعيل / تعطيل الدفع عبر فودافون كاش بشكل مستقل |
 | `type` | `"test" \| "live"` | اختياري (افتراضي `"test"`) | بيئة التشغيل |
 | `status` | `boolean` | اختياري (افتراضي `true`) | تفعيل / تعطيل البوابة |
 
