@@ -146,10 +146,9 @@ function normalizeEgyptWalletPhone(rawPhone: string): string {
   return normalized;
 }
 
-async function getActivePaymobConfig(db: MySql2Database<typeof tenantSchema>) {
+async function getPaymobConfig(db: MySql2Database<typeof tenantSchema>) {
   const [config] = await db.select().from(paymob).limit(1);
   if (!config) throw new NotFound("Paymob payment gateway is not configured");
-  if (!config.status) throw new BadRequest("Paymob payment gateway is currently disabled");
   if (!config.api_key) {
     throw new BadRequest("Paymob configuration is incomplete");
   }
@@ -229,7 +228,8 @@ async function createPaymobOrderAndKey(params: {
 async function initiatePaymobPayment(
   input: InitiateGatewayPaymentInput
 ): Promise<GatewayInitiationResult> {
-  const config = await getActivePaymobConfig(input.db);
+  const config = await getPaymobConfig(input.db);
+  if (!config.status) throw new BadRequest("Paymob payment gateway is currently disabled");
   if (!config.integration_id || !config.iframe_id) {
     throw new BadRequest("Paymob card configuration (integration_id / iframe_id) is incomplete");
   }
@@ -258,7 +258,7 @@ async function initiatePaymobPayment(
 async function initiatePaymobWalletPayment(
   input: InitiateGatewayPaymentInput
 ): Promise<GatewayInitiationResult> {
-  const config = await getActivePaymobConfig(input.db);
+  const config = await getPaymobConfig(input.db);
   if (!config.wallet_status) {
     throw new BadRequest("Paymob Mobile Wallet (Vodafone Cash) is currently disabled");
   }

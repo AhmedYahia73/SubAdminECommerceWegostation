@@ -1,6 +1,14 @@
 import { Request, Response } from "express";
 import { and, eq, SQL } from "drizzle-orm";
-import { cities, paymentMethods, zones } from "../../models/schema";
+import {
+  cities,
+  fawry,
+  gedia,
+  kashier,
+  paymentMethods,
+  paymob,
+  zones,
+} from "../../models/schema";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText } from "../../utils/localization";
 
@@ -52,20 +60,61 @@ export async function getUserZones(req: Request, res: Response) {
   return SuccessResponse(res, { zones: formatted }, 200);
 }
 
-// 3. Active Payment Methods (not paginated, localized name & description, icon)
+export type AutoPaymentDefaultName =
+  | "paymob"
+  | "paymob_wallet"
+  | "fawry"
+  | "gedia"
+  | "kashier";
+
+export interface AutoPaymentMethodItem {
+  name: string;
+  logo: string | null;
+  default_name: AutoPaymentDefaultName;
+}
+
+// 3. Active Payment Methods (not paginated, localized name & description, icon) + active auto gateways
 export async function getUserPaymentMethods(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req);
 
-  const list = await db
-    .select({
-      id: paymentMethods.id,
-      name: paymentMethods.name,
-      description: paymentMethods.description,
-      icon: paymentMethods.icon,
-    })
-    .from(paymentMethods)
-    .where(eq(paymentMethods.status, true));
+  const [list, [paymobRow], [fawryRow], [gediaRow], [kashierRow]] = await Promise.all([
+    db
+      .select({
+        id: paymentMethods.id,
+        name: paymentMethods.name,
+        description: paymentMethods.description,
+        icon: paymentMethods.icon,
+      })
+      .from(paymentMethods)
+      .where(eq(paymentMethods.status, true)),
+    db
+      .select({
+        name: paymob.name,
+        logo: paymob.logo,
+        status: paymob.status,
+        wallet_name: paymob.wallet_name,
+        wallet_logo: paymob.wallet_logo,
+        wallet_status: paymob.wallet_status,
+      })
+      .from(paymob)
+      .limit(1),
+    db
+      .select({ name: fawry.name, logo: fawry.logo })
+      .from(fawry)
+      .where(eq(fawry.status, true))
+      .limit(1),
+    db
+      .select({ name: gedia.name, logo: gedia.logo })
+      .from(gedia)
+      .where(eq(gedia.status, true))
+      .limit(1),
+    db
+      .select({ name: kashier.name, logo: kashier.logo })
+      .from(kashier)
+      .where(eq(kashier.status, true))
+      .limit(1),
+  ]);
 
   const formatted = list.map((pm) => ({
     id: pm.id,
@@ -74,5 +123,49 @@ export async function getUserPaymentMethods(req: Request, res: Response) {
     icon: pm.icon,
   }));
 
-  return SuccessResponse(res, { payment_methods: formatted }, 200);
+  const autoPaymentMethods: AutoPaymentMethodItem[] = [];
+
+  if (paymobRow?.status) {
+    autoPaymentMethods.push({
+      name: getLocalizedText(paymobRow.name, lang),
+      logo: paymobRow.logo ?? null,
+      default_name: "paymob",
+    });
+  }
+
+  if (paymobRow?.wallet_status) {
+    autoPaymentMethods.push({
+      name: getLocalizedText(paymobRow.wallet_name, lang),
+      logo: paymobRow.wallet_logo ?? null,
+      default_name: "paymob_wallet",
+    });
+  }
+
+  const singleGateways: Array<{
+    row: { name: unknown; logo: string | null } | undefined;
+    default_name: AutoPaymentDefaultName;
+  }> = [
+    { row: fawryRow, default_name: "fawry" },
+    { row: gediaRow, default_name: "gedia" },
+    { row: kashierRow, default_name: "kashier" },
+  ];
+
+  for (const gw of singleGateways) {
+    if (gw.row) {
+      autoPaymentMethods.push({
+        name: getLocalizedText(gw.row.name, lang),
+        logo: gw.row.logo ?? null,
+        default_name: gw.default_name,
+      });
+    }
+  }
+
+  return SuccessResponse(
+    res,
+    {
+      payment_methods: formatted,
+      auto_payment_methods: autoPaymentMethods,
+    },
+    200
+  );
 }
