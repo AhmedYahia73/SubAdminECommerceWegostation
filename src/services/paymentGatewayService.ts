@@ -6,7 +6,7 @@ import * as tenantSchema from "../models/schema";
 import { fawry, gedia, kashier, paymob } from "../models/schema";
 import { BadRequest, NotFound } from "../Errors";
 
-export type SupportedGateway = "paymob" | "fawry" | "gedia" | "kashier";
+export type SupportedGateway = "paymob" | "paymob_wallet" | "fawry" | "gedia" | "kashier";
 
 export interface InitiateGatewayPaymentInput {
   req: Request;
@@ -14,6 +14,7 @@ export interface InitiateGatewayPaymentInput {
   gateway: SupportedGateway;
   orderId: string;
   amount: number;
+  walletPhone?: string | null;
   customer: {
     name: string;
     phone: string;
@@ -60,6 +61,7 @@ const GEIDEA_ENV_CONFIG: Record<
 export function resolveGatewayName(paymentMethod: string): SupportedGateway | null {
   const normalized = paymentMethod.trim().toLowerCase();
   if (normalized === "paymob") return "paymob";
+  if (normalized === "paymob_wallet" || normalized === "vodafone_cash") return "paymob_wallet";
   if (normalized === "fawry") return "fawry";
   if (normalized === "gedia" || normalized === "geidea") return "gedia";
   if (normalized === "kashier") return "kashier";
@@ -126,81 +128,188 @@ function extractAxiosErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+function normalizeEgyptWalletPhone(rawPhone: string): string {
+  const cleaned = rawPhone.replace(/[\s\-()]/g, "").trim();
+  let normalized = cleaned;
+  if (normalized.startsWith("+20") && normalized.length === 13) {
+    normalized = `0${normalized.slice(3)}`;
+  } else if (normalized.startsWith("0020") && normalized.length === 14) {
+    normalized = `0${normalized.slice(4)}`;
+  } else if (normalized.startsWith("20") && normalized.length === 12) {
+    normalized = `0${normalized.slice(2)}`;
+  }
+
+  if (!/^\d{10,15}$/.test(normalized)) {
+    throw new BadRequest("A valid mobile wallet phone number is required for Vodafone Cash payment");
+  }
+
+  return normalized;
+}
+
+async function getActivePaymobConfig(db: MySql2Database<typeof tenantSchema>) {
+  const [config] = await db.select().from(paymob).limit(1);
+  if (!config) throw new NotFound("Paymob payment gateway is not configured");
+  if (!config.status) throw new BadRequest("Paymob payment gateway is currently disabled");
+  if (!config.api_key) {
+    throw new BadRequest("Paymob configuration is incomplete");
+  }
+  return config;
+}
+
+async function createPaymobOrderAndKey(params: {
+  apiKey: string;
+  integrationId: string;
+  orderId: string;
+  amount: number;
+  customer: InitiateGatewayPaymentInput["customer"];
+  address: InitiateGatewayPaymentInput["address"];
+}): Promise<{ paymobOrderId: string; paymentToken: string }> {
+  const amountCents = Math.round(params.amount * 100);
+  const { firstName, lastName } = splitCustomerName(params.customer.name);
+
+  // 1. Auth token
+  const authResp = await axios.post("https://accept.paymob.com/api/auth/tokens", {
+    api_key: params.apiKey,
+  });
+  const authToken = authResp.data?.token as string | undefined;
+  if (!authToken) {
+    throw new BadRequest("Failed to obtain Paymob authentication token");
+  }
+
+  // 2. Register order
+  const orderResp = await axios.post("https://accept.paymob.com/api/ecommerce/orders", {
+    auth_token: authToken,
+    delivery_needed: "false",
+    amount_cents: amountCents,
+    currency: "EGP",
+    merchant_order_id: params.orderId,
+    items: [],
+  });
+  const paymobOrderId = orderResp.data?.id;
+  if (!paymobOrderId) {
+    throw new BadRequest("Failed to register order with Paymob");
+  }
+
+  // 3. Payment key
+  const keyResp = await axios.post("https://accept.paymob.com/api/acceptance/payment_keys", {
+    auth_token: authToken,
+    amount_cents: amountCents,
+    expiration: 3600,
+    order_id: paymobOrderId,
+    billing_data: {
+      apartment: "NA",
+      email: params.customer.email?.trim() || "customer@wegostores.com",
+      floor: params.address.floor?.trim() || "NA",
+      first_name: firstName,
+      street: params.address.street?.trim() || params.address.address?.trim() || "NA",
+      building: params.address.building_num?.trim() || "NA",
+      phone_number: params.customer.phone.trim() || "01000000000",
+      shipping_method: "NA",
+      postal_code: "NA",
+      city: "Cairo",
+      country: "EG",
+      last_name: lastName,
+      state: "NA",
+    },
+    currency: "EGP",
+    integration_id: Number(params.integrationId),
+  });
+
+  const paymentToken = keyResp.data?.token as string | undefined;
+  if (!paymentToken) {
+    throw new BadRequest("Failed to generate Paymob payment key");
+  }
+
+  return {
+    paymobOrderId: String(paymobOrderId),
+    paymentToken,
+  };
+}
+
 async function initiatePaymobPayment(
   input: InitiateGatewayPaymentInput
 ): Promise<GatewayInitiationResult> {
-  const [config] = await input.db.select().from(paymob).limit(1);
-  if (!config) throw new NotFound("Paymob payment gateway is not configured");
-  if (!config.status) throw new BadRequest("Paymob payment gateway is currently disabled");
-  if (!config.api_key || !config.integration_id || !config.iframe_id) {
-    throw new BadRequest("Paymob configuration is incomplete");
+  const config = await getActivePaymobConfig(input.db);
+  if (!config.integration_id || !config.iframe_id) {
+    throw new BadRequest("Paymob card configuration (integration_id / iframe_id) is incomplete");
   }
 
-  const amountCents = Math.round(input.amount * 100);
-  const { firstName, lastName } = splitCustomerName(input.customer.name);
-
   try {
-    // 1. Auth token
-    const authResp = await axios.post("https://accept.paymob.com/api/auth/tokens", {
-      api_key: config.api_key,
+    const { paymobOrderId, paymentToken } = await createPaymobOrderAndKey({
+      apiKey: config.api_key,
+      integrationId: config.integration_id,
+      orderId: input.orderId,
+      amount: input.amount,
+      customer: input.customer,
+      address: input.address,
     });
-    const authToken = authResp.data?.token as string | undefined;
-    if (!authToken) {
-      throw new BadRequest("Failed to obtain Paymob authentication token");
-    }
-
-    // 2. Register order
-    const orderResp = await axios.post("https://accept.paymob.com/api/ecommerce/orders", {
-      auth_token: authToken,
-      delivery_needed: "false",
-      amount_cents: amountCents,
-      currency: "EGP",
-      merchant_order_id: input.orderId,
-      items: [],
-    });
-    const paymobOrderId = orderResp.data?.id;
-    if (!paymobOrderId) {
-      throw new BadRequest("Failed to register order with Paymob");
-    }
-
-    // 3. Payment key
-    const keyResp = await axios.post("https://accept.paymob.com/api/acceptance/payment_keys", {
-      auth_token: authToken,
-      amount_cents: amountCents,
-      expiration: 3600,
-      order_id: paymobOrderId,
-      billing_data: {
-        apartment: "NA",
-        email: input.customer.email?.trim() || "customer@wegostores.com",
-        floor: input.address.floor?.trim() || "NA",
-        first_name: firstName,
-        street: input.address.street?.trim() || input.address.address?.trim() || "NA",
-        building: input.address.building_num?.trim() || "NA",
-        phone_number: input.customer.phone.trim() || "01000000000",
-        shipping_method: "NA",
-        postal_code: "NA",
-        city: "Cairo",
-        country: "EG",
-        last_name: lastName,
-        state: "NA",
-      },
-      currency: "EGP",
-      integration_id: Number(config.integration_id),
-    });
-
-    const paymentToken = keyResp.data?.token as string | undefined;
-    if (!paymentToken) {
-      throw new BadRequest("Failed to generate Paymob payment key");
-    }
 
     return {
       gateway: "paymob",
-      transaction_id: String(paymobOrderId),
+      transaction_id: paymobOrderId,
       payment_url: `https://accept.paymob.com/api/acceptance/iframes/${config.iframe_id}?payment_token=${paymentToken}`,
     };
   } catch (err) {
     if (err instanceof BadRequest || err instanceof NotFound) throw err;
     throw new BadRequest(extractAxiosErrorMessage(err, "Paymob payment initialization failed"));
+  }
+}
+
+async function initiatePaymobWalletPayment(
+  input: InitiateGatewayPaymentInput
+): Promise<GatewayInitiationResult> {
+  const config = await getActivePaymobConfig(input.db);
+  if (!config.wallet_integration_id) {
+    throw new BadRequest("Paymob Mobile Wallet (Vodafone Cash) integration_id is not configured");
+  }
+
+  const rawWalletPhone = (input.walletPhone || input.customer.phone || "").trim();
+  const walletPhone = normalizeEgyptWalletPhone(rawWalletPhone);
+
+  try {
+    const { paymobOrderId, paymentToken } = await createPaymobOrderAndKey({
+      apiKey: config.api_key,
+      integrationId: config.wallet_integration_id,
+      orderId: input.orderId,
+      amount: input.amount,
+      customer: input.customer,
+      address: input.address,
+    });
+
+    // 4. Pay with Mobile Wallet (Classic Accept API)
+    const payResp = await axios.post("https://accept.paymob.com/api/acceptance/payments/pay", {
+      source: {
+        identifier: walletPhone,
+        subtype: "WALLET",
+      },
+      payment_token: paymentToken,
+    });
+
+    const payData = payResp.data || {};
+    const redirectUrl =
+      (typeof payData.redirect_url === "string" && payData.redirect_url.trim()) ||
+      (typeof payData.iframe_redirection_url === "string" && payData.iframe_redirection_url.trim()) ||
+      "";
+
+    if (!redirectUrl) {
+      const errorDetail =
+        payData.data?.message ||
+        payData.detail ||
+        payData.message ||
+        "Paymob Mobile Wallet did not return a redirect URL";
+      throw new BadRequest(errorDetail);
+    }
+
+    return {
+      gateway: "paymob_wallet",
+      transaction_id: paymobOrderId,
+      payment_url: redirectUrl,
+    };
+  } catch (err) {
+    if (err instanceof BadRequest || err instanceof NotFound) throw err;
+    throw new BadRequest(
+      extractAxiosErrorMessage(err, "Paymob Mobile Wallet (Vodafone Cash) initialization failed")
+    );
   }
 }
 
@@ -391,6 +500,8 @@ export async function initiateGatewayPayment(
   switch (input.gateway) {
     case "paymob":
       return initiatePaymobPayment(input);
+    case "paymob_wallet":
+      return initiatePaymobWalletPayment(input);
     case "fawry":
       return initiateFawryPayment(input);
     case "gedia":

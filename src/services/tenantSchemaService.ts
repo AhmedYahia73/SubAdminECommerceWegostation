@@ -652,8 +652,9 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "name", definition: "JSON NOT NULL" },
       { name: "logo", definition: "VARCHAR(500) NOT NULL" },
       { name: "api_key", definition: "TEXT NOT NULL" },
-      { name: "iframe_id", definition: "VARCHAR(255) NOT NULL" },
-      { name: "integration_id", definition: "VARCHAR(255) NOT NULL" },
+      { name: "iframe_id", definition: "VARCHAR(255) NULL" },
+      { name: "integration_id", definition: "VARCHAR(255) NULL" },
+      { name: "wallet_integration_id", definition: "VARCHAR(255) NULL" },
       { name: "hmac", definition: "TEXT NOT NULL" },
       { name: "type", definition: "ENUM('test', 'live') NOT NULL DEFAULT 'test'" },
       { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
@@ -667,8 +668,9 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`name\` JSON NOT NULL,
         \`logo\` VARCHAR(500) NOT NULL,
         \`api_key\` TEXT NOT NULL,
-        \`iframe_id\` VARCHAR(255) NOT NULL,
-        \`integration_id\` VARCHAR(255) NOT NULL,
+        \`iframe_id\` VARCHAR(255) NULL,
+        \`integration_id\` VARCHAR(255) NULL,
+        \`wallet_integration_id\` VARCHAR(255) NULL,
         \`hmac\` TEXT NOT NULL,
         \`type\` ENUM('test', 'live') NOT NULL DEFAULT 'test',
         \`status\` BOOLEAN NOT NULL DEFAULT 1,
@@ -1199,6 +1201,21 @@ export async function migrateTenantSchema(subdomain: string): Promise<MigrationS
         await connection.query(
           `ALTER TABLE \`${subdomain}\`.\`address\` MODIFY COLUMN \`customer_id\` CHAR(36) NULL;`
         );
+      }
+    }
+
+    // Ensure paymob.iframe_id and paymob.integration_id allow NULL for wallet-only configs
+    if (existingTables.has("paymob")) {
+      for (const colName of ["iframe_id", "integration_id"]) {
+        const [paymobCol] = (await connection.query(
+          "SELECT IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'paymob' AND COLUMN_NAME = ?;",
+          [subdomain, colName]
+        )) as any[];
+        if (Array.isArray(paymobCol) && paymobCol[0]?.IS_NULLABLE === "NO") {
+          await connection.query(
+            `ALTER TABLE \`${subdomain}\`.\`paymob\` MODIFY COLUMN \`${colName}\` VARCHAR(255) NULL;`
+          );
+        }
       }
     }
 

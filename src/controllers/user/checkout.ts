@@ -6,7 +6,6 @@ import {
   addresses,
   cities,
   customers,
-  notifications,
   orderCart,
   orderItems,
   orderProduct,
@@ -18,8 +17,8 @@ import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { findCartByOwner, resolveCartOwner } from "../../utils/cartOwner";
 import { parseValueIds, round2 } from "../../utils/pricing";
-import { emitNewNotification, emitNewOrder } from "../../utils/socket";
 import { recordTenantCheckoutOrder } from "../../services/orderLimitService";
+import { notifyOrderConfirmed } from "../../services/orderConfirmationService";
 import {
   GatewayInitiationResult,
   initiateGatewayPayment,
@@ -75,6 +74,7 @@ export async function checkout(req: Request, res: Response) {
       address,
       customer_name,
       customer_phone,
+      wallet_phone,
     } = req.body as {
       payment_method: string;
       payment_method_id?: string | null;
@@ -95,6 +95,7 @@ export async function checkout(req: Request, res: Response) {
       } | null;
       customer_name?: string | null;
       customer_phone?: string | null;
+      wallet_phone?: string | null;
     };
 
     // 1. Validate shipping & shiping_price
@@ -295,12 +296,11 @@ export async function checkout(req: Request, res: Response) {
     const totalFinalPrice = round2(itemsFinalPrice + resolvedShippingPrice);
 
     // 5. Determine order status & initiate online payment gateway if applicable
+    // Online gateway orders stay "faild" until payment is confirmed via callback.
     const normalizedPaymentMethod = payment_method.trim();
     const gatewayName = resolveGatewayName(normalizedPaymentMethod);
     const orderStatus =
-      normalizedPaymentMethodId ||
-      normalizedPaymentMethod.toLowerCase() === "cash" ||
-      gatewayName !== null
+      normalizedPaymentMethodId || normalizedPaymentMethod.toLowerCase() === "cash"
         ? "pending"
         : "faild";
 
@@ -315,6 +315,7 @@ export async function checkout(req: Request, res: Response) {
         gateway: gatewayName,
         orderId,
         amount: totalFinalPrice,
+        walletPhone: wallet_phone,
         customer: {
           name: notificationCustomerName,
           phone: gatewayCustomerPhone,
@@ -324,7 +325,7 @@ export async function checkout(req: Request, res: Response) {
       });
     }
 
-    if (isBoostaShipping(resolvedShipping)) {
+    if (orderStatus !== "faild" && isBoostaShipping(resolvedShipping)) {
       const totalItemsCount = cartItems.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
       const isCod = normalizedPaymentMethod.toLowerCase() === "cash";
       boostaResult = await createBostaDelivery({
@@ -387,62 +388,25 @@ export async function checkout(req: Request, res: Response) {
     // 7. Clear the cart after order creation
     await db.delete(orderCart).where(eq(orderCart.id, cart.id));
 
-    // 8. Record order in central DB (central orders + increment users.orders + set date_blocked if limit reached)
-    if (req.tenant?.id) {
-      await recordTenantCheckoutOrder(req.tenant.id);
-    }
-
     const [createdOrder] = await db
       .select()
       .from(orders)
       .where(eq(orders.id, orderId))
       .limit(1);
 
-    // 9. Create Notification & emit Real-Time Socket events to Admin
-    const notificationId = randomUUID();
-    const orderNumberLabel = createdOrder?.order_number ?? orderId;
-    const notificationBody = `Customer ${notificationCustomerName} placed a new order (#${orderNumberLabel}) totaling ${totalFinalPrice.toFixed(2)}.`;
+    // 8 & 9. Record central order, notify admin, and emit socket events once order is active (non-"faild")
+    if (orderStatus !== "faild" && createdOrder) {
+      if (req.tenant?.id) {
+        await recordTenantCheckoutOrder(req.tenant.id);
+      }
 
-    await db.insert(notifications).values({
-      id: notificationId,
-      body: notificationBody,
-      is_read: false,
-    });
-
-    const [createdNotification] = await db
-      .select()
-      .from(notifications)
-      .where(eq(notifications.id, notificationId))
-      .limit(1);
-
-    emitNewOrder(req.subdomain, {
-      id: orderId,
-      order_number: createdOrder?.order_number ?? null,
-      price: totalPrice,
-      discount: totalDiscount,
-      tax: totalTax,
-      final_price: totalFinalPrice,
-      shiping_price: resolvedShippingPrice,
-      payment_method: normalizedPaymentMethod,
-      payment_method_id: normalizedPaymentMethodId,
-      transaction_id: gatewayResult?.transaction_id ?? null,
-      receipt: resolvedReceipt,
-      customer_name: notificationCustomerName,
-      status: orderStatus,
-      reject_reason: null,
-      is_guest: isGuest,
-      shiping: resolvedShipping,
-      shiping_status: boostaResult ? "pickup_requested" : null,
-      shipping_tracking_number: boostaResult?.tracking_number ?? null,
-      createdAt: createdOrder?.createdAt || new Date(),
-    });
-
-    emitNewNotification(req.subdomain, {
-      id: notificationId,
-      body: notificationBody,
-      is_read: false,
-      createdAt: createdNotification?.createdAt || new Date(),
-    });
+      await notifyOrderConfirmed({
+        db,
+        subdomain: req.subdomain,
+        order: createdOrder,
+        customerName: notificationCustomerName,
+      });
+    }
 
     return SuccessResponse(
       res,

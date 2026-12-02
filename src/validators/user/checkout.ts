@@ -47,6 +47,7 @@ export const checkoutSchema = z.object({
     address: guestAddressSchema.optional().nullable(),
     customer_name: z.string().trim().optional().nullable(),
     customer_phone: z.string().trim().optional().nullable(),
+    wallet_phone: z.string().trim().optional().nullable(),
     unique_key: z.string().trim().min(1).optional().nullable(),
   }),
   query: z.object({

@@ -6,6 +6,7 @@ import * as tenantSchema from "../../models/schema";
 import { fawry, gedia, kashier, orders, paymob } from "../../models/schema";
 import { BadRequest, NotFound, UnauthorizedError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
+import { finalizeConfirmedGatewayOrder } from "../../services/orderConfirmationService";
 
 function timingSafeStringEqual(expected: string, received: string, caseInsensitive = false): boolean {
   if (!expected || !received) return false;
@@ -70,15 +71,27 @@ async function findOrderForCallback(
 }
 
 async function applyCallbackOrderOutcome(
-  db: MySql2Database<typeof tenantSchema>,
+  req: Request,
   order: typeof orders.$inferSelect,
   outcome: "approve" | "faild" | "pending"
 ): Promise<{ status: typeof orders.$inferSelect.status; alreadyProcessed: boolean }> {
+  const db = req.db;
+
   if (outcome === "approve") {
     if (order.status === "approve") {
       return { status: "approve", alreadyProcessed: true };
     }
+    const wasUnconfirmed = order.status === "faild";
     await db.update(orders).set({ status: "approve" }).where(eq(orders.id, order.id));
+
+    if (wasUnconfirmed) {
+      await finalizeConfirmedGatewayOrder({
+        db,
+        subdomain: req.subdomain,
+        tenantId: req.tenant?.id,
+        order: { ...order, status: "approve" },
+      });
+    }
     return { status: "approve", alreadyProcessed: false };
   }
 
@@ -246,7 +259,7 @@ export async function gediaCallback(req: Request, res: Response) {
     outcome = "faild";
   }
 
-  const result = await applyCallbackOrderOutcome(db, order, outcome);
+  const result = await applyCallbackOrderOutcome(req, order, outcome);
 
   return SuccessResponse(
     res,
@@ -320,12 +333,24 @@ export async function paymobCallback(req: Request, res: Response) {
     outcome = "faild";
   }
 
-  const result = await applyCallbackOrderOutcome(db, order, outcome);
+  const callbackIntegrationId = String(transactionData.integration_id ?? "").trim();
+  const sourceType = String(
+    transactionData.source_data?.type ?? transactionData["source_data.type"] ?? ""
+  )
+    .trim()
+    .toLowerCase();
+  const isWalletTransaction =
+    sourceType === "wallet" ||
+    (Boolean(paymobSettings.wallet_integration_id) &&
+      callbackIntegrationId === String(paymobSettings.wallet_integration_id).trim());
+
+  const result = await applyCallbackOrderOutcome(req, order, outcome);
 
   return SuccessResponse(
     res,
     {
       gateway: "paymob",
+      payment_channel: isWalletTransaction ? "wallet" : "card",
       subdomain: req.subdomain,
       received: true,
       verified: true,
@@ -394,7 +419,7 @@ export async function kashierCallback(req: Request, res: Response) {
     outcome = "faild";
   }
 
-  const result = await applyCallbackOrderOutcome(db, order, outcome);
+  const result = await applyCallbackOrderOutcome(req, order, outcome);
 
   return SuccessResponse(
     res,
@@ -482,7 +507,7 @@ export async function fawryCallback(req: Request, res: Response) {
     outcome = "faild";
   }
 
-  const result = await applyCallbackOrderOutcome(db, order, outcome);
+  const result = await applyCallbackOrderOutcome(req, order, outcome);
 
   return SuccessResponse(
     res,

@@ -44,11 +44,17 @@ export async function getPaymob(req: Request, res: Response) {
   return SuccessResponse(res, { paymob: formatted }, 200);
 }
 
+function normalizeNullableId(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = String(value).trim();
+  return trimmed ? trimmed : null;
+}
+
 // 2. Create or Update Paymob Configuration (Upsert)
 export async function createOrUpdatePaymob(req: Request, res: Response) {
   const db = req.db;
-  const { name, api_key, integration_id, hmac, type, status } = req.body;
-  const iframeId = req.body.iframe_id || req.body.iframid;
+  const { name, api_key, integration_id, wallet_integration_id, hmac, type, status } = req.body;
+  const iframeId = req.body.iframe_id !== undefined ? req.body.iframe_id : req.body.iframid;
   const logoInput = req.file || req.body.logo;
 
   const existing = await db.select().from(paymob).limit(1);
@@ -59,8 +65,11 @@ export async function createOrUpdatePaymob(req: Request, res: Response) {
 
     if (name !== undefined) updateData.name = name;
     if (api_key !== undefined) updateData.api_key = api_key;
-    if (iframeId !== undefined) updateData.iframe_id = String(iframeId);
-    if (integration_id !== undefined) updateData.integration_id = String(integration_id);
+    if (iframeId !== undefined) updateData.iframe_id = normalizeNullableId(iframeId);
+    if (integration_id !== undefined) updateData.integration_id = normalizeNullableId(integration_id);
+    if (wallet_integration_id !== undefined) {
+      updateData.wallet_integration_id = normalizeNullableId(wallet_integration_id);
+    }
     if (hmac !== undefined) updateData.hmac = hmac;
     if (type !== undefined) updateData.type = type;
     if (status !== undefined) updateData.status = Boolean(status);
@@ -102,8 +111,9 @@ export async function createOrUpdatePaymob(req: Request, res: Response) {
       name,
       logo: logoUrl,
       api_key,
-      iframe_id: String(iframeId),
-      integration_id: String(integration_id),
+      iframe_id: normalizeNullableId(iframeId),
+      integration_id: normalizeNullableId(integration_id),
+      wallet_integration_id: normalizeNullableId(wallet_integration_id),
       hmac,
       type: type || "test",
       status: status !== undefined ? Boolean(status) : true,
