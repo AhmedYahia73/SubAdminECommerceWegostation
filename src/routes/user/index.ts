@@ -15,6 +15,7 @@ import addressesRouter from "./addresses";
 import ordersRouter from "./orders";
 import contactsRouter from "./contacts";
 import settingsRouter from "./settings";
+import profileRouter from "./profile";
 
 const router = Router();
 
@@ -36,5 +37,6 @@ router.use("/checkout", checkoutRouter);
 router.use("/orders", ordersRouter);
 router.use("/contacts", contactsRouter);
 router.use("/settings", settingsRouter);
+router.use("/profile", profileRouter);
 
 export default router;

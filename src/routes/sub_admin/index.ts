@@ -36,6 +36,7 @@ import settingsRouter from "./settings";
 import privacyPolicyRouter from "./privacyPolicy";
 import termsConditionsRouter from "./termsConditions";
 import reportsRouter from "./reports";
+import profileRouter from "./profile";
 import uploadRouter from "../upload";
 
 const router = Router();
@@ -79,6 +80,7 @@ router.use("/settings", settingsRouter);
 router.use("/privacy_policy", privacyPolicyRouter);
 router.use("/terms_conditions", termsConditionsRouter);
 router.use("/reports", reportsRouter);
+router.use("/profile", profileRouter);
 router.use("/upload", uploadRouter);
 
 export default router;
