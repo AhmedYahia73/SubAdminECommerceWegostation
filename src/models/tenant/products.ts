@@ -1,4 +1,4 @@
-import { mysqlTable, char, json, varchar, text, boolean, int, decimal, timestamp } from "drizzle-orm/mysql-core";
+import { mysqlTable, char, json, varchar, text, boolean, int, decimal, mysqlEnum, timestamp } from "drizzle-orm/mysql-core";
 import { sql, relations } from "drizzle-orm";
 import { categories } from "./categories";
 import { brands } from "./brands";
@@ -39,6 +39,12 @@ export const products = mysqlTable("products", {
   price: decimal("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
   gallery: json("gallery").$type<string[]>(),
   published: boolean("published").default(true).notNull(),
+  seller_count: int("seller_count").default(0).notNull(),
+  is_featured: boolean("is_featured").default(false).notNull(),
+  recomm_products_ids: json("recomm_products_ids").$type<string[]>(),
+  related_stock: boolean("related_stock").default(true).notNull(),
+  stock_status: mysqlEnum("stock_status", ["show", "hide", "specific"]).default("show").notNull(),
+  specific_stock: int("specific_stock"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });

@@ -5,6 +5,37 @@ const nonNegativeIntSchema = z.preprocess(
   z.number().int().min(0)
 );
 
+const booleanSchema = z.preprocess((val) => {
+  if (typeof val === "string") {
+    if (val === "true" || val === "1") return true;
+    if (val === "false" || val === "0") return false;
+  }
+  return val;
+}, z.boolean());
+
+const nullableIntSchema = z.preprocess((val) => {
+  if (val === "" || val === undefined) return val === "" ? null : undefined;
+  if (typeof val === "string") return Number(val);
+  return val;
+}, z.number().int().nullable().optional());
+
+const stockStatusEnum = z.enum(["show", "hide", "specific"]);
+
+function validateSpecificStock(
+  data: { stock_status: "show" | "hide" | "specific"; specific_stock?: number | null },
+  ctx: z.RefinementCtx
+) {
+  if (data.stock_status === "specific") {
+    if (data.specific_stock === undefined || data.specific_stock === null || data.specific_stock <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["specific_stock"],
+        message: "specific_stock is required and must be greater than 0 when stock_status is specific",
+      });
+    }
+  }
+}
+
 export const variantItemSchema = z.object({
   id: z.string().uuid().optional(),
   value_ids: z.array(z.string()).min(1, "At least one value ID is required"),
@@ -35,10 +66,16 @@ export const createProductSchema = z.object({
     stock: nonNegativeIntSchema.default(0),
     price: z.union([z.number().min(0), z.string().regex(/^\d+(\.\d{1,2})?$/)]).default(0),
     published: z.boolean().optional(),
+    seller_count: nonNegativeIntSchema,
+    is_featured: booleanSchema,
+    recomm_products_ids: z.array(z.string().uuid("Invalid recommended product ID")).optional().nullable(),
+    related_stock: booleanSchema,
+    stock_status: stockStatusEnum,
+    specific_stock: nullableIntSchema,
     image: z.string({ required_error: "Main product image is required" }).min(1, "Main product image is required"),
     gallery: z.array(z.string()).optional().nullable(),
     product_values: z.array(variantItemSchema).optional(),
-  }),
+  }).superRefine(validateSpecificStock),
 });
 
 export const updateProductSchema = z.object({
@@ -62,10 +99,16 @@ export const updateProductSchema = z.object({
     stock: nonNegativeIntSchema.optional(),
     price: z.union([z.number().min(0), z.string().regex(/^\d+(\.\d{1,2})?$/)]).optional(),
     published: z.boolean().optional(),
+    seller_count: nonNegativeIntSchema,
+    is_featured: booleanSchema,
+    recomm_products_ids: z.array(z.string().uuid("Invalid recommended product ID")).optional().nullable(),
+    related_stock: booleanSchema,
+    stock_status: stockStatusEnum,
+    specific_stock: nullableIntSchema,
     image: z.string().optional(),
     gallery: z.array(z.string()).optional().nullable(),
     product_values: z.array(variantItemSchema).optional(),
-  }),
+  }).superRefine(validateSpecificStock),
 });
 
 export const productIdParamSchema = z.object({

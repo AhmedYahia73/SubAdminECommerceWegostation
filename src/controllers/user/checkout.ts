@@ -11,12 +11,14 @@ import {
   orderProduct,
   orders,
   paymentMethods,
+  products,
   zones,
 } from "../../models/schema";
 import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
+import { extractLang } from "../../utils/localization";
 import { findCartByOwner, resolveCartOwner } from "../../utils/cartOwner";
-import { parseValueIds, round2 } from "../../utils/pricing";
+import { assertProductStock, findMatchingVariant, parseValueIds, round2 } from "../../utils/pricing";
 import { recordTenantCheckoutOrder } from "../../services/orderLimitService";
 import { notifyOrderConfirmed } from "../../services/orderConfirmationService";
 import {
@@ -62,6 +64,43 @@ export async function checkout(req: Request, res: Response) {
 
     if (cartItems.length === 0) {
       throw new BadRequest("Cart is empty");
+    }
+
+    const lang = extractLang(req);
+    for (const item of cartItems) {
+      const [product] = await db
+        .select({
+          id: products.id,
+          name: products.name,
+          stock: products.stock,
+          related_stock: products.related_stock,
+        })
+        .from(products)
+        .where(and(eq(products.id, item.product_id), eq(products.published, true)))
+        .limit(1);
+
+      if (!product) {
+        throw new NotFound("Product not found");
+      }
+
+      const itemValueIds = parseValueIds(item.value_ids);
+      let variantQuantity: number | null = null;
+      if (itemValueIds.length > 0) {
+        const variant = await findMatchingVariant(db, item.product_id, itemValueIds);
+        if (!variant) {
+          throw new NotFound("Product variant not found");
+        }
+        variantQuantity = variant.quantity;
+      }
+
+      assertProductStock({
+        productName: product.name,
+        productStock: product.stock,
+        relatedStock: product.related_stock,
+        requestedQuantity: item.quantity,
+        variantQuantity,
+        lang,
+      });
     }
 
     const {

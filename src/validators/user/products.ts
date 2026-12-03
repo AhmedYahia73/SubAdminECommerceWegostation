@@ -46,3 +46,12 @@ export const userProductVariantSchema = z.object({
     lang: z.string().min(1).optional(),
   }),
 });
+
+export const userProductUpsalingSchema = z.object({
+  params: z.object({
+    product_id: z.string({ required_error: "Product ID is required" }).uuid("Invalid product ID"),
+  }),
+  query: z.object({
+    lang: z.string().min(1).optional(),
+  }),
+});

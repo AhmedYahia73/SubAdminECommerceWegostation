@@ -10,12 +10,62 @@ import {
   warranties,
 } from "../../models/schema";
 import { eq, inArray, sql } from "drizzle-orm";
-import { NotFound } from "../../Errors";
+import { MySql2Database } from "drizzle-orm/mysql2";
+import * as tenantSchema from "../../models/schema";
+import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import { randomInt, randomUUID } from "crypto";
+
+function normalizeRecommendedIds(recommProductsIds: unknown): string[] {
+  const parsed = parseJsonIfNeeded(recommProductsIds);
+  if (!Array.isArray(parsed)) return [];
+  return Array.from(new Set(parsed.map((id) => String(id).trim()).filter(Boolean)));
+}
+
+async function validateRecommendedProductIds(
+  db: MySql2Database<typeof tenantSchema>,
+  recommProductsIds: unknown,
+  excludeProductId?: string
+): Promise<string[]> {
+  const uniqueIds = normalizeRecommendedIds(recommProductsIds);
+  if (uniqueIds.length === 0) return [];
+
+  if (excludeProductId && uniqueIds.includes(excludeProductId)) {
+    throw new BadRequest("A product cannot recommend itself");
+  }
+
+  const existing = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(inArray(products.id, uniqueIds));
+
+  if (existing.length !== uniqueIds.length) {
+    throw new NotFound("One or more recommended products not found");
+  }
+
+  return uniqueIds;
+}
+
+async function loadRecommendedProductsMap(
+  db: MySql2Database<typeof tenantSchema>,
+  allIds: string[],
+  lang?: string
+): Promise<Map<string, { id: string; name: string }>> {
+  const uniqueIds = Array.from(new Set(allIds));
+  if (uniqueIds.length === 0) return new Map();
+
+  const rows = await db
+    .select({ id: products.id, name: products.name })
+    .from(products)
+    .where(inArray(products.id, uniqueIds));
+
+  return new Map(
+    rows.map((r) => [r.id, { id: r.id, name: getLocalizedText(r.name, lang) }])
+  );
+}
 
 // 1. Get All Products with Localized Relations & Variants (Paginated)
 export async function getAllProducts(req: Request, res: Response) {
@@ -53,6 +103,12 @@ export async function getAllProducts(req: Request, res: Response) {
       image: products.image,
       gallery: products.gallery,
       published: products.published,
+      seller_count: products.seller_count,
+      is_featured: products.is_featured,
+      recomm_products_ids: products.recomm_products_ids,
+      related_stock: products.related_stock,
+      stock_status: products.stock_status,
+      specific_stock: products.specific_stock,
       createdAt: products.createdAt,
       updatedAt: products.updatedAt,
     })
@@ -66,15 +122,19 @@ export async function getAllProducts(req: Request, res: Response) {
     .limit(limit)
     .offset(offset);
 
-  // Fetch all variants for these products
+  // Fetch all variants and recommended products for these products
   const productIds = allProducts.map((p) => p.id);
-  const allVariants =
+  const allRecommIds = allProducts.flatMap((p) => normalizeRecommendedIds(p.recomm_products_ids));
+  const [allVariants, recommProductsMap] = await Promise.all([
     productIds.length > 0
-      ? await db.select().from(productValues).where(inArray(productValues.product_id, productIds))
-      : [];
+      ? db.select().from(productValues).where(inArray(productValues.product_id, productIds))
+      : Promise.resolve([]),
+    loadRecommendedProductsMap(db, allRecommIds, lang),
+  ]);
 
   const formatted = allProducts.map((p) => {
     const variants = allVariants.filter((v) => v.product_id === p.id);
+    const recommIds = normalizeRecommendedIds(p.recomm_products_ids);
     return {
       id: p.id,
       name: getLocalizedText(p.name, lang),
@@ -105,6 +165,14 @@ export async function getAllProducts(req: Request, res: Response) {
       image: p.image,
       gallery: p.gallery || [],
       published: p.published,
+      seller_count: p.seller_count,
+      is_featured: p.is_featured,
+      recomm_products_ids: recommIds
+        .map((rid) => recommProductsMap.get(rid))
+        .filter((item): item is { id: string; name: string } => Boolean(item)),
+      related_stock: p.related_stock,
+      stock_status: p.stock_status,
+      specific_stock: p.specific_stock,
       variants,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
@@ -247,6 +315,12 @@ export async function getProductById(req: Request, res: Response) {
       image: products.image,
       gallery: products.gallery,
       published: products.published,
+      seller_count: products.seller_count,
+      is_featured: products.is_featured,
+      recomm_products_ids: products.recomm_products_ids,
+      related_stock: products.related_stock,
+      stock_status: products.stock_status,
+      specific_stock: products.specific_stock,
       createdAt: products.createdAt,
       updatedAt: products.updatedAt,
     })
@@ -262,12 +336,14 @@ export async function getProductById(req: Request, res: Response) {
 
   if (!row[0]) throw new NotFound("Product not found");
 
-  const variants = await db
-    .select()
-    .from(productValues)
-    .where(eq(productValues.product_id, id));
-
   const p = row[0];
+  const recommIds = normalizeRecommendedIds(p.recomm_products_ids);
+
+  const [variants, recommProductsMap] = await Promise.all([
+    db.select().from(productValues).where(eq(productValues.product_id, id)),
+    loadRecommendedProductsMap(db, recommIds, lang),
+  ]);
+
   const product = {
     id: p.id,
     name: getLocalizedText(p.name, lang),
@@ -298,6 +374,14 @@ export async function getProductById(req: Request, res: Response) {
     image: p.image,
     gallery: p.gallery || [],
     published: p.published,
+    seller_count: p.seller_count,
+    is_featured: p.is_featured,
+    recomm_products_ids: recommIds
+      .map((rid) => recommProductsMap.get(rid))
+      .filter((item): item is { id: string; name: string } => Boolean(item)),
+    related_stock: p.related_stock,
+    stock_status: p.stock_status,
+    specific_stock: p.specific_stock,
     variants,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
@@ -326,6 +410,12 @@ export async function createProduct(req: Request, res: Response) {
     stock,
     price,
     published,
+    seller_count,
+    is_featured,
+    recomm_products_ids,
+    related_stock,
+    stock_status,
+    specific_stock,
     image,
     gallery,
     product_values,
@@ -334,6 +424,9 @@ export async function createProduct(req: Request, res: Response) {
   // Validate Category
   const catExists = await db.select({ id: categories.id }).from(categories).where(eq(categories.id, category_id)).limit(1);
   if (!catExists[0]) throw new NotFound("Category not found");
+
+  // Validate Recommended Products if provided
+  const validatedRecommIds = await validateRecommendedProductIds(db, recomm_products_ids);
 
   // 1. Upload Main Image
   const mainImageUrl = await uploadImage(req, image, "uploads");
@@ -370,6 +463,12 @@ export async function createProduct(req: Request, res: Response) {
     stock: stock !== undefined ? Number(stock) : 0,
     price: price !== undefined ? String(price) : "0.00",
     published: published ?? true,
+    seller_count: Number(seller_count),
+    is_featured: Boolean(is_featured),
+    recomm_products_ids: validatedRecommIds,
+    related_stock: Boolean(related_stock),
+    stock_status,
+    specific_stock: stock_status === "specific" ? Number(specific_stock) : null,
     image: mainImageUrl,
     gallery: galleryUrls,
   });
@@ -419,6 +518,12 @@ export async function updateProduct(req: Request, res: Response) {
     stock,
     price,
     published,
+    seller_count,
+    is_featured,
+    recomm_products_ids,
+    related_stock,
+    stock_status,
+    specific_stock,
     image,
     gallery,
     product_values,
@@ -444,6 +549,18 @@ export async function updateProduct(req: Request, res: Response) {
   if (stock !== undefined) updateData.stock = Number(stock);
   if (price !== undefined) updateData.price = String(price);
   if (published !== undefined) updateData.published = published;
+  if (seller_count !== undefined) updateData.seller_count = Number(seller_count);
+  if (is_featured !== undefined) updateData.is_featured = Boolean(is_featured);
+  if (recomm_products_ids !== undefined) {
+    updateData.recomm_products_ids = await validateRecommendedProductIds(db, recomm_products_ids, id);
+  }
+  if (related_stock !== undefined) updateData.related_stock = Boolean(related_stock);
+  if (stock_status !== undefined) {
+    updateData.stock_status = stock_status;
+    updateData.specific_stock = stock_status === "specific" ? Number(specific_stock) : null;
+  } else if (specific_stock !== undefined) {
+    updateData.specific_stock = specific_stock !== null ? Number(specific_stock) : null;
+  }
 
   // 1. Update Main Image if provided
   if (image !== undefined && image !== existing[0].image) {

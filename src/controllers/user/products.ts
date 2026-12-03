@@ -462,3 +462,41 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
     200
   );
 }
+
+// 7. Upsaling: Get recommended products (id, name) for a given product_id
+export async function getUserProductUpsaling(req: Request, res: Response) {
+  const db = req.db;
+  const { product_id } = req.params;
+  const lang = extractLang(req);
+
+  const [product] = await db
+    .select({
+      id: products.id,
+      recomm_products_ids: products.recomm_products_ids,
+    })
+    .from(products)
+    .where(and(eq(products.id, product_id), eq(products.published, true)))
+    .limit(1);
+
+  if (!product) throw new NotFound("Product not found");
+
+  const parsed = parseJsonIfNeeded(product.recomm_products_ids);
+  const recommIds = Array.isArray(parsed)
+    ? Array.from(new Set(parsed.map((id) => String(id).trim()).filter(Boolean)))
+    : [];
+
+  let recommProducts: Array<{ id: string; name: string }> = [];
+  if (recommIds.length > 0) {
+    const rows = await db
+      .select({ id: products.id, name: products.name })
+      .from(products)
+      .where(and(inArray(products.id, recommIds), eq(products.published, true)));
+
+    recommProducts = rows.map((rp) => ({
+      id: rp.id,
+      name: getLocalizedText(rp.name, lang),
+    }));
+  }
+
+  return SuccessResponse(res, { recomm_products_ids: recommProducts }, 200);
+}

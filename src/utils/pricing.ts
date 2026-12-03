@@ -2,7 +2,8 @@ import { MySql2Database } from "drizzle-orm/mysql2";
 import { eq, inArray } from "drizzle-orm";
 import * as tenantSchema from "../models/schema";
 import { taxes, discounts, flashDiscounts, productValues } from "../models/schema";
-import { parseJsonIfNeeded } from "./localization";
+import { getLocalizedText, parseJsonIfNeeded } from "./localization";
+import { BadRequest } from "../Errors";
 
 export interface PricingRule {
   type: "percentage" | "value";
@@ -160,4 +161,28 @@ export async function findMatchingVariant(
     .where(eq(productValues.product_id, productId));
 
   return variants.find((v) => areValueIdSetsEqual(v.value_ids, valueIds)) || null;
+}
+
+/**
+ * Validates that requested quantity does not exceed available stock when related_stock is enabled.
+ */
+export function assertProductStock(params: {
+  productName: unknown;
+  productStock: number;
+  relatedStock: boolean;
+  requestedQuantity: number;
+  variantQuantity?: number | null;
+  lang?: string;
+}) {
+  if (!params.relatedStock) return;
+
+  const localizedName = getLocalizedText(params.productName, params.lang) || "Product";
+  const hasVariant = params.variantQuantity !== undefined && params.variantQuantity !== null;
+  const availableStock = hasVariant ? params.variantQuantity! : params.productStock;
+
+  if (params.requestedQuantity > availableStock) {
+    throw new BadRequest(
+      `Insufficient stock for "${localizedName}". Available stock: ${availableStock}`
+    );
+  }
 }

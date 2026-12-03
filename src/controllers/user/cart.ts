@@ -15,6 +15,7 @@ import {
 } from "../../utils/cartOwner";
 import {
   areValueIdSetsEqual,
+  assertProductStock,
   calculateProductPricing,
   findMatchingVariant,
   loadPricingMapsForProducts,
@@ -52,11 +53,15 @@ async function computeOrderProductTotals(
   db: MySql2Database<typeof tenantSchema>,
   productId: string,
   valueIds: string[],
-  quantity: number
+  quantity: number,
+  lang?: string
 ) {
   const [product] = await db
     .select({
       id: products.id,
+      name: products.name,
+      stock: products.stock,
+      related_stock: products.related_stock,
       price: products.price,
       tax_id: products.tax_id,
       discount_id: products.discount_id,
@@ -70,12 +75,23 @@ async function computeOrderProductTotals(
 
   const normalizedValueIds = normalizeValueIds(valueIds);
   let unitBasePrice: string | number = product.price;
+  let variantQuantity: number | null = null;
 
   if (normalizedValueIds.length > 0) {
     const variant = await findMatchingVariant(db, productId, normalizedValueIds);
     if (!variant) throw new NotFound("Product variant not found");
     unitBasePrice = variant.price;
+    variantQuantity = variant.quantity;
   }
+
+  assertProductStock({
+    productName: product.name,
+    productStock: product.stock,
+    relatedStock: product.related_stock,
+    requestedQuantity: quantity,
+    variantQuantity,
+    lang,
+  });
 
   const { taxMap, discountMap, flashDiscountMap } = await loadPricingMapsForProducts(db, [product]);
   const unitPricing = calculateProductPricing(
@@ -231,6 +247,20 @@ export async function addToCart(req: Request, res: Response) {
   let cart = await findCartByOwner(db, owner);
   let cartId = cart?.id;
 
+  const existingItems = cartId
+    ? await db
+        .select()
+        .from(orderProduct)
+        .where(and(eq(orderProduct.order_cart_id, cartId), eq(orderProduct.product_id, product_id)))
+    : [];
+
+  const existingMatch = existingItems.find((item) =>
+    areValueIdSetsEqual(item.value_ids, value_ids)
+  );
+
+  const targetQty = existingMatch ? existingMatch.quantity + quantity : quantity;
+  const computed = await computeOrderProductTotals(db, product_id, value_ids, targetQty, lang);
+
   if (!cartId) {
     cartId = randomUUID();
     await db.insert(orderCart).values({
@@ -243,18 +273,6 @@ export async function addToCart(req: Request, res: Response) {
       final_price: "0.00",
     });
   }
-
-  const existingItems = await db
-    .select()
-    .from(orderProduct)
-    .where(and(eq(orderProduct.order_cart_id, cartId), eq(orderProduct.product_id, product_id)));
-
-  const existingMatch = existingItems.find((item) =>
-    areValueIdSetsEqual(item.value_ids, value_ids)
-  );
-
-  const targetQty = existingMatch ? existingMatch.quantity + quantity : quantity;
-  const computed = await computeOrderProductTotals(db, product_id, value_ids, targetQty);
 
   if (existingMatch) {
     await db
@@ -308,7 +326,8 @@ export async function updateCartItem(req: Request, res: Response) {
     db,
     existing.product_id,
     nextValueIds,
-    nextQty
+    nextQty,
+    lang
   );
 
   await db
