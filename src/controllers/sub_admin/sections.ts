@@ -1,6 +1,9 @@
 import { Request, Response } from "express";
 import { and, asc, eq, or, sql, SQL } from "drizzle-orm";
-import { sections } from "../../models/schema";
+import { centralDb } from "../../models/tenantDb";
+import { centralSections } from "../../models/central/sections";
+import { centralThemes } from "../../models/central/themes";
+import { sections, theme } from "../../models/schema";
 import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
@@ -109,48 +112,65 @@ function formatSection(row: typeof sections.$inferSelect) {
   };
 }
 
-// 1. Fetch All Sections (Paginated, with optional ?name= or ?status= or ?type= filters)
+// 1. Fetch All Sections from Central Schema matching Tenant's first Theme (Paginated)
 export async function getAllSections(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
   const nameFilter = typeof req.query.name === "string" ? req.query.name.trim() : undefined;
-  const typeFilter = typeof req.query.type === "string" ? req.query.type.trim() : undefined;
-  const statusFilter =
-    typeof req.query.status === "string"
-      ? req.query.status === "true" || req.query.status === "1"
-      : undefined;
 
-  const conditions: SQL[] = [];
+  const [tenantTheme] = await db.select().from(theme).limit(1);
+
+  if (!tenantTheme) {
+    return SuccessResponse(
+      res,
+      {
+        sections: [],
+        pagination: buildPaginationMeta(0, page, limit),
+      },
+      200
+    );
+  }
+
+  const conditions: SQL[] = [
+    eq(centralThemes.name, tenantTheme.name),
+    eq(centralThemes.status, true),
+    eq(centralSections.status, true),
+  ];
+
   if (nameFilter) {
-    conditions.push(eq(sections.name, nameFilter));
-  }
-  if (typeFilter) {
-    conditions.push(eq(sections.type, typeFilter));
-  }
-  if (statusFilter !== undefined) {
-    conditions.push(eq(sections.status, statusFilter));
+    conditions.push(eq(centralSections.name, nameFilter));
   }
 
-  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const whereClause = and(...conditions);
 
-  const [countResult] = await db
+  const [countResult] = await centralDb
     .select({ total: sql<number>`count(*)` })
-    .from(sections)
+    .from(centralSections)
+    .innerJoin(centralThemes, eq(centralSections.theme_id, centralThemes.id))
     .where(whereClause);
   const total = Number(countResult?.total || 0);
 
-  const rows = await db
-    .select()
-    .from(sections)
+  const rows = await centralDb
+    .select({
+      id: centralSections.id,
+      name: centralSections.name,
+      theme_id: centralSections.theme_id,
+      theme_name: centralThemes.name,
+      status: centralSections.status,
+      createdAt: centralSections.createdAt,
+      updatedAt: centralSections.updatedAt,
+    })
+    .from(centralSections)
+    .innerJoin(centralThemes, eq(centralSections.theme_id, centralThemes.id))
     .where(whereClause)
-    .orderBy(asc(sections.order), asc(sections.createdAt))
+    .orderBy(asc(centralSections.createdAt))
     .limit(limit)
     .offset(offset);
 
   return SuccessResponse(
     res,
     {
-      sections: rows.map(formatSection),
+      sections: rows,
       pagination: buildPaginationMeta(total, page, limit),
     },
     200
