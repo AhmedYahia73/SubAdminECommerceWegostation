@@ -43,18 +43,28 @@ export async function getBrandById(req: Request, res: Response) {
   const row = await db.select().from(brands).where(eq(brands.id, id)).limit(1);
   if (!row[0]) throw new NotFound("Brand not found");
 
-  return SuccessResponse(res, { brand: row[0] }, 200);
+  return SuccessResponse(
+    res,
+    {
+      brand: {
+        ...row[0],
+        featured: Boolean(row[0].featured),
+      },
+    },
+    200
+  );
 }
 
 export async function createBrand(req: Request, res: Response) {
   const db = req.db;
-  const { name, logo } = req.body;
+  const { name, logo, featured } = req.body;
 
   const logoUrl = await uploadImage(req, logo, "uploads");
 
   await db.insert(brands).values({
     name,
     logo: logoUrl,
+    featured,
   });
 
   return SuccessResponse(res, { message: "Brand created successfully" }, 201);
@@ -63,13 +73,14 @@ export async function createBrand(req: Request, res: Response) {
 export async function updateBrand(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, logo } = req.body;
+  const { name, logo, featured } = req.body;
 
   const existing = await db.select().from(brands).where(eq(brands.id, id)).limit(1);
   if (!existing[0]) throw new NotFound("Brand not found");
 
   const updateData: Partial<typeof brands.$inferInsert> = {};
   if (name !== undefined) updateData.name = name;
+  if (featured !== undefined) updateData.featured = featured;
 
   if (logo !== undefined && logo !== existing[0].logo) {
     updateData.logo = await updateImage(req, logo, "uploads", existing[0].logo);

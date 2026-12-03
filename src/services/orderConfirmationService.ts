@@ -1,8 +1,8 @@
 import { randomUUID } from "crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../models/schema";
-import { addresses, customers, notifications, orderItems, orders } from "../models/schema";
+import { addresses, customers, notifications, orderItems, orders, products } from "../models/schema";
 import { createBostaDelivery, isBoostaShipping } from "./boostaService";
 import { recordTenantCheckoutOrder } from "./orderLimitService";
 import { emitNewNotification, emitNewOrder } from "../utils/socket";
@@ -167,4 +167,38 @@ export async function finalizeConfirmedGatewayOrder(params: {
     order: latestOrder,
     customerName,
   });
+}
+
+/**
+ * Increments products.seller_count by each order item's quantity when an order is approved.
+ */
+export async function incrementProductSellerCountForOrder(
+  db: MySql2Database<typeof tenantSchema>,
+  orderId: string
+): Promise<void> {
+  const items = await db
+    .select({
+      product_id: orderItems.product_id,
+      quantity: orderItems.quantity,
+    })
+    .from(orderItems)
+    .where(eq(orderItems.order_id, orderId));
+
+  if (items.length === 0) return;
+
+  const qtyByProduct = new Map<string, number>();
+  for (const item of items) {
+    const qty = Number(item.quantity) || 0;
+    if (qty <= 0) continue;
+    qtyByProduct.set(item.product_id, (qtyByProduct.get(item.product_id) || 0) + qty);
+  }
+
+  for (const [productId, totalQty] of qtyByProduct.entries()) {
+    await db
+      .update(products)
+      .set({
+        seller_count: sql`${products.seller_count} + ${totalQty}`,
+      })
+      .where(eq(products.id, productId));
+  }
 }

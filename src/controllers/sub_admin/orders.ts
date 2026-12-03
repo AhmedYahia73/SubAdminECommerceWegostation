@@ -17,6 +17,7 @@ import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getGoogleMapsUrl, getLocalizedText } from "../../utils/localization";
 import { buildPaginationMeta, getPaginationParams } from "../../utils/pagination";
+import { incrementProductSellerCountForOrder } from "../../services/orderConfirmationService";
 
 function resolveReceiptLink(req: Request, receipt: string | null): string | null {
   if (!receipt) return null;
@@ -509,7 +510,7 @@ export async function updateOrderStatus(req: Request, res: Response) {
   }
 
   const [existing] = await db
-    .select({ id: orders.id })
+    .select({ id: orders.id, status: orders.status })
     .from(orders)
     .where(eq(orders.id, id))
     .limit(1);
@@ -526,6 +527,10 @@ export async function updateOrderStatus(req: Request, res: Response) {
       reject_reason: resolvedRejectReason,
     })
     .where(eq(orders.id, id));
+
+  if (status === "approve" && existing.status !== "approve") {
+    await incrementProductSellerCountForOrder(db, id);
+  }
 
   return SuccessResponse(
     res,

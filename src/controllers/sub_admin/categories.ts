@@ -61,6 +61,7 @@ export async function getCategoryById(req: Request, res: Response) {
 
   const category = {
     ...row[0],
+    featured: Boolean(row[0].featured),
     name: parseJsonIfNeeded(row[0].name),
     localized_name: getLocalizedText(row[0].name, lang),
   };
@@ -70,7 +71,7 @@ export async function getCategoryById(req: Request, res: Response) {
 
 export async function createCategory(req: Request, res: Response) {
   const db = req.db;
-  const { name, category_id, order_number, banner, icon, cover_image } = req.body;
+  const { name, category_id, order_number, featured, banner, icon, cover_image } = req.body;
 
   let bannerUrl: string | null = null;
   let iconUrl: string | null = null;
@@ -84,6 +85,7 @@ export async function createCategory(req: Request, res: Response) {
     name,
     category_id: category_id ?? null,
     order_number: order_number ?? 0,
+    featured,
     banner: bannerUrl,
     icon: iconUrl,
     cover_image: coverImageUrl,
@@ -95,7 +97,7 @@ export async function createCategory(req: Request, res: Response) {
 export async function updateCategory(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, category_id, order_number, banner, icon, cover_image } = req.body;
+  const { name, category_id, order_number, featured, banner, icon, cover_image } = req.body;
 
   const existing = await db.select().from(categories).where(eq(categories.id, id)).limit(1);
   if (!existing[0]) throw new NotFound("Category not found");
@@ -104,6 +106,7 @@ export async function updateCategory(req: Request, res: Response) {
   if (name !== undefined) updateData.name = name;
   if (category_id !== undefined) updateData.category_id = category_id;
   if (order_number !== undefined) updateData.order_number = order_number;
+  if (featured !== undefined) updateData.featured = featured;
 
   if (banner !== undefined && banner !== existing[0].banner) {
     if (banner) {

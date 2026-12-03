@@ -264,6 +264,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "name", definition: "JSON NOT NULL" },
       { name: "category_id", definition: "CHAR(36) NULL" },
       { name: "order_number", definition: "INT NOT NULL DEFAULT 0" },
+      { name: "featured", definition: "BOOLEAN NOT NULL DEFAULT FALSE" },
       { name: "banner", definition: "VARCHAR(500) NULL" },
       { name: "icon", definition: "VARCHAR(500) NULL" },
       { name: "cover_image", definition: "VARCHAR(500) NULL" },
@@ -276,6 +277,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`name\` JSON NOT NULL,
         \`category_id\` CHAR(36) NULL,
         \`order_number\` INT NOT NULL DEFAULT 0,
+        \`featured\` BOOLEAN NOT NULL DEFAULT FALSE,
         \`banner\` VARCHAR(500) NULL,
         \`icon\` VARCHAR(500) NULL,
         \`cover_image\` VARCHAR(500) NULL,
@@ -293,6 +295,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
       { name: "name", definition: "VARCHAR(255) NOT NULL" },
       { name: "logo", definition: "VARCHAR(500) NOT NULL" },
+      { name: "featured", definition: "BOOLEAN NOT NULL DEFAULT FALSE" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
     ],
@@ -301,6 +304,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`name\` VARCHAR(255) NOT NULL,
         \`logo\` VARCHAR(500) NOT NULL,
+        \`featured\` BOOLEAN NOT NULL DEFAULT FALSE,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

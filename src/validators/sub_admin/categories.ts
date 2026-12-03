@@ -1,4 +1,5 @@
 import z from "zod";
+import { booleanSchema } from "./common";
 
 export const createCategorySchema = z.object({
   body: z.object({
@@ -7,6 +8,7 @@ export const createCategorySchema = z.object({
     }),
     category_id: z.string().uuid().optional().nullable(),
     order_number: z.number().int().optional(),
+    featured: booleanSchema,
     banner: z.string().optional().nullable(),
     icon: z.string().optional().nullable(),
     cover_image: z.string().optional().nullable(),
@@ -21,6 +23,7 @@ export const updateCategorySchema = z.object({
     name: z.record(z.string()).optional(),
     category_id: z.string().uuid().optional().nullable(),
     order_number: z.number().int().optional(),
+    featured: booleanSchema,
     banner: z.string().optional().nullable(),
     icon: z.string().optional().nullable(),
     cover_image: z.string().optional().nullable(),

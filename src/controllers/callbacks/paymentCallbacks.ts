@@ -6,7 +6,10 @@ import * as tenantSchema from "../../models/schema";
 import { fawry, gedia, kashier, orders, paymob } from "../../models/schema";
 import { BadRequest, NotFound, UnauthorizedError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
-import { finalizeConfirmedGatewayOrder } from "../../services/orderConfirmationService";
+import {
+  finalizeConfirmedGatewayOrder,
+  incrementProductSellerCountForOrder,
+} from "../../services/orderConfirmationService";
 
 function timingSafeStringEqual(expected: string, received: string, caseInsensitive = false): boolean {
   if (!expected || !received) return false;
@@ -83,6 +86,7 @@ async function applyCallbackOrderOutcome(
     }
     const wasUnconfirmed = order.status === "faild";
     await db.update(orders).set({ status: "approve" }).where(eq(orders.id, order.id));
+    await incrementProductSellerCountForOrder(db, order.id);
 
     if (wasUnconfirmed) {
       await finalizeConfirmedGatewayOrder({

@@ -1,5 +1,14 @@
 import z from "zod";
 
+export const booleanSchema = z.preprocess((val) => {
+  if (typeof val === "string") {
+    const lower = val.trim().toLowerCase();
+    if (lower === "true" || lower === "1") return true;
+    if (lower === "false" || lower === "0") return false;
+  }
+  return val;
+}, z.boolean({ required_error: "Boolean value is required", invalid_type_error: "Value must be a boolean" }));
+
 export const bulkDeleteSchema = z.object({
   body: z.object({
     ids: z
