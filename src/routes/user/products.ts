@@ -7,11 +7,14 @@ import {
   getUserProductVariant,
   getUserProductsByBrand,
   getUserProductUpsaling,
+  getUserBestSellerProducts,
+  getUserFeaturedProducts,
 } from "../../controllers/user/products";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import {
   userPaginationQuerySchema,
+  userLangQuerySchema,
   userProductsQuerySchema,
   userProductIdParamSchema,
   userProductVariantSchema,
@@ -22,6 +25,8 @@ import {
 const router = Router();
 
 router.get("/", validate(userProductsQuerySchema), catchAsync(getUserProducts));
+router.get("/best-seller", validate(userLangQuerySchema), catchAsync(getUserBestSellerProducts));
+router.get("/product-featured", validate(userPaginationQuerySchema), catchAsync(getUserFeaturedProducts));
 router.get("/discounts", validate(userPaginationQuerySchema), catchAsync(getUserDiscountedProducts));
 router.get("/flash-discounts", validate(userPaginationQuerySchema), catchAsync(getUserFlashDiscountProducts));
 router.get("/brand/:brand_id", validate(userProductsByBrandSchema), catchAsync(getUserProductsByBrand));

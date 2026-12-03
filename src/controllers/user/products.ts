@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { and, eq, gte, inArray, isNotNull, lte, or, sql, SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lte, or, sql, SQL } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../../models/schema";
 import {
@@ -26,11 +26,28 @@ import {
   parseValueIds,
 } from "../../utils/pricing";
 
+type StockStatus = "show" | "hide" | "specific";
+
+function resolveVisibleStock(
+  stock: number,
+  stockStatus: StockStatus,
+  specificStock: number | null
+): number | undefined {
+  if (stockStatus === "hide") return undefined;
+  if (stockStatus === "specific") {
+    return specificStock !== null && specificStock <= stock ? specificStock : stock;
+  }
+  return stock;
+}
+
 type ProductCardRow = {
   id: string;
   name: { [key: string]: string };
   image: string;
   price: string;
+  stock: number;
+  stock_status: StockStatus;
+  specific_stock: number | null;
   tax_id: string | null;
   discount_id: string | null;
   flash_discount_id: string | null;
@@ -52,15 +69,30 @@ async function formatProductCards(
       p.discount_id ? discountMap.get(p.discount_id) : null,
       now
     );
+    const visibleStock = resolveVisibleStock(p.stock, p.stock_status, p.specific_stock);
 
     return {
       id: p.id,
       name: getLocalizedText(p.name, lang),
       image: p.image,
+      ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
       ...pricing,
     };
   });
 }
+
+const productCardSelectFields = {
+  id: products.id,
+  name: products.name,
+  image: products.image,
+  price: products.price,
+  stock: products.stock,
+  stock_status: products.stock_status,
+  specific_stock: products.specific_stock,
+  tax_id: products.tax_id,
+  discount_id: products.discount_id,
+  flash_discount_id: products.flash_discount_id,
+};
 
 // 1. Products (optionally filtered by category_id, paginated)
 export async function getUserProducts(req: Request, res: Response) {
@@ -84,15 +116,7 @@ export async function getUserProducts(req: Request, res: Response) {
   const total = Number(countResult?.total || 0);
 
   const rows = await db
-    .select({
-      id: products.id,
-      name: products.name,
-      image: products.image,
-      price: products.price,
-      tax_id: products.tax_id,
-      discount_id: products.discount_id,
-      flash_discount_id: products.flash_discount_id,
-    })
+    .select(productCardSelectFields)
     .from(products)
     .where(whereClause)
     .limit(limit)
@@ -135,6 +159,9 @@ export async function getUserDiscountedProducts(req: Request, res: Response) {
       name: products.name,
       image: products.image,
       price: products.price,
+      stock: products.stock,
+      stock_status: products.stock_status,
+      specific_stock: products.specific_stock,
       tax_id: products.tax_id,
       discount_id: products.discount_id,
       flash_discount_id: products.flash_discount_id,
@@ -185,6 +212,9 @@ export async function getUserFlashDiscountProducts(req: Request, res: Response) 
       name: products.name,
       image: products.image,
       price: products.price,
+      stock: products.stock,
+      stock_status: products.stock_status,
+      specific_stock: products.specific_stock,
       tax_id: products.tax_id,
       discount_id: products.discount_id,
       flash_discount_id: products.flash_discount_id,
@@ -217,8 +247,12 @@ export async function getUserProductById(req: Request, res: Response) {
     .select({
       id: products.id,
       name: products.name,
+      description: products.description,
       image: products.image,
       price: products.price,
+      stock: products.stock,
+      stock_status: products.stock_status,
+      specific_stock: products.specific_stock,
       gallery: products.gallery,
       tax_id: products.tax_id,
       discount_id: products.discount_id,
@@ -273,6 +307,7 @@ export async function getUserProductById(req: Request, res: Response) {
   }
 
   const galleryRaw = parseJsonIfNeeded(p.gallery);
+  const visibleStock = resolveVisibleStock(p.stock, p.stock_status, p.specific_stock);
 
   return SuccessResponse(
     res,
@@ -282,6 +317,7 @@ export async function getUserProductById(req: Request, res: Response) {
         name: getLocalizedText(p.name, lang),
         image: p.image,
         gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
+        ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
         ...pricing,
         attributes: Array.from(attrMap.values()),
       },
@@ -385,6 +421,8 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
       free_shipping: products.free_shipping,
       shipping_days: products.shipping_days,
       stock: products.stock,
+      stock_status: products.stock_status,
+      specific_stock: products.specific_stock,
       price: products.price,
       image: products.image,
       gallery: products.gallery,
@@ -417,6 +455,7 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
         value_ids: parseValueIds(v.value_ids),
       }));
     const galleryRaw = parseJsonIfNeeded(p.gallery);
+    const visibleStock = resolveVisibleStock(p.stock, p.stock_status, p.specific_stock);
     return {
       id: p.id,
       name: getLocalizedText(p.name, lang),
@@ -442,7 +481,7 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
       today_deal: p.today_deal,
       free_shipping: p.free_shipping,
       shipping_days: p.shipping_days,
-      stock: p.stock,
+      ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
       price: p.price,
       image: p.image,
       gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
@@ -499,4 +538,54 @@ export async function getUserProductUpsaling(req: Request, res: Response) {
   }
 
   return SuccessResponse(res, { recomm_products_ids: recommProducts }, 200);
+}
+
+// 8. Best Seller: Top 10 published products ordered by seller_count DESC
+export async function getUserBestSellerProducts(req: Request, res: Response) {
+  const db = req.db;
+  const lang = extractLang(req);
+
+  const rows = await db
+    .select(productCardSelectFields)
+    .from(products)
+    .where(eq(products.published, true))
+    .orderBy(desc(products.seller_count))
+    .limit(10);
+
+  const formatted = await formatProductCards(db, rows, lang);
+
+  return SuccessResponse(res, { products: formatted }, 200);
+}
+
+// 9. Featured Products: Published products with is_featured = true, paginated
+export async function getUserFeaturedProducts(req: Request, res: Response) {
+  const db = req.db;
+  const lang = extractLang(req);
+  const { page, limit, offset } = getPaginationParams(req);
+
+  const whereClause = and(eq(products.published, true), eq(products.is_featured, true));
+
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(products)
+    .where(whereClause);
+  const total = Number(countResult?.total || 0);
+
+  const rows = await db
+    .select(productCardSelectFields)
+    .from(products)
+    .where(whereClause)
+    .limit(limit)
+    .offset(offset);
+
+  const formatted = await formatProductCards(db, rows, lang);
+
+  return SuccessResponse(
+    res,
+    {
+      products: formatted,
+      pagination: buildPaginationMeta(total, page, limit),
+    },
+    200
+  );
 }

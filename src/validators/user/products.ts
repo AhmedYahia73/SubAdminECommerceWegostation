@@ -10,6 +10,12 @@ export const userPaginationQuerySchema = z.object({
   query: z.object(paginationFields),
 });
 
+export const userLangQuerySchema = z.object({
+  query: z.object({
+    lang: z.string().min(1).optional(),
+  }),
+});
+
 export const userProductsQuerySchema = z.object({
   query: z.object({
     ...paginationFields,
