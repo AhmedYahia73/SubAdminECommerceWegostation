@@ -1308,6 +1308,20 @@ export async function migrateTenantSchema(subdomain: string): Promise<MigrationS
       }
     }
 
+    // Ensure orders.status ENUM includes 'out_for_deliver' and 'delivered'
+    if (existingTables.has("orders")) {
+      const [ordersStatusCol] = (await connection.query(
+        "SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'status';",
+        [subdomain]
+      )) as any[];
+      const columnType = String(ordersStatusCol?.[0]?.COLUMN_TYPE || "");
+      if (columnType && !columnType.includes("'delivered'")) {
+        await connection.query(
+          `ALTER TABLE \`${subdomain}\`.\`orders\` MODIFY COLUMN \`status\` ENUM('pending', 'approve', 'reject', 'faild', 'canceled', 'returned', 'out_for_deliver', 'delivered') NOT NULL DEFAULT 'pending';`
+        );
+      }
+    }
+
     const [langCountRows] = (await connection.query(
       `SELECT COUNT(*) as count FROM \`${subdomain}\`.\`lang\`;`
     )) as any[];
