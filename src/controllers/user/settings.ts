@@ -19,6 +19,7 @@ export async function getUserSettings(req: Request, res: Response) {
       lat: settings.lat,
       lng: settings.lng,
       address: settings.address,
+      review_active: settings.review_active,
     })
     .from(settings)
     .limit(1);

@@ -36,3 +36,4 @@ export * from "./contacts";
 export * from "./settings";
 export * from "./privacy";
 export * from "./terms";
+export * from "./customerReviews";

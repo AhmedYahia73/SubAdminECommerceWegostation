@@ -11,5 +11,6 @@ export const upsertSettingsSchema = z.object({
     lat: z.union([z.number(), z.string()]).optional().nullable(),
     lng: z.union([z.number(), z.string()]).optional().nullable(),
     address: z.string().trim().optional().nullable(),
+    review_active: z.boolean().optional(),
   }),
 });

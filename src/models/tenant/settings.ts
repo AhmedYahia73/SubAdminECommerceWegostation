@@ -1,4 +1,4 @@
-import { mysqlTable, char, varchar, text, json, decimal, timestamp } from "drizzle-orm/mysql-core";
+import { mysqlTable, char, varchar, text, json, decimal, boolean, timestamp } from "drizzle-orm/mysql-core";
 import { sql } from "drizzle-orm";
 
 export const settings = mysqlTable("settings", {
@@ -14,6 +14,7 @@ export const settings = mysqlTable("settings", {
   lat: decimal("lat", { precision: 10, scale: 8 }),
   lng: decimal("lng", { precision: 11, scale: 8 }),
   address: text("address"),
+  review_active: boolean("review_active").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });

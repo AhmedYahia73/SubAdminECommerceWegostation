@@ -62,6 +62,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     lat,
     lng,
     address,
+    review_active,
   } = req.body as {
     whatsapp?: string | null;
     instagram?: string | null;
@@ -72,6 +73,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     lat?: number | string | null;
     lng?: number | string | null;
     address?: string | null;
+    review_active?: boolean;
   };
 
   const existing = await db.select().from(settings).limit(1);
@@ -87,6 +89,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     if (lat !== undefined) updateData.lat = normalizeNullableString(lat);
     if (lng !== undefined) updateData.lng = normalizeNullableString(lng);
     if (address !== undefined) updateData.address = normalizeNullableString(address);
+    if (review_active !== undefined) updateData.review_active = Boolean(review_active);
 
     if (req.file) {
       const uploadedUrl = await updateImage(req, req.file, "uploads", existing[0].logo);
@@ -137,6 +140,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     lat: normalizeNullableString(lat),
     lng: normalizeNullableString(lng),
     address: normalizeNullableString(address),
+    review_active: review_active !== undefined ? Boolean(review_active) : false,
   });
 
   const [created] = await db.select().from(settings).limit(1);

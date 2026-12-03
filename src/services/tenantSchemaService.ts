@@ -1066,6 +1066,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "lat", definition: "DECIMAL(10, 8) NULL" },
       { name: "lng", definition: "DECIMAL(11, 8) NULL" },
       { name: "address", definition: "TEXT NULL" },
+      { name: "review_active", definition: "BOOLEAN NOT NULL DEFAULT FALSE" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
     ],
@@ -1081,6 +1082,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`lat\` DECIMAL(10, 8) NULL,
         \`lng\` DECIMAL(11, 8) NULL,
         \`address\` TEXT NULL,
+        \`review_active\` BOOLEAN NOT NULL DEFAULT FALSE,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1125,6 +1127,31 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`conditions\` LONGTEXT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 39. Customer Reviews (customer_review)
+  {
+    name: "customer_review",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "product_id", definition: "CHAR(36) NOT NULL" },
+      { name: "customer_id", definition: "CHAR(36) NOT NULL" },
+      { name: "rate", definition: "DECIMAL(3, 2) NOT NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`customer_review\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`product_id\` CHAR(36) NOT NULL,
+        \`customer_id\` CHAR(36) NOT NULL,
+        \`rate\` DECIMAL(3, 2) NOT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`product\`(\`id\`) ON DELETE CASCADE,
+        FOREIGN KEY (\`customer_id\`) REFERENCES \`${db}\`.\`customer\`(\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },

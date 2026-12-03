@@ -61,3 +61,13 @@ export const userProductUpsalingSchema = z.object({
     lang: z.string().min(1).optional(),
   }),
 });
+
+export const userProductReviewSchema = z.object({
+  body: z.object({
+    product_id: z.string({ required_error: "product_id is required" }).uuid("Invalid product_id"),
+    rate: z.coerce
+      .number({ required_error: "rate is required", invalid_type_error: "rate must be a number" })
+      .min(1, "rate must be between 1 and 5")
+      .max(5, "rate must be between 1 and 5"),
+  }),
+});

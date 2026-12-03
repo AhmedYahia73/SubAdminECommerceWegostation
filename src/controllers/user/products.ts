@@ -14,8 +14,12 @@ import {
   productAttributes,
   attributes,
   values,
+  settings,
+  customerReviews,
+  orders,
+  orderItems,
 } from "../../models/schema";
-import { NotFound } from "../../Errors";
+import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, extractLang, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
@@ -53,13 +57,92 @@ type ProductCardRow = {
   flash_discount_id: string | null;
 };
 
+async function isReviewActive(db: MySql2Database<typeof tenantSchema>): Promise<boolean> {
+  const [settingRow] = await db
+    .select({ review_active: settings.review_active })
+    .from(settings)
+    .limit(1);
+  return Boolean(settingRow?.review_active);
+}
+
+async function loadProductRatingsMap(
+  db: MySql2Database<typeof tenantSchema>,
+  productIds: string[]
+): Promise<Map<string, number>> {
+  const ratingMap = new Map<string, number>();
+  if (productIds.length === 0) return ratingMap;
+
+  const ratingRows = await db
+    .select({
+      product_id: customerReviews.product_id,
+      total_rate: sql<string>`COALESCE(SUM(${customerReviews.rate}), 0)`,
+      review_count: sql<number>`COUNT(${customerReviews.id})`,
+    })
+    .from(customerReviews)
+    .where(inArray(customerReviews.product_id, productIds))
+    .groupBy(customerReviews.product_id);
+
+  for (const row of ratingRows) {
+    const count = Number(row.review_count || 0);
+    const sum = Number(row.total_rate || 0);
+    ratingMap.set(row.product_id, count > 0 ? Number((sum / count).toFixed(2)) : 0);
+  }
+
+  return ratingMap;
+}
+
+async function hasCustomerReviewedProduct(
+  db: MySql2Database<typeof tenantSchema>,
+  customerId: string,
+  productId: string
+): Promise<boolean> {
+  const [existing] = await db
+    .select({ id: customerReviews.id })
+    .from(customerReviews)
+    .where(
+      and(eq(customerReviews.product_id, productId), eq(customerReviews.customer_id, customerId))
+    )
+    .limit(1);
+  return Boolean(existing);
+}
+
+async function hasDeliveredOrderWithProduct(
+  db: MySql2Database<typeof tenantSchema>,
+  customerId: string,
+  productId: string
+): Promise<boolean> {
+  const [deliveredOrder] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .innerJoin(orderItems, eq(orderItems.order_id, orders.id))
+    .where(
+      and(
+        eq(orders.customer_id, customerId),
+        eq(orders.status, "delivered"),
+        eq(orderItems.product_id, productId)
+      )
+    )
+    .limit(1);
+  return Boolean(deliveredOrder);
+}
+
 async function formatProductCards(
   db: MySql2Database<typeof tenantSchema>,
   rows: ProductCardRow[],
   lang?: string,
   now: Date = new Date()
 ) {
-  const { taxMap, discountMap, flashDiscountMap } = await loadPricingMapsForProducts(db, rows);
+  const [{ taxMap, discountMap, flashDiscountMap }, reviewActive] = await Promise.all([
+    loadPricingMapsForProducts(db, rows),
+    isReviewActive(db),
+  ]);
+
+  const ratingMap = reviewActive
+    ? await loadProductRatingsMap(
+        db,
+        rows.map((r) => r.id)
+      )
+    : null;
 
   return rows.map((p) => {
     const pricing = calculateProductPricing(
@@ -76,6 +159,7 @@ async function formatProductCards(
       name: getLocalizedText(p.name, lang),
       image: p.image,
       ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
+      ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
       ...pricing,
     };
   });
@@ -308,6 +392,18 @@ export async function getUserProductById(req: Request, res: Response) {
 
   const galleryRaw = parseJsonIfNeeded(p.gallery);
   const visibleStock = resolveVisibleStock(p.stock, p.stock_status, p.specific_stock);
+  const reviewActive = await isReviewActive(db);
+  const ratingMap = reviewActive ? await loadProductRatingsMap(db, [p.id]) : null;
+
+  let canReview = false;
+  const customerId = req.user?.id;
+  if (reviewActive && customerId) {
+    const [alreadyReviewed, hasDelivered] = await Promise.all([
+      hasCustomerReviewedProduct(db, customerId, p.id),
+      hasDeliveredOrderWithProduct(db, customerId, p.id),
+    ]);
+    canReview = !alreadyReviewed && hasDelivered;
+  }
 
   return SuccessResponse(
     res,
@@ -318,6 +414,8 @@ export async function getUserProductById(req: Request, res: Response) {
         image: p.image,
         gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
         ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
+        ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
+        can_review: canReview,
         ...pricing,
         attributes: Array.from(attrMap.values()),
       },
@@ -442,10 +540,13 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
     .offset(offset);
 
   const productIds = allProducts.map((p) => p.id);
-  const allVariants =
+  const [allVariants, reviewActive] = await Promise.all([
     productIds.length > 0
-      ? await db.select().from(productValues).where(inArray(productValues.product_id, productIds))
-      : [];
+      ? db.select().from(productValues).where(inArray(productValues.product_id, productIds))
+      : Promise.resolve([]),
+    isReviewActive(db),
+  ]);
+  const ratingMap = reviewActive ? await loadProductRatingsMap(db, productIds) : null;
 
   const formatted = allProducts.map((p) => {
     const variants = allVariants
@@ -482,6 +583,7 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
       free_shipping: p.free_shipping,
       shipping_days: p.shipping_days,
       ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
+      ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
       price: p.price,
       image: p.image,
       gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
@@ -587,5 +689,67 @@ export async function getUserFeaturedProducts(req: Request, res: Response) {
       pagination: buildPaginationMeta(total, page, limit),
     },
     200
+  );
+}
+
+// 10. Submit Product Review (Authenticated Customer)
+export async function reviewUserProduct(req: Request, res: Response) {
+  const db = req.db;
+  const customerId = req.user!.id;
+  const { product_id, rate } = req.body as { product_id: string; rate: number };
+
+  const reviewActive = await isReviewActive(db);
+  if (!reviewActive) {
+    throw new BadRequest("Product reviews are currently disabled");
+  }
+
+  const [product] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.id, product_id), eq(products.published, true)))
+    .limit(1);
+
+  if (!product) {
+    throw new NotFound("Product not found");
+  }
+
+  const [alreadyReviewed, hasDelivered] = await Promise.all([
+    hasCustomerReviewedProduct(db, customerId, product_id),
+    hasDeliveredOrderWithProduct(db, customerId, product_id),
+  ]);
+
+  if (alreadyReviewed) {
+    throw new BadRequest("You have already reviewed this product");
+  }
+
+  if (!hasDelivered) {
+    throw new BadRequest("You can only review products from delivered orders");
+  }
+
+  const formattedRate = Number(rate).toFixed(2);
+  await db.insert(customerReviews).values({
+    product_id,
+    customer_id: customerId,
+    rate: formattedRate,
+  });
+
+  const [createdReview] = await db
+    .select()
+    .from(customerReviews)
+    .where(
+      and(
+        eq(customerReviews.product_id, product_id),
+        eq(customerReviews.customer_id, customerId)
+      )
+    )
+    .limit(1);
+
+  return SuccessResponse(
+    res,
+    {
+      message: "Review submitted successfully",
+      review: createdReview,
+    },
+    201
   );
 }
