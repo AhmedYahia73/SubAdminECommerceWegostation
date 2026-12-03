@@ -1,14 +1,18 @@
 import { Request, Response } from "express";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { brands } from "../../models/schema";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 
-export async function getUserBrands(req: Request, res: Response) {
+async function fetchUserBrands(req: Request, res: Response, featuredOnly: boolean) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const whereClause = featuredOnly ? eq(brands.featured, true) : undefined;
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(brands);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(brands)
+    .where(whereClause);
   const total = Number(countResult?.total || 0);
 
   const list = await db
@@ -18,6 +22,7 @@ export async function getUserBrands(req: Request, res: Response) {
       logo: brands.logo,
     })
     .from(brands)
+    .where(whereClause)
     .limit(limit)
     .offset(offset);
 
@@ -29,4 +34,12 @@ export async function getUserBrands(req: Request, res: Response) {
     },
     200
   );
+}
+
+export async function getUserBrands(req: Request, res: Response) {
+  return fetchUserBrands(req, res, false);
+}
+
+export async function getUserFeaturedBrands(req: Request, res: Response) {
+  return fetchUserBrands(req, res, true);
 }

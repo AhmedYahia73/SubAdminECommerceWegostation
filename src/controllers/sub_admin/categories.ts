@@ -71,14 +71,12 @@ export async function getCategoryById(req: Request, res: Response) {
 
 export async function createCategory(req: Request, res: Response) {
   const db = req.db;
-  const { name, category_id, order_number, featured, banner, icon, cover_image } = req.body;
+  const { name, category_id, order_number, featured, banner, cover_image } = req.body;
 
   let bannerUrl: string | null = null;
-  let iconUrl: string | null = null;
   let coverImageUrl: string | null = null;
 
   if (banner) bannerUrl = await uploadImage(req, banner, "uploads");
-  if (icon) iconUrl = await uploadImage(req, icon, "uploads");
   if (cover_image) coverImageUrl = await uploadImage(req, cover_image, "uploads");
 
   await db.insert(categories).values({
@@ -87,7 +85,6 @@ export async function createCategory(req: Request, res: Response) {
     order_number: order_number ?? 0,
     featured,
     banner: bannerUrl,
-    icon: iconUrl,
     cover_image: coverImageUrl,
   });
 
@@ -97,7 +94,7 @@ export async function createCategory(req: Request, res: Response) {
 export async function updateCategory(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, category_id, order_number, featured, banner, icon, cover_image } = req.body;
+  const { name, category_id, order_number, featured, banner, cover_image } = req.body;
 
   const existing = await db.select().from(categories).where(eq(categories.id, id)).limit(1);
   if (!existing[0]) throw new NotFound("Category not found");
@@ -114,15 +111,6 @@ export async function updateCategory(req: Request, res: Response) {
     } else {
       await deleteImage(existing[0].banner);
       updateData.banner = null;
-    }
-  }
-
-  if (icon !== undefined && icon !== existing[0].icon) {
-    if (icon) {
-      updateData.icon = await updateImage(req, icon, "uploads", existing[0].icon);
-    } else {
-      await deleteImage(existing[0].icon);
-      updateData.icon = null;
     }
   }
 
@@ -150,7 +138,6 @@ export async function deleteCategory(req: Request, res: Response) {
   if (!existing[0]) throw new NotFound("Category not found");
 
   if (existing[0].banner) await deleteImage(existing[0].banner);
-  if (existing[0].icon) await deleteImage(existing[0].icon);
   if (existing[0].cover_image) await deleteImage(existing[0].cover_image);
 
   await db.delete(categories).where(eq(categories.id, id));
@@ -168,7 +155,6 @@ export async function bulkDeleteCategories(req: Request, res: Response) {
 
   for (const item of existing) {
     if (item.banner) await deleteImage(item.banner);
-    if (item.icon) await deleteImage(item.icon);
     if (item.cover_image) await deleteImage(item.cover_image);
   }
 

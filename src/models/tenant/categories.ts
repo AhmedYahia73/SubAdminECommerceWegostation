@@ -10,7 +10,6 @@ export const categories = mysqlTable("category", {
   order_number: int("order_number").default(0).notNull(),
   featured: boolean("featured").default(false).notNull(),
   banner: varchar("banner", { length: 500 }),
-  icon: varchar("icon", { length: 500 }),
   cover_image: varchar("cover_image", { length: 500 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),

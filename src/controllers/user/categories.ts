@@ -1,16 +1,20 @@
 import { Request, Response } from "express";
-import { asc, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { categories } from "../../models/schema";
 import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, extractLang } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 
-export async function getUserCategories(req: Request, res: Response) {
+async function fetchUserCategories(req: Request, res: Response, featuredOnly: boolean) {
   const db = req.db;
   const lang = extractLang(req);
   const { page, limit, offset } = getPaginationParams(req);
+  const whereClause = featuredOnly ? eq(categories.featured, true) : undefined;
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(categories);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(categories)
+    .where(whereClause);
   const total = Number(countResult?.total || 0);
 
   const list = await db
@@ -20,10 +24,10 @@ export async function getUserCategories(req: Request, res: Response) {
       category_id: categories.category_id,
       order_number: categories.order_number,
       banner: categories.banner,
-      icon: categories.icon,
       cover_image: categories.cover_image,
     })
     .from(categories)
+    .where(whereClause)
     .orderBy(asc(categories.order_number))
     .limit(limit)
     .offset(offset);
@@ -34,7 +38,6 @@ export async function getUserCategories(req: Request, res: Response) {
     category_id: item.category_id,
     order_number: item.order_number,
     banner: item.banner,
-    icon: item.icon,
     cover_image: item.cover_image,
   }));
 
@@ -46,4 +49,12 @@ export async function getUserCategories(req: Request, res: Response) {
     },
     200
   );
+}
+
+export async function getUserCategories(req: Request, res: Response) {
+  return fetchUserCategories(req, res, false);
+}
+
+export async function getUserFeaturedCategories(req: Request, res: Response) {
+  return fetchUserCategories(req, res, true);
 }

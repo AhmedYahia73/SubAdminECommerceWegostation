@@ -266,7 +266,6 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "order_number", definition: "INT NOT NULL DEFAULT 0" },
       { name: "featured", definition: "BOOLEAN NOT NULL DEFAULT FALSE" },
       { name: "banner", definition: "VARCHAR(500) NULL" },
-      { name: "icon", definition: "VARCHAR(500) NULL" },
       { name: "cover_image", definition: "VARCHAR(500) NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
@@ -279,7 +278,6 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`order_number\` INT NOT NULL DEFAULT 0,
         \`featured\` BOOLEAN NOT NULL DEFAULT FALSE,
         \`banner\` VARCHAR(500) NULL,
-        \`icon\` VARCHAR(500) NULL,
         \`cover_image\` VARCHAR(500) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -1083,6 +1081,48 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`lat\` DECIMAL(10, 8) NULL,
         \`lng\` DECIMAL(11, 8) NULL,
         \`address\` TEXT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 37. Privacy Policy (privacy)
+  {
+    name: "privacy",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "privacy", definition: "LONGTEXT NULL" },
+      { name: "policy", definition: "LONGTEXT NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`privacy\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`privacy\` LONGTEXT NULL,
+        \`policy\` LONGTEXT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 38. Terms & Conditions (terms)
+  {
+    name: "terms",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "terms", definition: "LONGTEXT NULL" },
+      { name: "conditions", definition: "LONGTEXT NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`terms\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`terms\` LONGTEXT NULL,
+        \`conditions\` LONGTEXT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -33,6 +33,8 @@ import packagesRouter from "./packages";
 import dashboardRouter from "./dashboard";
 import customDomainsRouter from "./customDomains";
 import settingsRouter from "./settings";
+import privacyPolicyRouter from "./privacyPolicy";
+import termsConditionsRouter from "./termsConditions";
 import reportsRouter from "./reports";
 import uploadRouter from "../upload";
 
@@ -74,6 +76,8 @@ router.use("/packages", packagesRouter);
 router.use("/dashboard", dashboardRouter);
 router.use("/custom_domains", customDomainsRouter);
 router.use("/settings", settingsRouter);
+router.use("/privacy_policy", privacyPolicyRouter);
+router.use("/terms_conditions", termsConditionsRouter);
 router.use("/reports", reportsRouter);
 router.use("/upload", uploadRouter);
 

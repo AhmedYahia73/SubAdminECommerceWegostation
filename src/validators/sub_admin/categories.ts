@@ -10,7 +10,6 @@ export const createCategorySchema = z.object({
     order_number: z.number().int().optional(),
     featured: booleanSchema,
     banner: z.string().optional().nullable(),
-    icon: z.string().optional().nullable(),
     cover_image: z.string().optional().nullable(),
   }),
 });
@@ -25,7 +24,6 @@ export const updateCategorySchema = z.object({
     order_number: z.number().int().optional(),
     featured: booleanSchema,
     banner: z.string().optional().nullable(),
-    icon: z.string().optional().nullable(),
     cover_image: z.string().optional().nullable(),
   }),
 });

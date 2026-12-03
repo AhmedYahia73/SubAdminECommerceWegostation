@@ -34,3 +34,5 @@ export * from "./orderItems";
 export * from "./notifications";
 export * from "./contacts";
 export * from "./settings";
+export * from "./privacy";
+export * from "./terms";

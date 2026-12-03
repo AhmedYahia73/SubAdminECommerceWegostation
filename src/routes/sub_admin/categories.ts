@@ -23,7 +23,6 @@ const router = Router();
 
 const categoryUpload = uploadFieldsImages([
   { name: "banner", maxCount: 1 },
-  { name: "icon", maxCount: 1 },
   { name: "cover_image", maxCount: 1 },
 ]);
 
