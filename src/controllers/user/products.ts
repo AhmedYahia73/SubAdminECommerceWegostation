@@ -337,7 +337,7 @@ async function buildProductDetailsList(
     discount_id: string | null;
     flash_discount_id: string | null;
   }>,
-  lang: string,
+  lang?: string,
   customerId?: string
 ) {
   if (productRows.length === 0) return [];

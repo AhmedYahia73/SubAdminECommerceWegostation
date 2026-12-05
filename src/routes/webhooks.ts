@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { tenantMiddleware } from "../models/tenantDb";
-import { catchAsync } from "../../utils/catchAsync";
-import { verifyTenantApiKey } from "../../middlewares/apiKeyAuth";
+import { catchAsync } from "../utils/catchAsync";
+import { verifyTenantApiKey } from "../middlewares/apiKeyAuth";
 import {
   webhookConfirmOrder,
   webhookEditOrder,
   webhookRejectOrder,
-} from "../../controllers/webhooks/orders";
+} from "../controllers/webhooks/orders";
 
 const router = Router();
 

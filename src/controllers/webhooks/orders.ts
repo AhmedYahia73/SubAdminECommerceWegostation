@@ -273,8 +273,8 @@ export async function webhookEditOrder(req: Request, res: Response) {
           value_ids: [],
           quantity: qty,
           price: round2(pricing.price * qty).toFixed(2),
-          discount: round2(pricing.discount_amount * qty).toFixed(2),
-          tax: round2(pricing.tax_amount * qty).toFixed(2),
+          discount: round2(pricing.discount * qty).toFixed(2),
+          tax: round2(pricing.tax * qty).toFixed(2),
           final_price: round2(pricing.final_price * qty).toFixed(2),
         });
       }
@@ -300,8 +300,8 @@ export async function webhookEditOrder(req: Request, res: Response) {
             value_ids: [],
             quantity: qty,
             price: round2(pricing.price * qty).toFixed(2),
-            discount: round2(pricing.discount_amount * qty).toFixed(2),
-            tax: round2(pricing.tax_amount * qty).toFixed(2),
+            discount: round2(pricing.discount * qty).toFixed(2),
+            tax: round2(pricing.tax * qty).toFixed(2),
             final_price: round2(pricing.final_price * qty).toFixed(2),
           })
           .where(eq(orderItems.id, target.id));
