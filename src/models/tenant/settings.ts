@@ -15,6 +15,8 @@ export const settings = mysqlTable("settings", {
   lng: decimal("lng", { precision: 11, scale: 8 }),
   address: text("address"),
   review_active: boolean("review_active").default(false).notNull(),
+  api_key: varchar("api_key", { length: 128 }),
+  currency: varchar("currency", { length: 20 }).default("EGP").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });

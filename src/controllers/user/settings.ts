@@ -20,6 +20,7 @@ export async function getUserSettings(req: Request, res: Response) {
       lng: settings.lng,
       address: settings.address,
       review_active: settings.review_active,
+      currency: settings.currency,
     })
     .from(settings)
     .limit(1);
@@ -34,6 +35,7 @@ export async function getUserSettings(req: Request, res: Response) {
     {
       settings: {
         ...row,
+        currency: row.currency && row.currency.trim() ? row.currency.trim() : "EGP",
         brand_name: row.brand_name ? getLocalizedText(row.brand_name, lang) : null,
         map_url: getGoogleMapsUrl(row.lat, row.lng),
       },

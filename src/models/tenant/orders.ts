@@ -57,6 +57,7 @@ export const orders = mysqlTable("orders", {
   receipt: varchar("receipt", { length: 500 }),
   status: mysqlEnum("status", [
     "pending",
+    "confirmed",
     "approve",
     "reject",
     "faild",

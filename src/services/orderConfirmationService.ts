@@ -2,23 +2,99 @@ import { randomUUID } from "crypto";
 import { eq, sql } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../models/schema";
-import { addresses, customers, notifications, orderItems, orders, products } from "../models/schema";
+import { addresses, customers, notifications, orderItems, orders, products, settings } from "../models/schema";
 import { createBostaDelivery, isBoostaShipping } from "./boostaService";
 import { recordTenantCheckoutOrder } from "./orderLimitService";
 import { emitNewNotification, emitNewOrder } from "../utils/socket";
+import { getLocalizedText } from "../utils/localization";
+import { round2 } from "../utils/pricing";
 
 export interface NotifyOrderParams {
   db: MySql2Database<typeof tenantSchema>;
   subdomain: string;
   order: typeof orders.$inferSelect;
   customerName: string;
+  customerPhone?: string | null;
+}
+
+/**
+ * Sends newly placed active orders to the Meta WhatsApp webhook (StoreWebhookController::handleCustom).
+ */
+export async function sendOrderToMetaWebhook(params: {
+  db: MySql2Database<typeof tenantSchema>;
+  order: typeof orders.$inferSelect;
+  customerName: string;
+  customerPhone?: string | null;
+}): Promise<void> {
+  const { db, order, customerName, customerPhone } = params;
+  const phone = customerPhone?.trim() || order.customer_phone?.trim() || "";
+  if (!phone) return;
+
+  try {
+    const [settingRow] = await db
+      .select({
+        api_key: settings.api_key,
+        currency: settings.currency,
+      })
+      .from(settings)
+      .limit(1);
+
+    const apiKey = settingRow?.api_key?.trim();
+    if (!apiKey) return;
+
+    const currency = settingRow?.currency?.trim() || "EGP";
+    const metaBaseUrl = (process.env.META_BASE_URL || "https://bcknd.smartego.org").replace(/\/+$/, "");
+
+    const itemsRows = await db
+      .select({
+        id: orderItems.id,
+        product_id: orderItems.product_id,
+        product_name: products.name,
+        quantity: orderItems.quantity,
+        final_price: orderItems.final_price,
+      })
+      .from(orderItems)
+      .innerJoin(products, eq(orderItems.product_id, products.id))
+      .where(eq(orderItems.order_id, order.id));
+
+    const payload = {
+      id: order.id,
+      order_id: order.id,
+      order_number: String(order.order_number ?? order.id),
+      customer_name: customerName,
+      customer_phone: phone,
+      total_price: Number(order.final_price) || 0,
+      currency,
+      items: itemsRows.map((item) => ({
+        id: item.id,
+        product_id: item.product_id,
+        name: getLocalizedText(item.product_name, "ar"),
+        quantity: item.quantity,
+        price: item.quantity > 0 ? round2(Number(item.final_price) / item.quantity) : 0,
+      })),
+    };
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    await fetch(`${metaBaseUrl}/api/webhooks/custom/order`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-KEY": apiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timeout));
+  } catch (err) {
+    console.error("Failed to send order to Meta webhook:", err);
+  }
 }
 
 /**
  * Inserts an admin notification and emits real-time socket events for an active order.
  */
 export async function notifyOrderConfirmed(params: NotifyOrderParams): Promise<void> {
-  const { db, subdomain, order, customerName } = params;
+  const { db, subdomain, order, customerName, customerPhone } = params;
   const finalPrice = Number(order.final_price) || 0;
   const notificationId = randomUUID();
   const orderNumberLabel = order.order_number ?? order.id;
@@ -64,6 +140,13 @@ export async function notifyOrderConfirmed(params: NotifyOrderParams): Promise<v
     is_read: false,
     createdAt: createdNotification?.createdAt || new Date(),
   });
+
+  await sendOrderToMetaWebhook({
+    db,
+    order,
+    customerName,
+    customerPhone,
+  });
 }
 
 /**
@@ -84,6 +167,7 @@ export async function finalizeConfirmedGatewayOrder(params: {
 
   let customerName = order.customer_name || "Customer";
   let customerPhone = order.customer_phone || "";
+  let webhookPhone = order.customer_phone || "";
   let customerEmail: string | null = null;
 
   if (order.customer_id) {
@@ -91,6 +175,7 @@ export async function finalizeConfirmedGatewayOrder(params: {
       .select({
         name: customers.name,
         phone: customers.phone,
+        whats_app: customers.whats_app,
         email: customers.email,
       })
       .from(customers)
@@ -100,6 +185,7 @@ export async function finalizeConfirmedGatewayOrder(params: {
     if (cust) {
       customerName = cust.name;
       customerPhone = cust.phone;
+      webhookPhone = cust.whats_app?.trim() || cust.phone;
       customerEmail = cust.email;
     }
   }
@@ -166,6 +252,7 @@ export async function finalizeConfirmedGatewayOrder(params: {
     subdomain,
     order: latestOrder,
     customerName,
+    customerPhone: webhookPhone,
   });
 }
 

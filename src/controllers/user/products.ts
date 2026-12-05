@@ -321,6 +321,107 @@ export async function getUserFlashDiscountProducts(req: Request, res: Response) 
   );
 }
 
+async function buildProductDetailsList(
+  db: MySql2Database<typeof tenantSchema>,
+  productRows: Array<{
+    id: string;
+    name: { [key: string]: string };
+    description: { [key: string]: string } | null;
+    image: string;
+    price: string;
+    stock: number;
+    stock_status: StockStatus;
+    specific_stock: number | null;
+    gallery: unknown;
+    tax_id: string | null;
+    discount_id: string | null;
+    flash_discount_id: string | null;
+  }>,
+  lang: string,
+  customerId?: string
+) {
+  if (productRows.length === 0) return [];
+
+  const productIds = productRows.map((p) => p.id);
+  const [{ taxMap, discountMap, flashDiscountMap }, joinedRows, reviewActive] = await Promise.all([
+    loadPricingMapsForProducts(db, productRows),
+    db
+      .select({
+        product_id: productAttributes.product_id,
+        attribute_id: attributes.id,
+        attribute_name: attributes.name,
+        value_id: values.id,
+        value_name: values.name,
+      })
+      .from(productAttributes)
+      .innerJoin(attributes, eq(productAttributes.attribute_id, attributes.id))
+      .leftJoin(values, eq(values.attribute_id, attributes.id))
+      .where(inArray(productAttributes.product_id, productIds)),
+    isReviewActive(db),
+  ]);
+
+  const ratingMap = reviewActive ? await loadProductRatingsMap(db, productIds) : null;
+
+  const productAttrMap = new Map<
+    string,
+    Map<string, { id: string; name: string; values: Array<{ id: string; name: string }> }>
+  >();
+
+  for (const row of joinedRows) {
+    if (!productAttrMap.has(row.product_id)) {
+      productAttrMap.set(row.product_id, new Map());
+    }
+    const attrMap = productAttrMap.get(row.product_id)!;
+    if (!attrMap.has(row.attribute_id)) {
+      attrMap.set(row.attribute_id, {
+        id: row.attribute_id,
+        name: getLocalizedText(row.attribute_name, lang),
+        values: [],
+      });
+    }
+    if (row.value_id) {
+      attrMap.get(row.attribute_id)!.values.push({
+        id: row.value_id,
+        name: getLocalizedText(row.value_name, lang),
+      });
+    }
+  }
+
+  return Promise.all(
+    productRows.map(async (p) => {
+      const pricing = calculateProductPricing(
+        p.price,
+        p.tax_id ? taxMap.get(p.tax_id) : null,
+        p.flash_discount_id ? flashDiscountMap.get(p.flash_discount_id) : null,
+        p.discount_id ? discountMap.get(p.discount_id) : null
+      );
+      const galleryRaw = parseJsonIfNeeded(p.gallery);
+      const visibleStock = resolveVisibleStock(p.stock, p.stock_status, p.specific_stock);
+
+      let canReview = false;
+      if (reviewActive && customerId) {
+        const [alreadyReviewed, hasDelivered] = await Promise.all([
+          hasCustomerReviewedProduct(db, customerId, p.id),
+          hasDeliveredOrderWithProduct(db, customerId, p.id),
+        ]);
+        canReview = !alreadyReviewed && hasDelivered;
+      }
+
+      return {
+        id: p.id,
+        name: getLocalizedText(p.name, lang),
+        image: p.image,
+        gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
+        ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
+        ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
+        can_review: canReview,
+        ...pricing,
+        attributes: Array.from(productAttrMap.get(p.id)?.values() ?? []),
+      };
+    })
+  );
+}
+
 // 4. Product Details by ID with joined productAttributes -> attributes (id, name) -> values (id, name) & pricing
 export async function getUserProductById(req: Request, res: Response) {
   const db = req.db;
@@ -422,6 +523,35 @@ export async function getUserProductById(req: Request, res: Response) {
     },
     200
   );
+}
+
+// 4.1 Public Products List (no auth, no api_key, same format as getUserProductById)
+export async function getPublicProducts(req: Request, res: Response) {
+  const db = req.db;
+  const lang = extractLang(req);
+
+  const rows = await db
+    .select({
+      id: products.id,
+      name: products.name,
+      description: products.description,
+      image: products.image,
+      price: products.price,
+      stock: products.stock,
+      stock_status: products.stock_status,
+      specific_stock: products.specific_stock,
+      gallery: products.gallery,
+      tax_id: products.tax_id,
+      discount_id: products.discount_id,
+      flash_discount_id: products.flash_discount_id,
+    })
+    .from(products)
+    .where(eq(products.published, true))
+    .orderBy(desc(products.createdAt));
+
+  const formatted = await buildProductDetailsList(db, rows, lang);
+
+  return SuccessResponse(res, { products: formatted }, 200);
 }
 
 // 5. Get Product Variant (productValues) by product_id & value_ids array with values & pricing

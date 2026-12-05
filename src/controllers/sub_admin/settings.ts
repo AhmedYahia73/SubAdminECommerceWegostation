@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { eq } from "drizzle-orm";
+import { randomBytes, randomUUID } from "crypto";
 import { settings } from "../../models/schema";
 import { SuccessResponse } from "../../utils/response";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
@@ -25,10 +26,27 @@ function normalizeNullableJson(value: unknown): { [key: string]: string } | null
   return null;
 }
 
-function formatSettings(row: typeof settings.$inferSelect, lang?: string) {
+function generateSettingsApiKey(): string {
+  return `ws_${randomUUID()}_${randomBytes(16).toString("hex")}`;
+}
+
+function normalizeCurrency(value: unknown): string {
+  if (value === null || value === undefined) return "EGP";
+  const trimmed = String(value).trim();
+  return trimmed.length > 0 ? trimmed : "EGP";
+}
+
+function formatSettings(
+  row: typeof settings.$inferSelect,
+  lang?: string,
+  includeApiKey = false
+) {
   const brandNameObj = row.brand_name ? parseJsonIfNeeded(row.brand_name) : null;
+  const { api_key, ...rest } = row;
   return {
-    ...row,
+    ...rest,
+    currency: normalizeCurrency(row.currency),
+    ...(includeApiKey ? { api_key: api_key || null } : {}),
     brand_name: brandNameObj,
     localized_brand_name: brandNameObj ? getLocalizedText(brandNameObj, lang) : null,
     map_url: getGoogleMapsUrl(row.lat, row.lng),
@@ -41,9 +59,19 @@ export async function getSettings(req: Request, res: Response) {
   const lang = extractLang(req);
   const rows = await db.select().from(settings).limit(1);
 
+  let current = rows[0] ?? null;
+  if (current && !current.api_key) {
+    const generatedKey = generateSettingsApiKey();
+    await db
+      .update(settings)
+      .set({ api_key: generatedKey })
+      .where(eq(settings.id, current.id));
+    current = { ...current, api_key: generatedKey };
+  }
+
   return SuccessResponse(
     res,
-    { settings: rows[0] ? formatSettings(rows[0], lang) : null },
+    { settings: current ? formatSettings(current, lang, true) : null },
     200
   );
 }
@@ -63,6 +91,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     lng,
     address,
     review_active,
+    currency,
   } = req.body as {
     whatsapp?: string | null;
     instagram?: string | null;
@@ -74,6 +103,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     lng?: number | string | null;
     address?: string | null;
     review_active?: boolean;
+    currency?: string | null;
   };
 
   const existing = await db.select().from(settings).limit(1);
@@ -90,6 +120,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     if (lng !== undefined) updateData.lng = normalizeNullableString(lng);
     if (address !== undefined) updateData.address = normalizeNullableString(address);
     if (review_active !== undefined) updateData.review_active = Boolean(review_active);
+    if (currency !== undefined) updateData.currency = normalizeCurrency(currency);
 
     if (req.file) {
       const uploadedUrl = await updateImage(req, req.file, "uploads", existing[0].logo);
@@ -118,7 +149,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
       res,
       {
         message: "Settings updated successfully",
-        settings: formatSettings(updated, lang),
+        settings: formatSettings(updated, lang, false),
       },
       200
     );
@@ -141,6 +172,8 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     lng: normalizeNullableString(lng),
     address: normalizeNullableString(address),
     review_active: review_active !== undefined ? Boolean(review_active) : false,
+    api_key: generateSettingsApiKey(),
+    currency: normalizeCurrency(currency),
   });
 
   const [created] = await db.select().from(settings).limit(1);
@@ -149,7 +182,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     res,
     {
       message: "Settings created successfully",
-      settings: formatSettings(created, lang),
+      settings: formatSettings(created, lang, false),
     },
     201
   );

@@ -8,6 +8,7 @@ export const customers = mysqlTable("customer", {
     .default(sql`(UUID())`),
   name: varchar("name", { length: 255 }).notNull(),
   phone: varchar("phone", { length: 50 }).notNull().unique(),
+  whats_app: varchar("whats_app", { length: 50 }),
   email: varchar("email", { length: 255 }).notNull().unique(),
   order_num: int("order_num").default(0).notNull(),
   order_sum: int("order_sum").default(0).notNull(),

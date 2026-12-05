@@ -43,6 +43,7 @@ function parseDateBound(raw: string, bound: "start" | "end"): Date {
 
 type VisibleOrderStatus =
   | "pending"
+  | "confirmed"
   | "approve"
   | "reject"
   | "canceled"
@@ -52,6 +53,7 @@ type VisibleOrderStatus =
 
 const VISIBLE_ORDER_STATUSES: VisibleOrderStatus[] = [
   "pending",
+  "confirmed",
   "approve",
   "reject",
   "canceled",
@@ -225,6 +227,10 @@ export async function getPendingOrders(req: Request, res: Response) {
   return fetchOrdersWithFilters(req, res, "pending");
 }
 
+export async function getConfirmedOrders(req: Request, res: Response) {
+  return fetchOrdersWithFilters(req, res, "confirmed");
+}
+
 export async function getApprovedOrders(req: Request, res: Response) {
   return fetchOrdersWithFilters(req, res, "approve");
 }
@@ -264,6 +270,7 @@ export async function getOrderStatusCounts(req: Request, res: Response) {
 
   const counts: Record<VisibleOrderStatus, number> = {
     pending: 0,
+    confirmed: 0,
     approve: 0,
     reject: 0,
     canceled: 0,
@@ -494,6 +501,7 @@ export async function updateOrderStatus(req: Request, res: Response) {
   const { status, reject_reason } = req.body as {
     status:
       | "pending"
+      | "confirmed"
       | "approve"
       | "reject"
       | "faild"

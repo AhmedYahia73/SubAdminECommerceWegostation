@@ -4,6 +4,7 @@ export const createCustomerSchema = z.object({
   body: z.object({
     name: z.string({ required_error: "Name is required" }).min(1, "Name is required"),
     phone: z.string({ required_error: "Phone is required" }).min(1, "Phone is required"),
+    whats_app: z.string().trim().optional().nullable(),
     email: z.string({ required_error: "Email is required" }).email("Invalid email"),
     order_num: z.number().int().optional(),
     order_sum: z.number().int().optional(),
@@ -19,6 +20,7 @@ export const updateCustomerSchema = z.object({
   body: z.object({
     name: z.string().min(1).optional(),
     phone: z.string().min(1).optional(),
+    whats_app: z.string().trim().optional().nullable(),
     email: z.string().email("Invalid email").optional(),
     order_num: z.number().int().optional(),
     order_sum: z.number().int().optional(),

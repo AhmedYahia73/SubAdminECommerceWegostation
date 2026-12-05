@@ -19,6 +19,7 @@ export async function getAllCustomers(req: Request, res: Response) {
       id: customers.id,
       name: customers.name,
       phone: customers.phone,
+      whats_app: customers.whats_app,
       email: customers.email,
       order_num: customers.order_num,
       order_sum: customers.order_sum,
@@ -61,6 +62,7 @@ export async function getCustomerById(req: Request, res: Response) {
       id: customers.id,
       name: customers.name,
       phone: customers.phone,
+      whats_app: customers.whats_app,
       email: customers.email,
       order_num: customers.order_num,
       order_sum: customers.order_sum,
@@ -79,7 +81,7 @@ export async function getCustomerById(req: Request, res: Response) {
 
 export async function createCustomer(req: Request, res: Response) {
   const db = req.db;
-  const { name, phone, email, order_num, order_sum, image, password } = req.body;
+  const { name, phone, whats_app, email, order_num, order_sum, image, password } = req.body;
 
   const existingEmail = await db.select({ id: customers.id }).from(customers).where(eq(customers.email, email)).limit(1);
   if (existingEmail[0]) throw new ConflictError("Email already exists");
@@ -97,6 +99,7 @@ export async function createCustomer(req: Request, res: Response) {
   await db.insert(customers).values({
     name,
     phone,
+    whats_app: typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null,
     email,
     order_num: order_num ?? 0,
     order_sum: order_sum ?? 0,
@@ -110,7 +113,7 @@ export async function createCustomer(req: Request, res: Response) {
 export async function updateCustomer(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, phone, email, order_num, order_sum, image, password } = req.body;
+  const { name, phone, whats_app, email, order_num, order_sum, image, password } = req.body;
 
   const existing = await db.select().from(customers).where(eq(customers.id, id)).limit(1);
   if (!existing[0]) throw new NotFound("Customer not found");
@@ -128,6 +131,9 @@ export async function updateCustomer(req: Request, res: Response) {
   const updateData: Partial<typeof customers.$inferInsert> = {};
   if (name !== undefined) updateData.name = name;
   if (phone !== undefined) updateData.phone = phone;
+  if (whats_app !== undefined) {
+    updateData.whats_app = typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null;
+  }
   if (email !== undefined) updateData.email = email;
   if (order_num !== undefined) updateData.order_num = order_num;
   if (order_sum !== undefined) updateData.order_sum = order_sum;

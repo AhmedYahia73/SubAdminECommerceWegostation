@@ -113,6 +113,7 @@ export async function checkout(req: Request, res: Response) {
       address,
       customer_name,
       customer_phone,
+      customer_whats_app,
       wallet_phone,
     } = req.body as {
       payment_method: string;
@@ -134,6 +135,7 @@ export async function checkout(req: Request, res: Response) {
       } | null;
       customer_name?: string | null;
       customer_phone?: string | null;
+      customer_whats_app?: string | null;
       wallet_phone?: string | null;
     };
 
@@ -178,6 +180,7 @@ export async function checkout(req: Request, res: Response) {
     let resolvedCustomerName: string | null = null;
     let resolvedCustomerPhone: string | null = null;
     let notificationCustomerName = "";
+    let notificationCustomerPhone = "";
     let gatewayCustomerEmail: string | null = null;
     let gatewayCustomerPhone = "";
     let gatewayAddressInfo: {
@@ -232,6 +235,7 @@ export async function checkout(req: Request, res: Response) {
           id: customers.id,
           name: customers.name,
           phone: customers.phone,
+          whats_app: customers.whats_app,
           email: customers.email,
         })
         .from(customers)
@@ -248,6 +252,7 @@ export async function checkout(req: Request, res: Response) {
       resolvedCustomerName = null;
       resolvedCustomerPhone = null;
       notificationCustomerName = customerRow.name;
+      notificationCustomerPhone = customerRow.whats_app?.trim() || customerRow.phone;
       gatewayCustomerEmail = customerRow.email;
       gatewayCustomerPhone = customerRow.phone;
       gatewayAddressInfo = {
@@ -262,6 +267,7 @@ export async function checkout(req: Request, res: Response) {
     } else {
       const guestName = typeof customer_name === "string" ? customer_name.trim() : "";
       const guestPhone = typeof customer_phone === "string" ? customer_phone.trim() : "";
+      const guestWhatsApp = typeof customer_whats_app === "string" ? customer_whats_app.trim() : "";
 
       if (!guestName || !guestPhone) {
         throw new BadRequest("customer_name and customer_phone are required for guest checkout");
@@ -304,6 +310,7 @@ export async function checkout(req: Request, res: Response) {
       resolvedCustomerName = guestName;
       resolvedCustomerPhone = guestPhone;
       notificationCustomerName = guestName;
+      notificationCustomerPhone = guestWhatsApp || guestPhone;
       gatewayCustomerPhone = guestPhone;
       gatewayAddressInfo = {
         city_id: address.city_id,
@@ -444,6 +451,7 @@ export async function checkout(req: Request, res: Response) {
         subdomain: req.subdomain,
         order: createdOrder,
         customerName: notificationCustomerName,
+        customerPhone: notificationCustomerPhone,
       });
     }
 

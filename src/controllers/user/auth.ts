@@ -13,9 +13,10 @@ import { uploadImage } from "../../services/imageService";
 export async function customerSignup(req: Request, res: Response) {
   const db = req.db;
   try {
-    const { name, phone, email, password, image } = req.body as {
+    const { name, phone, whats_app, email, password, image } = req.body as {
       name: string;
       phone: string;
+      whats_app?: string | null;
       email: string;
       password: string;
       image?: string | null;
@@ -23,6 +24,7 @@ export async function customerSignup(req: Request, res: Response) {
 
     const trimmedEmail = email.trim();
     const trimmedPhone = phone.trim();
+    const trimmedWhatsApp = typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null;
     const trimmedName = name.trim();
 
     const [existingEmail] = await db
@@ -57,6 +59,7 @@ export async function customerSignup(req: Request, res: Response) {
       id: customerId,
       name: trimmedName,
       phone: trimmedPhone,
+      whats_app: trimmedWhatsApp,
       email: trimmedEmail,
       image: imageUrl,
       password: hashedPassword,
@@ -78,6 +81,7 @@ export async function customerSignup(req: Request, res: Response) {
           id: customerId,
           name: trimmedName,
           phone: trimmedPhone,
+          whats_app: trimmedWhatsApp,
           email: trimmedEmail,
           image: imageUrl,
         },

@@ -7,6 +7,7 @@ import {
   getOrderLists,
   getOrderStatusCounts,
   getPendingOrders,
+  getConfirmedOrders,
   getRatedOrders,
   getRejectedOrders,
   getReturnedOrders,
@@ -42,6 +43,12 @@ router.get(
   checkOnlyAdmin(),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getPendingOrders)
+);
+router.get(
+  "/confirmed",
+  checkOnlyAdmin(),
+  validate(getOrdersByStatusQuerySchema),
+  catchAsync(getConfirmedOrders)
 );
 router.get(
   "/approve",

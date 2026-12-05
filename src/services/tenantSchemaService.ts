@@ -147,6 +147,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
       { name: "name", definition: "VARCHAR(255) NOT NULL" },
       { name: "phone", definition: "VARCHAR(50) NOT NULL UNIQUE" },
+      { name: "whats_app", definition: "VARCHAR(50) NULL" },
       { name: "email", definition: "VARCHAR(255) NOT NULL UNIQUE" },
       { name: "order_num", definition: "INT NOT NULL DEFAULT 0" },
       { name: "order_sum", definition: "INT NOT NULL DEFAULT 0" },
@@ -160,6 +161,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`name\` VARCHAR(255) NOT NULL,
         \`phone\` VARCHAR(50) NOT NULL UNIQUE,
+        \`whats_app\` VARCHAR(50) NULL,
         \`email\` VARCHAR(255) NOT NULL UNIQUE,
         \`order_num\` INT NOT NULL DEFAULT 0,
         \`order_sum\` INT NOT NULL DEFAULT 0,
@@ -923,7 +925,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`customer_id\` CHAR(36) NULL,
         \`address_id\` CHAR(36) NOT NULL,
         \`receipt\` VARCHAR(500) NULL,
-        \`status\` ENUM('pending', 'approve', 'reject', 'faild', 'canceled', 'returned', 'out_for_deliver', 'delivered') NOT NULL DEFAULT 'pending',
+        \`status\` ENUM('pending', 'confirmed', 'approve', 'reject', 'faild', 'canceled', 'returned', 'out_for_deliver', 'delivered') NOT NULL DEFAULT 'pending',
         \`reject_reason\` TEXT NULL,
         \`is_guest\` BOOLEAN NOT NULL DEFAULT 1,
         \`shiping\` VARCHAR(255) NULL,
@@ -1067,6 +1069,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "lng", definition: "DECIMAL(11, 8) NULL" },
       { name: "address", definition: "TEXT NULL" },
       { name: "review_active", definition: "BOOLEAN NOT NULL DEFAULT FALSE" },
+      { name: "api_key", definition: "VARCHAR(128) NULL" },
+      { name: "currency", definition: "VARCHAR(20) NOT NULL DEFAULT 'EGP'" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
     ],
@@ -1083,6 +1087,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`lng\` DECIMAL(11, 8) NULL,
         \`address\` TEXT NULL,
         \`review_active\` BOOLEAN NOT NULL DEFAULT FALSE,
+        \`api_key\` VARCHAR(128) NULL,
+        \`currency\` VARCHAR(20) NOT NULL DEFAULT 'EGP',
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1315,11 +1321,21 @@ export async function migrateTenantSchema(subdomain: string): Promise<MigrationS
         [subdomain]
       )) as any[];
       const columnType = String(ordersStatusCol?.[0]?.COLUMN_TYPE || "");
-      if (columnType && !columnType.includes("'delivered'")) {
+      if (columnType && (!columnType.includes("'delivered'") || !columnType.includes("'confirmed'"))) {
         await connection.query(
-          `ALTER TABLE \`${subdomain}\`.\`orders\` MODIFY COLUMN \`status\` ENUM('pending', 'approve', 'reject', 'faild', 'canceled', 'returned', 'out_for_deliver', 'delivered') NOT NULL DEFAULT 'pending';`
+          `ALTER TABLE \`${subdomain}\`.\`orders\` MODIFY COLUMN \`status\` ENUM('pending', 'confirmed', 'approve', 'reject', 'faild', 'canceled', 'returned', 'out_for_deliver', 'delivered') NOT NULL DEFAULT 'pending';`
         );
       }
+    }
+
+    // Ensure existing settings rows have a generated api_key and default currency
+    if (existingTables.has("settings")) {
+      await connection.query(
+        `UPDATE \`${subdomain}\`.\`settings\` SET \`api_key\` = CONCAT('ws_', UUID(), '_', REPLACE(UUID(), '-', '')) WHERE \`api_key\` IS NULL OR \`api_key\` = '';`
+      );
+      await connection.query(
+        `UPDATE \`${subdomain}\`.\`settings\` SET \`currency\` = 'EGP' WHERE \`currency\` IS NULL OR \`currency\` = '';`
+      );
     }
 
     // Ensure customer_review.product_id FK references `products` (not `product`)
