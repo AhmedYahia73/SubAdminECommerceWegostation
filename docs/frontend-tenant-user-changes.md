@@ -80,30 +80,32 @@
 - **Query Params**:
   - `lang`: `ar` أو `en` (اختياري)
 - **Response (`200 OK`)**:
-  يرجع جميع المنتجات المنشورة (`published = true`) **بدون Pagination** وبنفس شكل `getUserProductById`:
+  يرجع جميع المنتجات المنشورة (`published = true`) والتي رصيدها `stock >= 1` **بدون Pagination** وبدون `image`, `gallery`, `rate`, `can_review` (وكذلك استبعاد أي `attributes` / `values` رصيدها `< 1`):
   ```json
   {
-    "products": [
-      {
-        "id": "uuid",
-        "name": "اسم المنتج",
-        "image": "https://...",
-        "gallery": ["https://..."],
-        "stock": 10,
-        "can_review": false,
-        "price": 100,
-        "final_price": 100,
-        "attributes": [
-          {
-            "id": "attr-uuid",
-            "name": "الحجم",
-            "values": [
-              { "id": "val-uuid", "name": "كبير" }
-            ]
-          }
-        ]
-      }
-    ]
+    "success": true,
+    "data": {
+      "products": [
+        {
+          "id": "uuid",
+          "name": "اسم المنتج",
+          "stock": 10,
+          "price": 100,
+          "tax": 0,
+          "discount": 0,
+          "final_price": 100,
+          "attributes": [
+            {
+              "id": "attr-uuid",
+              "name": "الحجم",
+              "values": [
+                { "id": "val-uuid", "name": "كبير" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
   }
   ```
 

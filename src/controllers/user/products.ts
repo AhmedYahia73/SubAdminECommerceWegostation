@@ -525,31 +525,132 @@ export async function getUserProductById(req: Request, res: Response) {
   );
 }
 
-// 4.1 Public Products List (no auth, no api_key, same format as getUserProductById)
+// 4.1 Public Products List (no auth, no api_key, no image/gallery/rate/can_review, excludes stock < 1)
 export async function getPublicProducts(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req);
 
-  const rows = await db
+  const rawRows = await db
     .select({
       id: products.id,
       name: products.name,
-      description: products.description,
-      image: products.image,
       price: products.price,
       stock: products.stock,
       stock_status: products.stock_status,
       specific_stock: products.specific_stock,
-      gallery: products.gallery,
       tax_id: products.tax_id,
       discount_id: products.discount_id,
       flash_discount_id: products.flash_discount_id,
     })
     .from(products)
-    .where(eq(products.published, true))
+    .where(and(eq(products.published, true), gte(products.stock, 1)))
     .orderBy(desc(products.createdAt));
 
-  const formatted = await buildProductDetailsList(db, rows, lang);
+  const rows = rawRows.filter((p) => {
+    if (p.stock_status === "specific" && p.specific_stock !== null && p.specific_stock < 1) {
+      return false;
+    }
+    return p.stock >= 1;
+  });
+
+  if (rows.length === 0) {
+    return SuccessResponse(res, { products: [] }, 200);
+  }
+
+  const productIds = rows.map((p) => p.id);
+  const [{ taxMap, discountMap, flashDiscountMap }, joinedRows, variantRows] = await Promise.all([
+    loadPricingMapsForProducts(db, rows),
+    db
+      .select({
+        product_id: productAttributes.product_id,
+        attribute_id: attributes.id,
+        attribute_name: attributes.name,
+        value_id: values.id,
+        value_name: values.name,
+      })
+      .from(productAttributes)
+      .innerJoin(attributes, eq(productAttributes.attribute_id, attributes.id))
+      .leftJoin(values, eq(values.attribute_id, attributes.id))
+      .where(inArray(productAttributes.product_id, productIds)),
+    db
+      .select({
+        product_id: productValues.product_id,
+        value_ids: productValues.value_ids,
+        quantity: productValues.quantity,
+      })
+      .from(productValues)
+      .where(inArray(productValues.product_id, productIds)),
+  ]);
+
+  // Track which products have variants and which value_ids have quantity >= 1
+  const productsWithVariants = new Set<string>();
+  const inStockValueIdsByProduct = new Map<string, Set<string>>();
+  for (const v of variantRows) {
+    productsWithVariants.add(v.product_id);
+    if (Number(v.quantity) >= 1) {
+      if (!inStockValueIdsByProduct.has(v.product_id)) {
+        inStockValueIdsByProduct.set(v.product_id, new Set());
+      }
+      const allowedSet = inStockValueIdsByProduct.get(v.product_id)!;
+      for (const valId of parseValueIds(v.value_ids)) {
+        allowedSet.add(valId);
+      }
+    }
+  }
+
+  const productAttrMap = new Map<
+    string,
+    Map<string, { id: string; name: string; values: Map<string, { id: string; name: string }> }>
+  >();
+
+  for (const row of joinedRows) {
+    if (!productAttrMap.has(row.product_id)) {
+      productAttrMap.set(row.product_id, new Map());
+    }
+    const attrMap = productAttrMap.get(row.product_id)!;
+    if (!attrMap.has(row.attribute_id)) {
+      attrMap.set(row.attribute_id, {
+        id: row.attribute_id,
+        name: getLocalizedText(row.attribute_name, lang),
+        values: new Map(),
+      });
+    }
+    if (row.value_id) {
+      const hasVariants = productsWithVariants.has(row.product_id);
+      const allowedSet = inStockValueIdsByProduct.get(row.product_id);
+      if (!hasVariants || allowedSet?.has(row.value_id)) {
+        attrMap.get(row.attribute_id)!.values.set(row.value_id, {
+          id: row.value_id,
+          name: getLocalizedText(row.value_name, lang),
+        });
+      }
+    }
+  }
+
+  const formatted = rows.map((p) => {
+    const pricing = calculateProductPricing(
+      p.price,
+      p.tax_id ? taxMap.get(p.tax_id) : null,
+      p.flash_discount_id ? flashDiscountMap.get(p.flash_discount_id) : null,
+      p.discount_id ? discountMap.get(p.discount_id) : null
+    );
+    const visibleStock = resolveVisibleStock(p.stock, p.stock_status, p.specific_stock);
+    const attrs = Array.from(productAttrMap.get(p.id)?.values() ?? [])
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        values: Array.from(a.values.values()),
+      }))
+      .filter((a) => a.values.length > 0);
+
+    return {
+      id: p.id,
+      name: getLocalizedText(p.name, lang),
+      ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
+      ...pricing,
+      attributes: attrs,
+    };
+  });
 
   return SuccessResponse(res, { products: formatted }, 200);
 }
