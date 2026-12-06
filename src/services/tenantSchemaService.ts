@@ -581,8 +581,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "product_attribute",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
-      { name: "product_id", definition: "CHAR(36) NULL" },
-      { name: "bundle_id", definition: "CHAR(36) NULL" },
+      { name: "product_id", definition: "CHAR(36) NOT NULL" },
       { name: "attribute_id", definition: "CHAR(36) NOT NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
@@ -590,8 +589,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`product_attribute\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
-        \`product_id\` CHAR(36) NULL,
-        \`bundle_id\` CHAR(36) NULL,
+        \`product_id\` CHAR(36) NOT NULL,
         \`attribute_id\` CHAR(36) NOT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -606,8 +604,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "product_values",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
-      { name: "product_id", definition: "CHAR(36) NULL" },
-      { name: "bundle_id", definition: "CHAR(36) NULL" },
+      { name: "product_id", definition: "CHAR(36) NOT NULL" },
       { name: "value_ids", definition: "JSON NOT NULL" },
       { name: "sku", definition: "VARCHAR(100) NULL" },
       { name: "quantity", definition: "INT NOT NULL DEFAULT 1" },
@@ -619,8 +616,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`product_values\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
-        \`product_id\` CHAR(36) NULL,
-        \`bundle_id\` CHAR(36) NULL,
+        \`product_id\` CHAR(36) NOT NULL,
         \`value_ids\` JSON NOT NULL,
         \`sku\` VARCHAR(100) NULL,
         \`quantity\` INT NOT NULL DEFAULT 1,
@@ -1152,8 +1148,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "customer_review",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
-      { name: "product_id", definition: "CHAR(36) NULL" },
-      { name: "bundle_id", definition: "CHAR(36) NULL" },
+      { name: "product_id", definition: "CHAR(36) NOT NULL" },
       { name: "customer_id", definition: "CHAR(36) NOT NULL" },
       { name: "rate", definition: "DECIMAL(3, 2) NOT NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
@@ -1162,8 +1157,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`customer_review\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
-        \`product_id\` CHAR(36) NULL,
-        \`bundle_id\` CHAR(36) NULL,
+        \`product_id\` CHAR(36) NOT NULL,
         \`customer_id\` CHAR(36) NOT NULL,
         \`rate\` DECIMAL(3, 2) NOT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1212,8 +1206,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
       { name: "bundle_id", definition: "CHAR(36) NOT NULL" },
-      { name: "product_id", definition: "CHAR(36) NULL" },
-      { name: "bundle_id", definition: "CHAR(36) NULL" },
+      { name: "product_id", definition: "CHAR(36) NOT NULL" },
       { name: "values_ids", definition: "JSON NOT NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
@@ -1222,8 +1215,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`bundle_items\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`bundle_id\` CHAR(36) NOT NULL,
-        \`product_id\` CHAR(36) NULL,
-        \`bundle_id\` CHAR(36) NULL,
+        \`product_id\` CHAR(36) NOT NULL,
         \`values_ids\` JSON NOT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
