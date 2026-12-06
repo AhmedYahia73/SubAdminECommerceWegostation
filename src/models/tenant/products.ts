@@ -8,6 +8,7 @@ import { taxes } from "./taxes";
 import { warranties } from "./warranties";
 import { productAttributes } from "./productAttributes";
 import { productValues } from "./productValues";
+import { productPriceTiers } from "./productPriceTiers";
 
 export const products = mysqlTable("products", {
   id: char("id", { length: 36 })
@@ -80,4 +81,5 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   }),
   attributes: many(productAttributes),
   variants: many(productValues),
+  priceTiers: many(productPriceTiers),
 }));

@@ -36,6 +36,31 @@ function validateSpecificStock(
   }
 }
 
+export const priceTierItemSchema = z.object({
+  id: z.string().uuid().optional(),
+  quantity: nonNegativeIntSchema.refine((q) => q >= 1, {
+    message: "Tier quantity must be at least 1",
+  }),
+  price: z.union([z.number().min(0), z.string().regex(/^\d+(\.\d{1,2})?$/)]),
+});
+
+function hasDuplicateTierQuantities(tiers?: Array<{ quantity: number }>): boolean {
+  if (!tiers || tiers.length === 0) return false;
+  const seen = new Set<number>();
+  for (const t of tiers) {
+    if (seen.has(t.quantity)) return true;
+    seen.add(t.quantity);
+  }
+  return false;
+}
+
+const priceTiersArraySchema = z
+  .array(priceTierItemSchema)
+  .optional()
+  .refine((tiers) => !hasDuplicateTierQuantities(tiers), {
+    message: "Duplicate quantity found in price_tiers",
+  });
+
 export const variantItemSchema = z.object({
   id: z.string().uuid().optional(),
   value_ids: z.array(z.string()).min(1, "At least one value ID is required"),
@@ -43,6 +68,7 @@ export const variantItemSchema = z.object({
   quantity: z.number().int().default(1),
   price: z.union([z.number(), z.string().regex(/^\d+(\.\d{1,2})?$/)]).default(0),
   image: z.string().optional().nullable(),
+  price_tiers: priceTiersArraySchema,
 });
 
 export const createProductSchema = z.object({
@@ -74,6 +100,7 @@ export const createProductSchema = z.object({
     specific_stock: nullableIntSchema,
     image: z.string({ required_error: "Main product image is required" }).min(1, "Main product image is required"),
     gallery: z.array(z.string()).optional().nullable(),
+    price_tiers: priceTiersArraySchema,
     product_values: z.array(variantItemSchema).optional(),
   }).superRefine(validateSpecificStock),
 });
@@ -107,6 +134,7 @@ export const updateProductSchema = z.object({
     specific_stock: nullableIntSchema,
     image: z.string().optional(),
     gallery: z.array(z.string()).optional().nullable(),
+    price_tiers: priceTiersArraySchema,
     product_values: z.array(variantItemSchema).optional(),
   }).superRefine(validateSpecificStock),
 });

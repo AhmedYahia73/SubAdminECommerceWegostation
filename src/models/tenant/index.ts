@@ -15,6 +15,7 @@ export * from "./attributes";
 export * from "./values";
 export * from "./productAttributes";
 export * from "./productValues";
+export * from "./productPriceTiers";
 export * from "./cities";
 export * from "./zones";
 export * from "./addresses";

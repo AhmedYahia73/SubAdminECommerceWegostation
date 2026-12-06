@@ -629,6 +629,33 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     `,
   },
 
+  // 21b. Product Price Tiers (product_price_tiers)
+  {
+    name: "product_price_tiers",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "product_id", definition: "CHAR(36) NOT NULL" },
+      { name: "product_value_id", definition: "CHAR(36) NULL" },
+      { name: "quantity", definition: "INT NOT NULL" },
+      { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`product_price_tiers\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`product_id\` CHAR(36) NOT NULL,
+        \`product_value_id\` CHAR(36) NULL,
+        \`quantity\` INT NOT NULL,
+        \`price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_ppt_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_ppt_pv_${db}\` FOREIGN KEY (\`product_value_id\`) REFERENCES \`${db}\`.\`product_values\` (\`id\`) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
   // 22. Gedia (gedia)
   {
     name: "gedia",

@@ -1,6 +1,7 @@
 import { mysqlTable, char, json, varchar, int, decimal, timestamp } from "drizzle-orm/mysql-core";
 import { sql, relations } from "drizzle-orm";
 import { products } from "./products";
+import { productPriceTiers } from "./productPriceTiers";
 
 export const productValues = mysqlTable("product_values", {
   id: char("id", { length: 36 })
@@ -18,9 +19,10 @@ export const productValues = mysqlTable("product_values", {
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });
 
-export const productValuesRelations = relations(productValues, ({ one }) => ({
+export const productValuesRelations = relations(productValues, ({ one, many }) => ({
   product: one(products, {
     fields: [productValues.product_id],
     references: [products.id],
   }),
+  priceTiers: many(productPriceTiers),
 }));

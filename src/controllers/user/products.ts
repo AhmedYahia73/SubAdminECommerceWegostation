@@ -1,10 +1,11 @@
 import { Request, Response } from "express";
-import { and, desc, eq, gte, inArray, isNotNull, lte, or, sql, SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, sql, SQL } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../../models/schema";
 import {
   products,
   productValues,
+  productPriceTiers,
   categories,
   brands,
   discounts,
@@ -26,6 +27,7 @@ import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination
 import {
   calculateProductPricing,
   findMatchingVariant,
+  loadApplicablePriceTiers,
   loadPricingMapsForProducts,
   parseValueIds,
 } from "../../utils/pricing";
@@ -449,13 +451,53 @@ export async function getUserProductById(req: Request, res: Response) {
 
   if (!p) throw new NotFound("Product not found");
 
-  const { taxMap, discountMap, flashDiscountMap } = await loadPricingMapsForProducts(db, [p]);
-  const pricing = calculateProductPricing(
-    p.price,
-    p.tax_id ? taxMap.get(p.tax_id) : null,
-    p.flash_discount_id ? flashDiscountMap.get(p.flash_discount_id) : null,
-    p.discount_id ? discountMap.get(p.discount_id) : null
-  );
+  const [{ taxMap, discountMap, flashDiscountMap }, variantRows, tierRows] = await Promise.all([
+    loadPricingMapsForProducts(db, [p]),
+    db.select().from(productValues).where(eq(productValues.product_id, id)),
+    db
+      .select()
+      .from(productPriceTiers)
+      .where(eq(productPriceTiers.product_id, id))
+      .orderBy(asc(productPriceTiers.quantity)),
+  ]);
+
+  const taxRule = p.tax_id ? taxMap.get(p.tax_id) : null;
+  const flashRule = p.flash_discount_id ? flashDiscountMap.get(p.flash_discount_id) : null;
+  const discountRule = p.discount_id ? discountMap.get(p.discount_id) : null;
+
+  const pricing = calculateProductPricing(p.price, taxRule, flashRule, discountRule);
+
+  const productPriceTiersFormatted = tierRows
+    .filter((t) => !t.product_value_id)
+    .map((t) => ({
+      id: t.id,
+      quantity: t.quantity,
+      ...calculateProductPricing(t.price, taxRule, flashRule, discountRule),
+    }));
+
+  const variantTiersMap = new Map<
+    string,
+    Array<{ id: string; quantity: number; price: number; tax: number; discount: number; final_price: number }>
+  >();
+  for (const t of tierRows) {
+    if (!t.product_value_id) continue;
+    const list = variantTiersMap.get(t.product_value_id) ?? [];
+    list.push({
+      id: t.id,
+      quantity: t.quantity,
+      ...calculateProductPricing(t.price, taxRule, flashRule, discountRule),
+    });
+    variantTiersMap.set(t.product_value_id, list);
+  }
+
+  const formattedVariants = variantRows.map((v) => ({
+    id: v.id,
+    value_ids: parseValueIds(v.value_ids),
+    quantity: v.quantity,
+    image: v.image,
+    ...calculateProductPricing(v.price, taxRule, flashRule, discountRule),
+    price_tiers: variantTiersMap.get(v.id) ?? [],
+  }));
 
   // Join productAttributes -> attributes -> values
   const joinedRows = await db
@@ -518,6 +560,8 @@ export async function getUserProductById(req: Request, res: Response) {
         ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
         can_review: canReview,
         ...pricing,
+        price_tiers: productPriceTiersFormatted,
+        variants: formattedVariants,
         attributes: Array.from(attrMap.values()),
       },
     },
@@ -677,13 +721,19 @@ export async function getUserProductVariant(req: Request, res: Response) {
   const variant = await findMatchingVariant(db, product_id, value_ids);
   if (!variant) throw new NotFound("Product variant not found");
 
-  const { taxMap, discountMap, flashDiscountMap } = await loadPricingMapsForProducts(db, [p]);
-  const pricing = calculateProductPricing(
-    variant.price,
-    p.tax_id ? taxMap.get(p.tax_id) : null,
-    p.flash_discount_id ? flashDiscountMap.get(p.flash_discount_id) : null,
-    p.discount_id ? discountMap.get(p.discount_id) : null
-  );
+  const [{ taxMap, discountMap, flashDiscountMap }, variantTiers] = await Promise.all([
+    loadPricingMapsForProducts(db, [p]),
+    loadApplicablePriceTiers(db, product_id, variant.id),
+  ]);
+  const taxRule = p.tax_id ? taxMap.get(p.tax_id) : null;
+  const flashRule = p.flash_discount_id ? flashDiscountMap.get(p.flash_discount_id) : null;
+  const discountRule = p.discount_id ? discountMap.get(p.discount_id) : null;
+
+  const pricing = calculateProductPricing(variant.price, taxRule, flashRule, discountRule);
+  const priceTiersFormatted = variantTiers.map((t) => ({
+    quantity: t.quantity,
+    ...calculateProductPricing(t.price, taxRule, flashRule, discountRule),
+  }));
 
   const variantValueIds = parseValueIds(variant.value_ids);
   const valueRows =
@@ -702,6 +752,7 @@ export async function getUserProductVariant(req: Request, res: Response) {
         quantity: variant.quantity,
         image: variant.image,
         ...pricing,
+        price_tiers: priceTiersFormatted,
         values: valueRows.map((v) => ({
           id: v.id,
           name: getLocalizedText(v.name, lang),

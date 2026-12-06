@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import {
   products,
   productValues,
+  productPriceTiers,
   categories,
   brands,
   discounts,
@@ -9,7 +10,7 @@ import {
   taxes,
   warranties,
 } from "../../models/schema";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../../models/schema";
 import { BadRequest, NotFound } from "../../Errors";
@@ -65,6 +66,47 @@ async function loadRecommendedProductsMap(
   return new Map(
     rows.map((r) => [r.id, { id: r.id, name: getLocalizedText(r.name, lang) }])
   );
+}
+
+type PriceTierInput = { quantity: number; price: string | number };
+
+async function insertPriceTiers(
+  db: MySql2Database<typeof tenantSchema>,
+  productId: string,
+  productValueId: string | null,
+  tiers?: PriceTierInput[]
+) {
+  if (!Array.isArray(tiers) || tiers.length === 0) return;
+  await db.insert(productPriceTiers).values(
+    tiers.map((t) => ({
+      product_id: productId,
+      product_value_id: productValueId,
+      quantity: Number(t.quantity),
+      price: String(t.price),
+    }))
+  );
+}
+
+function groupPriceTiers(
+  tiers: Array<{ id: string; product_id: string; product_value_id: string | null; quantity: number; price: string }>
+) {
+  const productTiersMap = new Map<string, Array<{ id: string; quantity: number; price: string }>>();
+  const variantTiersMap = new Map<string, Array<{ id: string; quantity: number; price: string }>>();
+
+  for (const t of tiers) {
+    const item = { id: t.id, quantity: t.quantity, price: t.price };
+    if (t.product_value_id) {
+      const list = variantTiersMap.get(t.product_value_id) ?? [];
+      list.push(item);
+      variantTiersMap.set(t.product_value_id, list);
+    } else {
+      const list = productTiersMap.get(t.product_id) ?? [];
+      list.push(item);
+      productTiersMap.set(t.product_id, list);
+    }
+  }
+
+  return { productTiersMap, variantTiersMap };
 }
 
 // 1. Get All Products with Localized Relations & Variants (Paginated)
@@ -339,10 +381,21 @@ export async function getProductById(req: Request, res: Response) {
   const p = row[0];
   const recommIds = normalizeRecommendedIds(p.recomm_products_ids);
 
-  const [variants, recommProductsMap] = await Promise.all([
+  const [variants, allTiers, recommProductsMap] = await Promise.all([
     db.select().from(productValues).where(eq(productValues.product_id, id)),
+    db
+      .select()
+      .from(productPriceTiers)
+      .where(eq(productPriceTiers.product_id, id))
+      .orderBy(asc(productPriceTiers.quantity)),
     loadRecommendedProductsMap(db, recommIds, lang),
   ]);
+
+  const { productTiersMap, variantTiersMap } = groupPriceTiers(allTiers);
+  const formattedVariants = variants.map((v) => ({
+    ...v,
+    price_tiers: variantTiersMap.get(v.id) ?? [],
+  }));
 
   const product = {
     id: p.id,
@@ -382,7 +435,8 @@ export async function getProductById(req: Request, res: Response) {
     related_stock: p.related_stock,
     stock_status: p.stock_status,
     specific_stock: p.specific_stock,
-    variants,
+    price_tiers: productTiersMap.get(p.id) ?? [],
+    variants: formattedVariants,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
   };
@@ -418,6 +472,7 @@ export async function createProduct(req: Request, res: Response) {
     specific_stock,
     image,
     gallery,
+    price_tiers,
     product_values,
   } = req.body;
 
@@ -473,7 +528,10 @@ export async function createProduct(req: Request, res: Response) {
     gallery: galleryUrls,
   });
 
-  // 4. Insert Variants (productValues)
+  // 4. Insert Product Price Tiers
+  await insertPriceTiers(db, productId, null, price_tiers);
+
+  // 5. Insert Variants (productValues) & their Price Tiers
   if (Array.isArray(product_values) && product_values.length > 0) {
     for (const v of product_values) {
       let variantImageUrl: string | null = null;
@@ -483,7 +541,9 @@ export async function createProduct(req: Request, res: Response) {
           : await uploadImage(req, v.image, "uploads");
       }
 
+      const variantId = randomUUID();
       await db.insert(productValues).values({
+        id: variantId,
         product_id: productId,
         value_ids: v.value_ids,
         sku: v.sku ?? null,
@@ -491,6 +551,8 @@ export async function createProduct(req: Request, res: Response) {
         price: v.price !== undefined ? String(v.price) : "0.00",
         image: variantImageUrl,
       });
+
+      await insertPriceTiers(db, productId, variantId, v.price_tiers);
     }
   }
 
@@ -526,6 +588,7 @@ export async function updateProduct(req: Request, res: Response) {
     specific_stock,
     image,
     gallery,
+    price_tiers,
     product_values,
   } = req.body;
 
@@ -598,6 +661,14 @@ export async function updateProduct(req: Request, res: Response) {
     await db.update(products).set(updateData).where(eq(products.id, id));
   }
 
+  // 2b. Update Product-Level Price Tiers if provided
+  if (price_tiers !== undefined) {
+    await db
+      .delete(productPriceTiers)
+      .where(and(eq(productPriceTiers.product_id, id), isNull(productPriceTiers.product_value_id)));
+    await insertPriceTiers(db, id, null, price_tiers);
+  }
+
   // 3. Update Variants if provided
   if (Array.isArray(product_values)) {
     const oldVariants = await db
@@ -616,7 +687,7 @@ export async function updateProduct(req: Request, res: Response) {
       }
     }
 
-    // Clear existing variants and insert updated list
+    // Clear existing variants (cascades variant price_tiers) and insert updated list
     await db.delete(productValues).where(eq(productValues.product_id, id));
 
     for (const v of product_values) {
@@ -627,7 +698,9 @@ export async function updateProduct(req: Request, res: Response) {
           : await uploadImage(req, v.image, "uploads");
       }
 
+      const variantId = randomUUID();
       await db.insert(productValues).values({
+        id: variantId,
         product_id: id,
         value_ids: v.value_ids,
         sku: v.sku ?? null,
@@ -635,6 +708,8 @@ export async function updateProduct(req: Request, res: Response) {
         price: v.price !== undefined ? String(v.price) : "0.00",
         image: variantImageUrl,
       });
+
+      await insertPriceTiers(db, id, variantId, v.price_tiers);
     }
   }
 

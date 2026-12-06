@@ -1,7 +1,7 @@
 import { MySql2Database } from "drizzle-orm/mysql2";
-import { eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import * as tenantSchema from "../models/schema";
-import { taxes, discounts, flashDiscounts, productValues } from "../models/schema";
+import { taxes, discounts, flashDiscounts, productValues, productPriceTiers } from "../models/schema";
 import { getLocalizedText, parseJsonIfNeeded } from "./localization";
 import { BadRequest } from "../Errors";
 
@@ -161,6 +161,77 @@ export async function findMatchingVariant(
     .where(eq(productValues.product_id, productId));
 
   return variants.find((v) => areValueIdSetsEqual(v.value_ids, valueIds)) || null;
+}
+
+export interface PriceTier {
+  quantity: number;
+  price: string | number;
+}
+
+/**
+ * Loads price tiers for either a specific variant (productValueId != null)
+ * or the base product (productValueId == null), ordered by quantity ascending.
+ */
+export async function loadApplicablePriceTiers(
+  db: MySql2Database<typeof tenantSchema>,
+  productId: string,
+  productValueId: string | null
+): Promise<PriceTier[]> {
+  return db
+    .select({
+      quantity: productPriceTiers.quantity,
+      price: productPriceTiers.price,
+    })
+    .from(productPriceTiers)
+    .where(
+      productValueId
+        ? and(
+            eq(productPriceTiers.product_id, productId),
+            eq(productPriceTiers.product_value_id, productValueId)
+          )
+        : and(
+            eq(productPriceTiers.product_id, productId),
+            isNull(productPriceTiers.product_value_id)
+          )
+    )
+    .orderBy(asc(productPriceTiers.quantity));
+}
+
+/**
+ * Computes total base price for a requested quantity using largest-tier-first
+ * greedy pack matching, falling back to unitBasePrice for any remainder.
+ * Example: tiers [{quantity: 3, price: 200}, {quantity: 5, price: 300}], unit = 80:
+ *   qty 3 => 200, qty 4 => 200 + 80 = 280, qty 5 => 300, qty 6 => 300 + 80 = 380.
+ */
+export function resolveTieredTotalBasePrice(
+  unitBasePriceInput: string | number | null | undefined,
+  requestedQuantity: number,
+  tiers: PriceTier[]
+): number {
+  const unitPrice = Number(unitBasePriceInput) || 0;
+  let remaining = Math.max(0, Math.floor(requestedQuantity));
+  if (remaining === 0) return 0;
+
+  const sortedTiers = [...tiers]
+    .filter((t) => Number(t.quantity) > 0)
+    .sort((a, b) => Number(b.quantity) - Number(a.quantity));
+
+  let total = 0;
+  for (const tier of sortedTiers) {
+    const tierQty = Number(tier.quantity);
+    const tierPrice = Number(tier.price) || 0;
+    if (remaining >= tierQty) {
+      const count = Math.floor(remaining / tierQty);
+      total += count * tierPrice;
+      remaining -= count * tierQty;
+    }
+  }
+
+  if (remaining > 0) {
+    total += remaining * unitPrice;
+  }
+
+  return round2(total);
 }
 
 /**

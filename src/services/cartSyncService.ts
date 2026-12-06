@@ -16,10 +16,12 @@ import {
   assertProductStock,
   calculateProductPricing,
   findMatchingVariant,
+  loadApplicablePriceTiers,
   loadPricingMapsForProducts,
   normalizeValueIds,
   parseValueIds,
   PricingRule,
+  resolveTieredTotalBasePrice,
   round2,
 } from "../utils/pricing";
 import { getLocalizedValueNames } from "./bundleOrderService";
@@ -58,12 +60,14 @@ export async function computeOrderProductTotals(
 
   const normalizedValueIds = normalizeValueIds(valueIds);
   let unitBasePrice: string | number = product.price;
+  let variantId: string | null = null;
   let variantQuantity: number | null = null;
 
   if (normalizedValueIds.length > 0) {
     const variant = await findMatchingVariant(db, productId, normalizedValueIds);
     if (!variant) throw new NotFound("Product variant not found");
     unitBasePrice = variant.price;
+    variantId = variant.id;
     variantQuantity = variant.quantity;
   }
 
@@ -79,18 +83,34 @@ export async function computeOrderProductTotals(
     lang,
   });
 
-  const { taxMap, discountMap, flashDiscountMap } = await loadPricingMapsForProducts(db, [product]);
-  const unitPricing = calculateProductPricing(
-    unitBasePrice,
-    product.tax_id ? taxMap.get(product.tax_id) : null,
-    product.flash_discount_id ? flashDiscountMap.get(product.flash_discount_id) : null,
-    product.discount_id ? discountMap.get(product.discount_id) : null
-  );
+  const [{ taxMap, discountMap, flashDiscountMap }, tiers] = await Promise.all([
+    loadPricingMapsForProducts(db, [product]),
+    loadApplicablePriceTiers(db, productId, variantId),
+  ]);
 
-  const price = round2(unitPricing.price * quantity);
-  const tax = round2(unitPricing.tax * quantity);
-  const discount = round2(unitPricing.discount * quantity);
-  const final_price = Math.max(0, round2(price + tax - discount));
+  const taxRule = product.tax_id ? taxMap.get(product.tax_id) : null;
+  const flashRule = product.flash_discount_id ? flashDiscountMap.get(product.flash_discount_id) : null;
+  const discountRule = product.discount_id ? discountMap.get(product.discount_id) : null;
+
+  let price: number;
+  let tax: number;
+  let discount: number;
+  let final_price: number;
+
+  if (tiers.length > 0) {
+    const totalBasePrice = resolveTieredTotalBasePrice(unitBasePrice, quantity, tiers);
+    const totalPricing = calculateProductPricing(totalBasePrice, taxRule, flashRule, discountRule);
+    price = totalPricing.price;
+    tax = totalPricing.tax;
+    discount = totalPricing.discount;
+    final_price = totalPricing.final_price;
+  } else {
+    const unitPricing = calculateProductPricing(unitBasePrice, taxRule, flashRule, discountRule);
+    price = round2(unitPricing.price * quantity);
+    tax = round2(unitPricing.tax * quantity);
+    discount = round2(unitPricing.discount * quantity);
+    final_price = Math.max(0, round2(price + tax - discount));
+  }
 
   return {
     normalizedValueIds,
@@ -310,6 +330,7 @@ export async function syncCartWithLiveCatalog(
 
     const valIds = parseValueIds(item.value_ids);
     let unitBasePrice: string | number = product.price;
+    let variantId: string | null = null;
     let variantQty: number | null = null;
 
     if (valIds.length > 0) {
@@ -320,6 +341,7 @@ export async function syncCartWithLiveCatalog(
         continue;
       }
       unitBasePrice = variant.price;
+      variantId = variant.id;
       variantQty = variant.quantity;
     }
 
@@ -332,18 +354,37 @@ export async function syncCartWithLiveCatalog(
       }
     }
 
-    const { taxMap, discountMap, flashDiscountMap } = await loadPricingMapsForProducts(db, [product]);
-    const unitPricing = calculateProductPricing(
-      unitBasePrice,
-      product.tax_id ? taxMap.get(product.tax_id) : null,
-      product.flash_discount_id ? flashDiscountMap.get(product.flash_discount_id) : null,
-      product.discount_id ? discountMap.get(product.discount_id) : null
-    );
+    const [{ taxMap, discountMap, flashDiscountMap }, tiers] = await Promise.all([
+      loadPricingMapsForProducts(db, [product]),
+      loadApplicablePriceTiers(db, item.product_id, variantId),
+    ]);
 
-    const price = round2(unitPricing.price * item.quantity).toFixed(2);
-    const tax = round2(unitPricing.tax * item.quantity).toFixed(2);
-    const discount = round2(unitPricing.discount * item.quantity).toFixed(2);
-    const final_price = Math.max(0, round2(Number(price) + Number(tax) - Number(discount))).toFixed(2);
+    const taxRule = product.tax_id ? taxMap.get(product.tax_id) : null;
+    const flashRule = product.flash_discount_id ? flashDiscountMap.get(product.flash_discount_id) : null;
+    const discountRule = product.discount_id ? discountMap.get(product.discount_id) : null;
+
+    let price: string;
+    let tax: string;
+    let discount: string;
+    let final_price: string;
+
+    if (tiers.length > 0) {
+      const totalBasePrice = resolveTieredTotalBasePrice(unitBasePrice, item.quantity, tiers);
+      const totalPricing = calculateProductPricing(totalBasePrice, taxRule, flashRule, discountRule);
+      price = totalPricing.price.toFixed(2);
+      tax = totalPricing.tax.toFixed(2);
+      discount = totalPricing.discount.toFixed(2);
+      final_price = totalPricing.final_price.toFixed(2);
+    } else {
+      const unitPricing = calculateProductPricing(unitBasePrice, taxRule, flashRule, discountRule);
+      const linePrice = round2(unitPricing.price * item.quantity);
+      const lineTax = round2(unitPricing.tax * item.quantity);
+      const lineDiscount = round2(unitPricing.discount * item.quantity);
+      price = linePrice.toFixed(2);
+      tax = lineTax.toFixed(2);
+      discount = lineDiscount.toFixed(2);
+      final_price = Math.max(0, round2(linePrice + lineTax - lineDiscount)).toFixed(2);
+    }
 
     if (
       Number(item.price).toFixed(2) !== price ||
