@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   getUserProducts,
   getUserDiscountedProducts,
+  getUserProductsByDiscount,
   getUserFlashDiscountProducts,
   getUserProductById,
   getUserProductVariant,
@@ -24,6 +25,7 @@ import {
   userProductIdParamSchema,
   userProductVariantSchema,
   userProductsByBrandSchema,
+  userProductsByDiscountSchema,
   userProductUpsalingSchema,
   userProductReviewSchema,
 } from "../../validators/user/products";
@@ -34,6 +36,7 @@ router.get("/", validate(userProductsQuerySchema), catchAsync(getUserProducts));
 router.get("/best-seller", validate(userLangQuerySchema), catchAsync(getUserBestSellerProducts));
 router.get("/product-featured", validate(userPaginationQuerySchema), catchAsync(getUserFeaturedProducts));
 router.get("/discounts", validate(userPaginationQuerySchema), catchAsync(getUserDiscountedProducts));
+router.get("/discounts/:discount_id", validate(userProductsByDiscountSchema), catchAsync(getUserProductsByDiscount));
 router.get("/flash-discounts", validate(userPaginationQuerySchema), catchAsync(getUserFlashDiscountProducts));
 router.get("/brand/:brand_id", validate(userProductsByBrandSchema), catchAsync(getUserProductsByBrand));
 router.get("/upsaling/:product_id", validate(userProductUpsalingSchema), catchAsync(getUserProductUpsaling));

@@ -18,6 +18,18 @@ const nullableDateSchema = z.preprocess((val) => {
   return val;
 }, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format").nullable().optional());
 
+const nullableLinkSchema = z.preprocess((val) => {
+  if (val === "" || val === undefined) return val === "" ? null : undefined;
+  return val;
+}, z.string().max(500, "Link cannot exceed 500 characters").nullable().optional());
+
+const nullableIdSchema = z.preprocess((val) => {
+  if (val === "" || val === undefined) return val === "" ? null : undefined;
+  return val;
+}, z.string().min(1, "ID cannot be empty").nullable().optional());
+
+export const popupTypeEnum = z.enum(["link", "product", "category", "discount", "without"]);
+
 export const createPopupSchema = z.object({
   body: z
     .object({
@@ -27,7 +39,11 @@ export const createPopupSchema = z.object({
           required_error: "At least one image is required",
         })
         .min(1, "At least one image is required"),
-      link: z.string().max(500, "Link cannot exceed 500 characters").optional().nullable(),
+      type: popupTypeEnum.optional().default("link"),
+      link: nullableLinkSchema,
+      product_id: nullableIdSchema,
+      category_id: nullableIdSchema,
+      discount_id: nullableIdSchema,
       description: optionalMultilingualSchema,
       start_date: nullableDateSchema,
       end_date: nullableDateSchema,
@@ -39,7 +55,37 @@ export const createPopupSchema = z.object({
         message: "end_date must be greater than or equal to start_date",
         path: ["end_date"],
       }
-    ),
+    )
+    .superRefine((data, ctx) => {
+      if (data.type === "product" && !data.product_id?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["product_id"],
+          message: "product_id is required when type is product",
+        });
+      }
+      if (data.type === "category" && !data.category_id?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["category_id"],
+          message: "category_id is required when type is category",
+        });
+      }
+      if (data.type === "discount" && !data.discount_id?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["discount_id"],
+          message: "discount_id is required when type is discount",
+        });
+      }
+      if (data.type === "link" && !data.link?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["link"],
+          message: "link is required when type is link",
+        });
+      }
+    }),
 });
 
 export const updatePopupSchema = z.object({
@@ -53,7 +99,11 @@ export const updatePopupSchema = z.object({
         .array(z.string().min(1, "Image string cannot be empty"))
         .min(1, "Image array cannot be empty")
         .optional(),
-      link: z.string().max(500, "Link cannot exceed 500 characters").optional().nullable(),
+      type: popupTypeEnum.optional(),
+      link: nullableLinkSchema,
+      product_id: nullableIdSchema,
+      category_id: nullableIdSchema,
+      discount_id: nullableIdSchema,
       description: optionalMultilingualSchema,
       start_date: nullableDateSchema,
       end_date: nullableDateSchema,

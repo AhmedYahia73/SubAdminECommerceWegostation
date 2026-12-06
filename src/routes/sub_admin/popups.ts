@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   getAllPopups,
+  getPopupLists,
   getPopupsSelection,
   getPopupById,
   createPopup,
@@ -27,6 +28,7 @@ router.delete("/bulk", checkPermission("popups", "delete"), validate(bulkDeleteS
 
 // Query operations
 router.get("/", checkPermission("popups", "view"), catchAsync(getAllPopups));
+router.get("/lists", checkPermission("popups", ["view", "add", "edit"]), catchAsync(getPopupLists));
 router.get("/select", checkPermission("popups", ["view", "add", "edit"]), catchAsync(getPopupsSelection));
 
 // CRUD operations

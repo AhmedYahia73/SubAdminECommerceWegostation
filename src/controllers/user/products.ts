@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, sql, SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql, SQL } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../../models/schema";
 import {
@@ -220,22 +220,44 @@ export async function getUserProducts(req: Request, res: Response) {
   );
 }
 
-// 2. Products with active discount (discount_id IS NOT NULL and discount.status = true, paginated)
-export async function getUserDiscountedProducts(req: Request, res: Response) {
-  const db = req.db;
-  const lang = extractLang(req);
-  const { page, limit, offset } = getPaginationParams(req);
+async function fetchDiscountedProducts(
+  db: MySql2Database<typeof tenantSchema>,
+  options: {
+    page: number;
+    limit: number;
+    offset: number;
+    lang: string;
+    discountId?: string;
+  }
+) {
+  const { page, limit, offset, lang, discountId } = options;
+  const now = new Date();
 
-  const whereClause = and(
+  const conditions: SQL[] = [
     eq(products.published, true),
     isNotNull(products.discount_id),
-    eq(discounts.status, true)
-  );
+    eq(discounts.status, true),
+    // Exclude products that currently have an active flash discount
+    or(
+      isNull(products.flash_discount_id),
+      isNull(flashDiscounts.id),
+      eq(flashDiscounts.status, false),
+      gt(flashDiscounts.start_date, now),
+      lt(flashDiscounts.end_date, now)
+    )!,
+  ];
+
+  if (discountId) {
+    conditions.push(eq(products.discount_id, discountId));
+  }
+
+  const whereClause = and(...conditions);
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })
     .from(products)
     .innerJoin(discounts, eq(products.discount_id, discounts.id))
+    .leftJoin(flashDiscounts, eq(products.flash_discount_id, flashDiscounts.id))
     .where(whereClause);
   const total = Number(countResult?.total || 0);
 
@@ -254,20 +276,44 @@ export async function getUserDiscountedProducts(req: Request, res: Response) {
     })
     .from(products)
     .innerJoin(discounts, eq(products.discount_id, discounts.id))
+    .leftJoin(flashDiscounts, eq(products.flash_discount_id, flashDiscounts.id))
     .where(whereClause)
     .limit(limit)
     .offset(offset);
 
-  const formatted = await formatProductCards(db, rows, lang);
+  const formatted = await formatProductCards(db, rows, lang, now);
 
-  return SuccessResponse(
-    res,
-    {
-      products: formatted,
-      pagination: buildPaginationMeta(total, page, limit),
-    },
-    200
-  );
+  return {
+    products: formatted,
+    pagination: buildPaginationMeta(total, page, limit),
+  };
+}
+
+// 2. Products with active discount (excluding products with active flash discount, paginated)
+export async function getUserDiscountedProducts(req: Request, res: Response) {
+  const db = req.db;
+  const lang = extractLang(req);
+  const { page, limit, offset } = getPaginationParams(req);
+
+  const result = await fetchDiscountedProducts(db, { page, limit, offset, lang });
+  return SuccessResponse(res, result, 200);
+}
+
+// 2b. Products by specific discount_id (active discount, excluding active flash discount, paginated)
+export async function getUserProductsByDiscount(req: Request, res: Response) {
+  const db = req.db;
+  const lang = extractLang(req);
+  const { discount_id } = req.params;
+  const { page, limit, offset } = getPaginationParams(req);
+
+  const result = await fetchDiscountedProducts(db, {
+    page,
+    limit,
+    offset,
+    lang,
+    discountId: discount_id,
+  });
+  return SuccessResponse(res, result, 200);
 }
 
 // 3. Products with active flash discount (flash_discount_id IS NOT NULL, status = true, now between start_date & end_date, paginated)

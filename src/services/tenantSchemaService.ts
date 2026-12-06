@@ -365,37 +365,6 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     `,
   },
 
-  // 13. Popups (popup)
-  {
-    name: "popup",
-    columns: [
-      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
-      { name: "image", definition: "JSON NOT NULL" },
-      { name: "link", definition: "VARCHAR(500) NULL" },
-      { name: "name", definition: "JSON NOT NULL" },
-      { name: "description", definition: "JSON NULL" },
-      { name: "start_date", definition: "DATE NULL" },
-      { name: "end_date", definition: "DATE NULL" },
-      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT TRUE" },
-      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
-      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
-    ],
-    createSql: (db) => `
-      CREATE TABLE IF NOT EXISTS \`${db}\`.\`popup\` (
-        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
-        \`image\` JSON NOT NULL,
-        \`link\` VARCHAR(500) NULL,
-        \`name\` JSON NOT NULL,
-        \`description\` JSON NULL,
-        \`start_date\` DATE NULL,
-        \`end_date\` DATE NULL,
-        \`status\` BOOLEAN NOT NULL DEFAULT TRUE,
-        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-    `,
-  },
-
   // 14. Warranties (warranty)
   {
     name: "warranty",
@@ -578,6 +547,48 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         CONSTRAINT \`fk_product_flash_discount_${db}\` FOREIGN KEY (\`flash_discount_id\`) REFERENCES \`${db}\`.\`flash_discount\` (\`id\`) ON DELETE SET NULL,
         CONSTRAINT \`fk_product_tax_${db}\` FOREIGN KEY (\`tax_id\`) REFERENCES \`${db}\`.\`tax\` (\`id\`) ON DELETE SET NULL,
         CONSTRAINT \`fk_product_warranty_${db}\` FOREIGN KEY (\`warrantly_id\`) REFERENCES \`${db}\`.\`warranty\` (\`id\`) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // Popups (popup) — placed after products, category, and discount for FK references
+  {
+    name: "popup",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "image", definition: "JSON NOT NULL" },
+      { name: "type", definition: "ENUM('link', 'product', 'category', 'discount', 'without') NOT NULL DEFAULT 'link'" },
+      { name: "link", definition: "VARCHAR(500) NULL" },
+      { name: "product_id", definition: "CHAR(36) NULL" },
+      { name: "category_id", definition: "CHAR(36) NULL" },
+      { name: "discount_id", definition: "CHAR(36) NULL" },
+      { name: "name", definition: "JSON NOT NULL" },
+      { name: "description", definition: "JSON NULL" },
+      { name: "start_date", definition: "DATE NULL" },
+      { name: "end_date", definition: "DATE NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT TRUE" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`popup\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`image\` JSON NOT NULL,
+        \`type\` ENUM('link', 'product', 'category', 'discount', 'without') NOT NULL DEFAULT 'link',
+        \`link\` VARCHAR(500) NULL,
+        \`product_id\` CHAR(36) NULL,
+        \`category_id\` CHAR(36) NULL,
+        \`discount_id\` CHAR(36) NULL,
+        \`name\` JSON NOT NULL,
+        \`description\` JSON NULL,
+        \`start_date\` DATE NULL,
+        \`end_date\` DATE NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT TRUE,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_popup_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_popup_category_${db}\` FOREIGN KEY (\`category_id\`) REFERENCES \`${db}\`.\`category\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_popup_discount_${db}\` FOREIGN KEY (\`discount_id\`) REFERENCES \`${db}\`.\`discount\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -1420,6 +1431,39 @@ export async function migrateTenantSchema(subdomain: string): Promise<MigrationS
         await connection.query(
           `ALTER TABLE \`${subdomain}\`.\`${fk.table}\` ADD CONSTRAINT \`${fk.fkName}\` FOREIGN KEY (\`${fk.column}\`) REFERENCES \`${subdomain}\`.\`${fk.refTable}\` (\`${fk.refCol}\`) ON DELETE CASCADE;`
         );
+      }
+    }
+
+    // Ensure popup.product_id, popup.category_id, and popup.discount_id have ON DELETE CASCADE FKs
+    if (existingTables.has("popup")) {
+      const popupFkSpecs = [
+        { column: "product_id", refTable: "products", fkName: `fk_popup_product_${subdomain}` },
+        { column: "category_id", refTable: "category", fkName: `fk_popup_category_${subdomain}` },
+        { column: "discount_id", refTable: "discount", fkName: `fk_popup_discount_${subdomain}` },
+      ];
+      for (const fk of popupFkSpecs) {
+        if (!existingTables.has(fk.refTable)) continue;
+        const [fkRows] = (await connection.query(
+          `SELECT rc.CONSTRAINT_NAME, rc.DELETE_RULE
+           FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
+           JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS rc
+             ON rc.CONSTRAINT_SCHEMA = kcu.TABLE_SCHEMA
+             AND rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+           WHERE kcu.TABLE_SCHEMA = ? AND kcu.TABLE_NAME = 'popup' AND kcu.COLUMN_NAME = ? AND kcu.REFERENCED_TABLE_NAME = ?;`,
+          [subdomain, fk.column, fk.refTable]
+        )) as any[];
+        if (Array.isArray(fkRows) && fkRows.length === 0) {
+          await connection.query(
+            `ALTER TABLE \`${subdomain}\`.\`popup\` ADD CONSTRAINT \`${fk.fkName}\` FOREIGN KEY (\`${fk.column}\`) REFERENCES \`${subdomain}\`.\`${fk.refTable}\` (\`id\`) ON DELETE CASCADE;`
+          );
+        } else if (Array.isArray(fkRows) && fkRows[0] && fkRows[0].DELETE_RULE !== "CASCADE") {
+          await connection.query(
+            `ALTER TABLE \`${subdomain}\`.\`popup\` DROP FOREIGN KEY \`${fkRows[0].CONSTRAINT_NAME}\`;`
+          );
+          await connection.query(
+            `ALTER TABLE \`${subdomain}\`.\`popup\` ADD CONSTRAINT \`${fk.fkName}\` FOREIGN KEY (\`${fk.column}\`) REFERENCES \`${subdomain}\`.\`${fk.refTable}\` (\`id\`) ON DELETE CASCADE;`
+          );
+        }
       }
     }
 
