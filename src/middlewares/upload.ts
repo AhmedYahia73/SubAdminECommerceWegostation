@@ -10,9 +10,33 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+function resolveTenantFolder(req: Request): string {
+  const headerSub = Array.isArray(req.headers["x-subdomain"])
+    ? req.headers["x-subdomain"][0]
+    : req.headers["x-subdomain"];
+  let raw = (req as any).subdomain || headerSub || "";
+
+  if (!raw) {
+    const host = (req.hostname || req.get("host") || "").split(":")[0].trim().toLowerCase();
+    const parts = host.split(".");
+    if (parts.length > 2) {
+      raw = parts[0];
+    }
+  }
+
+  const normalized = String(raw).trim().toLowerCase().replace(/^api-/, "");
+  const safe = normalized.replace(/[^a-z0-9_-]/g, "");
+  return safe;
+}
+
 const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, uploadsDir);
+  destination: (req, _file, cb) => {
+    const tenantFolder = resolveTenantFolder(req);
+    const targetDir = tenantFolder ? path.join(uploadsDir, tenantFolder) : uploadsDir;
+    if (!fs.existsSync(targetDir)) {
+      fs.mkdirSync(targetDir, { recursive: true });
+    }
+    cb(null, targetDir);
   },
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase() || ".png";
@@ -77,7 +101,15 @@ export function parseFormDataJson(req: Request, _res: Response, next: NextFuncti
  * Build absolute public URL for an uploaded file
  */
 export function getFileUrl(req: Request, file: Express.Multer.File): string {
-  return `${req.protocol}://${req.get("host")}/uploads/${file.filename}`;
+  if (file.path) {
+    const rel = path.relative(uploadsDir, file.path).replace(/\\/g, "/");
+    if (rel && !rel.startsWith("..")) {
+      return `${req.protocol}://${req.get("host")}/uploads/${rel}`;
+    }
+  }
+  const tenantFolder = resolveTenantFolder(req);
+  const subPath = tenantFolder ? `${tenantFolder}/${file.filename}` : file.filename;
+  return `${req.protocol}://${req.get("host")}/uploads/${subPath}`;
 }
 
 /**

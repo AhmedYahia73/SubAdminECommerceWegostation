@@ -1,6 +1,7 @@
 import path from "path";
 import fs from "fs/promises";
 import { Request } from "express";
+import { getFileUrl } from "../middlewares/upload";
 
 /**
  * 1. Process and resolve image URL to store in DB.
@@ -18,7 +19,7 @@ export async function uploadImage(
 
   // If a Multer file was passed
   if (typeof fileOrUrl === "object" && "filename" in fileOrUrl) {
-    return `${req.protocol}://${req.get("host")}/uploads/${fileOrUrl.filename}`;
+    return getFileUrl(req, fileOrUrl);
   }
 
   if (typeof fileOrUrl === "string") {
