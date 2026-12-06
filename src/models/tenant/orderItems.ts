@@ -12,7 +12,7 @@ export const orderItems = mysqlTable("order_items", {
     .notNull()
     .references(() => orders.id, { onDelete: "cascade" }),
   product_id: char("product_id", { length: 36 })
-    .references(() => products.id, { onDelete: "restrict" }),
+    .references(() => products.id, { onDelete: "cascade" }),
   bundle_id: char("bundle_id", { length: 36 })
     .references(() => bundles.id, { onDelete: "set null" }),
   value_ids: json("value_ids").$type<string[]>().notNull(),

@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { popups } from "../../models/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
-import { NotFound } from "../../Errors";
+import { NotFound, BadRequest } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, deleteImage } from "../../services/imageService";
@@ -50,6 +50,9 @@ export async function getAllPopups(req: Request, res: Response) {
     link: item.link,
     description: item.description ? getLocalizedText(item.description, lang) : null,
     descriptions: item.description !== null && item.description !== undefined ? parseJsonIfNeeded(item.description) : null,
+    start_date: item.start_date ?? null,
+    end_date: item.end_date ?? null,
+    status: item.status,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   }));
@@ -101,6 +104,9 @@ export async function getPopupById(req: Request, res: Response) {
     link: row[0].link,
     description: row[0].description ? getLocalizedText(row[0].description, lang) : null,
     descriptions: row[0].description !== null && row[0].description !== undefined ? parseJsonIfNeeded(row[0].description) : null,
+    start_date: row[0].start_date ?? null,
+    end_date: row[0].end_date ?? null,
+    status: row[0].status,
     createdAt: row[0].createdAt,
     updatedAt: row[0].updatedAt,
   };
@@ -111,7 +117,7 @@ export async function getPopupById(req: Request, res: Response) {
 // 4. Create Popup (multilingual name & description, base64 images array to full links)
 export async function createPopup(req: Request, res: Response) {
   const db = req.db;
-  const { name, image, link, description } = req.body;
+  const { name, image, link, description, start_date, end_date, status } = req.body;
 
   // Upload base64 images into uploads/ and collect URLs
   const imageUrls: string[] = await Promise.all(
@@ -129,6 +135,9 @@ export async function createPopup(req: Request, res: Response) {
     image: imageUrls,
     link: link ?? null,
     description: description ?? null,
+    start_date: start_date ?? null,
+    end_date: end_date ?? null,
+    status: status !== undefined ? Boolean(status) : true,
   });
 
   const created = await db.select().from(popups).where(eq(popups.id, popupId)).limit(1);
@@ -143,6 +152,9 @@ export async function createPopup(req: Request, res: Response) {
         image: parseImages(created[0].image, req),
         link: created[0].link,
         description: created[0].description !== null && created[0].description !== undefined ? parseJsonIfNeeded(created[0].description) : null,
+        start_date: created[0].start_date ?? null,
+        end_date: created[0].end_date ?? null,
+        status: created[0].status,
         createdAt: created[0].createdAt,
         updatedAt: created[0].updatedAt,
       },
@@ -155,16 +167,25 @@ export async function createPopup(req: Request, res: Response) {
 export async function updatePopup(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, image, link, description } = req.body;
+  const { name, image, link, description, start_date, end_date, status } = req.body;
 
   const existing = await db.select().from(popups).where(eq(popups.id, id)).limit(1);
   if (!existing[0]) throw new NotFound("Popup not found");
+
+  const nextStartDate = start_date !== undefined ? start_date : existing[0].start_date;
+  const nextEndDate = end_date !== undefined ? end_date : existing[0].end_date;
+  if (nextStartDate && nextEndDate && nextEndDate < nextStartDate) {
+    throw new BadRequest("end_date must be greater than or equal to start_date");
+  }
 
   const updateData: Partial<typeof popups.$inferInsert> = {};
 
   if (name !== undefined) updateData.name = name;
   if (link !== undefined) updateData.link = link;
   if (description !== undefined) updateData.description = description;
+  if (start_date !== undefined) updateData.start_date = start_date;
+  if (end_date !== undefined) updateData.end_date = end_date;
+  if (status !== undefined) updateData.status = Boolean(status);
 
   // Sync images array if provided
   if (image !== undefined) {
@@ -207,6 +228,9 @@ export async function updatePopup(req: Request, res: Response) {
         image: parseImages(updated[0].image, req),
         link: updated[0].link,
         description: updated[0].description !== null && updated[0].description !== undefined ? parseJsonIfNeeded(updated[0].description) : null,
+        start_date: updated[0].start_date ?? null,
+        end_date: updated[0].end_date ?? null,
+        status: updated[0].status,
         createdAt: updated[0].createdAt,
         updatedAt: updated[0].updatedAt,
       },

@@ -12,7 +12,7 @@ export const orderCart = mysqlTable("order_cart", {
   tax: decimal("tax", { precision: 10, scale: 2 }).default("0.00").notNull(),
   final_price: decimal("final_price", { precision: 10, scale: 2 }).default("0.00").notNull(),
   customer_id: char("customer_id", { length: 36 }).references(() => customers.id, {
-    onDelete: "set null",
+    onDelete: "cascade",
   }),
   unique_key: varchar("unique_key", { length: 255 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),

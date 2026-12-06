@@ -19,6 +19,10 @@ import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/lo
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import { randomInt, randomUUID } from "crypto";
+import {
+  deleteProductsWithDependencies,
+  shouldDeleteChildren,
+} from "../../services/cascadeDeleteService";
 
 function normalizeRecommendedIds(recommProductsIds: unknown): string[] {
   const parsed = parseJsonIfNeeded(recommProductsIds);
@@ -720,36 +724,10 @@ export async function updateProduct(req: Request, res: Response) {
 export async function deleteProduct(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(products).where(eq(products.id, id)).limit(1);
-  if (!existing[0]) throw new NotFound("Product not found");
-
-  // 1. Delete Main Image
-  if (existing[0].image) {
-    await deleteImage(existing[0].image);
-  }
-
-  // 2. Delete Gallery Images
-  const galleryUrls = (existing[0].gallery as string[]) || [];
-  for (const url of galleryUrls) {
-    await deleteImage(url);
-  }
-
-  // 3. Delete Variant Images
-  const variants = await db
-    .select()
-    .from(productValues)
-    .where(eq(productValues.product_id, id));
-
-  for (const v of variants) {
-    if (v.image) {
-      await deleteImage(v.image);
-    }
-  }
-
-  // 4. Delete Variants and Product Record
-  await db.delete(productValues).where(eq(productValues.product_id, id));
-  await db.delete(products).where(eq(products.id, id));
+  const deletedCount = await deleteProductsWithDependencies(db, [id], deleteChildren);
+  if (deletedCount === 0) throw new NotFound("Product not found");
 
   return SuccessResponse(res, { message: "Product deleted successfully" }, 200);
 }
@@ -757,44 +735,18 @@ export async function deleteProduct(req: Request, res: Response) {
 export async function bulkDeleteProducts(req: Request, res: Response) {
   const db = req.db;
   const { ids } = req.body as { ids: string[] };
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(products).where(inArray(products.id, ids));
-  if (existing.length === 0) {
+  const deletedCount = await deleteProductsWithDependencies(db, ids, deleteChildren);
+  if (deletedCount === 0) {
     return SuccessResponse(res, { message: "No matching products found", deletedCount: 0 }, 200);
   }
-
-  // 1. Delete all images across all matching products
-  for (const item of existing) {
-    if (item.image) {
-      await deleteImage(item.image);
-    }
-    const galleryUrls = (item.gallery as string[]) || [];
-    for (const url of galleryUrls) {
-      await deleteImage(url);
-    }
-  }
-
-  // 2. Delete all variant images
-  const variants = await db
-    .select()
-    .from(productValues)
-    .where(inArray(productValues.product_id, ids));
-
-  for (const v of variants) {
-    if (v.image) {
-      await deleteImage(v.image);
-    }
-  }
-
-  // 3. Delete records
-  await db.delete(productValues).where(inArray(productValues.product_id, ids));
-  await db.delete(products).where(inArray(products.id, ids));
 
   return SuccessResponse(
     res,
     {
-      message: `${existing.length} product(s) deleted successfully`,
-      deletedCount: existing.length,
+      message: `${deletedCount} product(s) deleted successfully`,
+      deletedCount,
     },
     200
   );

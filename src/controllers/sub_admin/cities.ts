@@ -5,6 +5,10 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import { getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
+import {
+  deleteCitiesWithDependencies,
+  shouldDeleteChildren,
+} from "../../services/cascadeDeleteService";
 
 export async function getAllCities(req: Request, res: Response) {
   const db = req.db;
@@ -100,29 +104,29 @@ export async function updateCity(req: Request, res: Response) {
 export async function deleteCity(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(cities).where(eq(cities.id, id)).limit(1);
-  if (!existing[0]) throw new NotFound("City not found");
+  const deletedCount = await deleteCitiesWithDependencies(db, [id], deleteChildren);
+  if (deletedCount === 0) throw new NotFound("City not found");
 
-  await db.delete(cities).where(eq(cities.id, id));
   return SuccessResponse(res, { message: "City deleted successfully" }, 200);
 }
 
 export async function bulkDeleteCities(req: Request, res: Response) {
   const db = req.db;
   const { ids } = req.body as { ids: string[] };
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(cities).where(inArray(cities.id, ids));
-  if (existing.length === 0) {
+  const deletedCount = await deleteCitiesWithDependencies(db, ids, deleteChildren);
+  if (deletedCount === 0) {
     return SuccessResponse(res, { message: "No matching cities found", deletedCount: 0 }, 200);
   }
 
-  await db.delete(cities).where(inArray(cities.id, ids));
   return SuccessResponse(
     res,
     {
-      message: `${existing.length} city(ies) deleted successfully`,
-      deletedCount: existing.length,
+      message: `${deletedCount} city(ies) deleted successfully`,
+      deletedCount,
     },
     200
   );

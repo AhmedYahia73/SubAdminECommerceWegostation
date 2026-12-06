@@ -251,7 +251,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`lng\` DECIMAL(11, 8) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        CONSTRAINT \`fk_address_customer_${db}\` FOREIGN KEY (\`customer_id\`) REFERENCES \`${db}\`.\`customer\` (\`id\`) ON DELETE SET NULL,
+        CONSTRAINT \`fk_address_customer_${db}\` FOREIGN KEY (\`customer_id\`) REFERENCES \`${db}\`.\`customer\` (\`id\`) ON DELETE CASCADE,
         CONSTRAINT \`fk_address_city_${db}\` FOREIGN KEY (\`city_id\`) REFERENCES \`${db}\`.\`city\` (\`id\`) ON DELETE RESTRICT,
         CONSTRAINT \`fk_address_zone_${db}\` FOREIGN KEY (\`zone_id\`) REFERENCES \`${db}\`.\`zone\` (\`id\`) ON DELETE RESTRICT
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -374,6 +374,9 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "link", definition: "VARCHAR(500) NULL" },
       { name: "name", definition: "JSON NOT NULL" },
       { name: "description", definition: "JSON NULL" },
+      { name: "start_date", definition: "DATE NULL" },
+      { name: "end_date", definition: "DATE NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT TRUE" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
     ],
@@ -384,6 +387,9 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`link\` VARCHAR(500) NULL,
         \`name\` JSON NOT NULL,
         \`description\` JSON NULL,
+        \`start_date\` DATE NULL,
+        \`end_date\` DATE NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT TRUE,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -865,7 +871,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`unique_key\` VARCHAR(255) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        CONSTRAINT \`fk_order_cart_customer_${db}\` FOREIGN KEY (\`customer_id\`) REFERENCES \`${db}\`.\`customer\` (\`id\`) ON DELETE SET NULL
+        CONSTRAINT \`fk_order_cart_customer_${db}\` FOREIGN KEY (\`customer_id\`) REFERENCES \`${db}\`.\`customer\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -1004,7 +1010,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT \`fk_oi_order_${db}\` FOREIGN KEY (\`order_id\`) REFERENCES \`${db}\`.\`orders\` (\`id\`) ON DELETE CASCADE,
-        CONSTRAINT \`fk_oi_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE RESTRICT,
+        CONSTRAINT \`fk_oi_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE CASCADE,
         CONSTRAINT \`fk_oi_bundle_${db}\` FOREIGN KEY (\`bundle_id\`) REFERENCES \`${db}\`.\`bundles\` (\`id\`) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
@@ -1385,6 +1391,34 @@ export async function migrateTenantSchema(subdomain: string): Promise<MigrationS
       if (Array.isArray(addrCustCol) && addrCustCol[0]?.IS_NULLABLE === "NO") {
         await connection.query(
           `ALTER TABLE \`${subdomain}\`.\`address\` MODIFY COLUMN \`customer_id\` CHAR(36) NULL;`
+        );
+      }
+    }
+
+    // Ensure address.customer_id, order_cart.customer_id, and order_items.product_id use ON DELETE CASCADE
+    const cascadeFkSpecs = [
+      { table: "address", column: "customer_id", refTable: "customer", refCol: "id", fkName: `fk_address_customer_${subdomain}` },
+      { table: "order_cart", column: "customer_id", refTable: "customer", refCol: "id", fkName: `fk_order_cart_customer_${subdomain}` },
+      { table: "order_items", column: "product_id", refTable: "products", refCol: "id", fkName: `fk_oi_product_${subdomain}` },
+    ];
+    for (const fk of cascadeFkSpecs) {
+      if (!existingTables.has(fk.table)) continue;
+      const [fkRows] = (await connection.query(
+        `SELECT rc.CONSTRAINT_NAME, rc.DELETE_RULE
+         FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
+         JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS rc
+           ON rc.CONSTRAINT_SCHEMA = kcu.TABLE_SCHEMA
+           AND rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+         WHERE kcu.TABLE_SCHEMA = ? AND kcu.TABLE_NAME = ? AND kcu.COLUMN_NAME = ? AND kcu.REFERENCED_TABLE_NAME = ?;`,
+        [subdomain, fk.table, fk.column, fk.refTable]
+      )) as any[];
+      if (Array.isArray(fkRows) && fkRows[0] && fkRows[0].DELETE_RULE !== "CASCADE") {
+        const currentFkName = fkRows[0].CONSTRAINT_NAME;
+        await connection.query(
+          `ALTER TABLE \`${subdomain}\`.\`${fk.table}\` DROP FOREIGN KEY \`${currentFkName}\`;`
+        );
+        await connection.query(
+          `ALTER TABLE \`${subdomain}\`.\`${fk.table}\` ADD CONSTRAINT \`${fk.fkName}\` FOREIGN KEY (\`${fk.column}\`) REFERENCES \`${subdomain}\`.\`${fk.refTable}\` (\`${fk.refCol}\`) ON DELETE CASCADE;`
         );
       }
     }

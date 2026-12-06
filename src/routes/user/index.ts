@@ -16,6 +16,7 @@ import ordersRouter from "./orders";
 import contactsRouter from "./contacts";
 import settingsRouter from "./settings";
 import profileRouter from "./profile";
+import popupsRouter from "./popups";
 
 const router = Router();
 
@@ -38,5 +39,6 @@ router.use("/orders", ordersRouter);
 router.use("/contacts", contactsRouter);
 router.use("/settings", settingsRouter);
 router.use("/profile", profileRouter);
+router.use("/popups", popupsRouter);
 
 export default router;

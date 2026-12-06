@@ -5,6 +5,10 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import { getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
+import {
+  deleteZonesWithDependencies,
+  shouldDeleteChildren,
+} from "../../services/cascadeDeleteService";
 
 export async function getAllZones(req: Request, res: Response) {
   const db = req.db;
@@ -131,29 +135,29 @@ export async function updateZone(req: Request, res: Response) {
 export async function deleteZone(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(zones).where(eq(zones.id, id)).limit(1);
-  if (!existing[0]) throw new NotFound("Zone not found");
+  const deletedCount = await deleteZonesWithDependencies(db, [id], deleteChildren);
+  if (deletedCount === 0) throw new NotFound("Zone not found");
 
-  await db.delete(zones).where(eq(zones.id, id));
   return SuccessResponse(res, { message: "Zone deleted successfully" }, 200);
 }
 
 export async function bulkDeleteZones(req: Request, res: Response) {
   const db = req.db;
   const { ids } = req.body as { ids: string[] };
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(zones).where(inArray(zones.id, ids));
-  if (existing.length === 0) {
+  const deletedCount = await deleteZonesWithDependencies(db, ids, deleteChildren);
+  if (deletedCount === 0) {
     return SuccessResponse(res, { message: "No matching zones found", deletedCount: 0 }, 200);
   }
 
-  await db.delete(zones).where(inArray(zones.id, ids));
   return SuccessResponse(
     res,
     {
-      message: `${existing.length} zone(s) deleted successfully`,
-      deletedCount: existing.length,
+      message: `${deletedCount} zone(s) deleted successfully`,
+      deletedCount,
     },
     200
   );

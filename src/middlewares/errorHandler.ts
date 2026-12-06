@@ -35,6 +35,10 @@ export const errorHandler: ErrorRequestHandler = (
     statusCode = 413;
     message = "The uploaded image is too large. Please upload a smaller image.";
     details = "Max request size exceeded. Limit is 10MB.";
+  } else if (err.code === "ER_ROW_IS_REFERENCED_2" || err.errno === 1451) {
+    statusCode = StatusCodes.CONFLICT;
+    message = "Cannot delete record because it has related child records. Pass delete_children=true to delete them.";
+    details = err.sqlMessage || err.message;
   }
 
   const response: IErrorResponse = {

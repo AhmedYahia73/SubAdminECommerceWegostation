@@ -9,7 +9,7 @@ export const addresses = mysqlTable("address", {
     .primaryKey()
     .default(sql`(UUID())`),
   customer_id: char("customer_id", { length: 36 })
-    .references(() => customers.id, { onDelete: "set null" }),
+    .references(() => customers.id, { onDelete: "cascade" }),
   city_id: char("city_id", { length: 36 })
     .notNull()
     .references(() => cities.id, { onDelete: "restrict" }),

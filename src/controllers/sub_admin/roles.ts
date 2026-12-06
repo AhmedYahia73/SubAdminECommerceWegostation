@@ -5,6 +5,10 @@ import { randomUUID } from "crypto";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import {
+  deleteRolesWithDependencies,
+  shouldDeleteChildren,
+} from "../../services/cascadeDeleteService";
 
 function parseActions(actions: any): string[] {
   if (Array.isArray(actions)) return actions;
@@ -256,13 +260,10 @@ export async function updateRole(req: Request, res: Response) {
 export async function deleteRole(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
-  if (!existing[0]) throw new NotFound("Role not found");
-
-  // Explicitly delete permissions first to ensure clean removal
-  await db.delete(permissions).where(eq(permissions.role_id, id));
-  await db.delete(roles).where(eq(roles.id, id));
+  const deletedCount = await deleteRolesWithDependencies(db, [id], deleteChildren);
+  if (deletedCount === 0) throw new NotFound("Role not found");
 
   return SuccessResponse(res, { message: "Role deleted successfully" }, 200);
 }
@@ -271,21 +272,18 @@ export async function deleteRole(req: Request, res: Response) {
 export async function bulkDeleteRoles(req: Request, res: Response) {
   const db = req.db;
   const { ids } = req.body as { ids: string[] };
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(roles).where(inArray(roles.id, ids));
-  if (existing.length === 0) {
+  const deletedCount = await deleteRolesWithDependencies(db, ids, deleteChildren);
+  if (deletedCount === 0) {
     return SuccessResponse(res, { message: "No matching roles found", deletedCount: 0 }, 200);
   }
-
-  const roleIds = existing.map((r) => r.id);
-  await db.delete(permissions).where(inArray(permissions.role_id, roleIds));
-  await db.delete(roles).where(inArray(roles.id, roleIds));
 
   return SuccessResponse(
     res,
     {
-      message: `${existing.length} role(s) deleted successfully`,
-      deletedCount: existing.length,
+      message: `${deletedCount} role(s) deleted successfully`,
+      deletedCount,
     },
     200
   );

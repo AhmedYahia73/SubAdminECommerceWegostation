@@ -17,7 +17,15 @@ export const bulkDeleteSchema = z.object({
         { required_error: "Array of IDs is required" }
       )
       .min(1, "At least one ID must be provided"),
+    delete_children: booleanSchema.optional(),
+    delete_childreen: booleanSchema.optional(),
   }),
+  query: z
+    .object({
+      delete_children: booleanSchema.optional(),
+      delete_childreen: booleanSchema.optional(),
+    })
+    .optional(),
 });
 
 export function createApplyToProductsSchema(idField: string, label: string) {

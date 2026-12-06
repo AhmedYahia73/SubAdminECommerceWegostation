@@ -6,6 +6,10 @@ import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import {
+  deleteCategoriesWithDependencies,
+  shouldDeleteChildren,
+} from "../../services/cascadeDeleteService";
 
 export async function getAllCategories(req: Request, res: Response) {
   const db = req.db;
@@ -133,37 +137,29 @@ export async function updateCategory(req: Request, res: Response) {
 export async function deleteCategory(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(categories).where(eq(categories.id, id)).limit(1);
-  if (!existing[0]) throw new NotFound("Category not found");
+  const deletedCount = await deleteCategoriesWithDependencies(db, [id], deleteChildren);
+  if (deletedCount === 0) throw new NotFound("Category not found");
 
-  if (existing[0].banner) await deleteImage(existing[0].banner);
-  if (existing[0].cover_image) await deleteImage(existing[0].cover_image);
-
-  await db.delete(categories).where(eq(categories.id, id));
   return SuccessResponse(res, { message: "Category deleted successfully" }, 200);
 }
 
 export async function bulkDeleteCategories(req: Request, res: Response) {
   const db = req.db;
   const { ids } = req.body as { ids: string[] };
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(categories).where(inArray(categories.id, ids));
-  if (existing.length === 0) {
+  const deletedCount = await deleteCategoriesWithDependencies(db, ids, deleteChildren);
+  if (deletedCount === 0) {
     return SuccessResponse(res, { message: "No matching categories found", deletedCount: 0 }, 200);
   }
 
-  for (const item of existing) {
-    if (item.banner) await deleteImage(item.banner);
-    if (item.cover_image) await deleteImage(item.cover_image);
-  }
-
-  await db.delete(categories).where(inArray(categories.id, ids));
   return SuccessResponse(
     res,
     {
-      message: `${existing.length} category(ies) deleted successfully`,
-      deletedCount: existing.length,
+      message: `${deletedCount} category(ies) deleted successfully`,
+      deletedCount,
     },
     200
   );

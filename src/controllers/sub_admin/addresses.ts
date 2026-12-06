@@ -5,6 +5,10 @@ import { BadRequest, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getGoogleMapsUrl, getSelectionName } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import {
+  deleteAddressesWithDependencies,
+  shouldDeleteChildren,
+} from "../../services/cascadeDeleteService";
 
 export async function getAllAddresses(req: Request, res: Response) {
   const db = req.db;
@@ -229,29 +233,29 @@ export async function updateAddress(req: Request, res: Response) {
 export async function deleteAddress(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(addresses).where(eq(addresses.id, id)).limit(1);
-  if (!existing[0]) throw new NotFound("Address not found");
+  const deletedCount = await deleteAddressesWithDependencies(db, [id], deleteChildren);
+  if (deletedCount === 0) throw new NotFound("Address not found");
 
-  await db.delete(addresses).where(eq(addresses.id, id));
   return SuccessResponse(res, { message: "Address deleted successfully" }, 200);
 }
 
 export async function bulkDeleteAddresses(req: Request, res: Response) {
   const db = req.db;
   const { ids } = req.body as { ids: string[] };
+  const deleteChildren = shouldDeleteChildren(req);
 
-  const existing = await db.select().from(addresses).where(inArray(addresses.id, ids));
-  if (existing.length === 0) {
+  const deletedCount = await deleteAddressesWithDependencies(db, ids, deleteChildren);
+  if (deletedCount === 0) {
     return SuccessResponse(res, { message: "No matching addresses found", deletedCount: 0 }, 200);
   }
 
-  await db.delete(addresses).where(inArray(addresses.id, ids));
   return SuccessResponse(
     res,
     {
-      message: `${existing.length} address(es) deleted successfully`,
-      deletedCount: existing.length,
+      message: `${deletedCount} address(es) deleted successfully`,
+      deletedCount,
     },
     200
   );
