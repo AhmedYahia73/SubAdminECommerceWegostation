@@ -189,9 +189,8 @@ export async function updatePopup(req: Request, res: Response) {
 
   // Sync images array if provided
   if (image !== undefined) {
-    const oldImages: string[] = Array.isArray(existing[0].image)
-      ? (existing[0].image as string[])
-      : [];
+    const parsedOld = parseJsonIfNeeded(existing[0].image);
+    const oldImages: string[] = Array.isArray(parsedOld) ? (parsedOld as string[]) : [];
     const newImageList = Array.isArray(image) ? (image as string[]) : [];
 
     // Delete photos removed from old image list
@@ -248,9 +247,8 @@ export async function deletePopup(req: Request, res: Response) {
   if (!existing[0]) throw new NotFound("Popup not found");
 
   // Delete all photos from disk first
-  const images: string[] = Array.isArray(existing[0].image)
-    ? (existing[0].image as string[])
-    : [];
+  const parsedImages = parseJsonIfNeeded(existing[0].image);
+  const images: string[] = Array.isArray(parsedImages) ? (parsedImages as string[]) : [];
   for (const imgUrl of images) {
     await deleteImage(imgUrl);
   }
@@ -272,7 +270,8 @@ export async function bulkDeletePopups(req: Request, res: Response) {
 
   // Delete all photos from disk first across all matching popups
   for (const item of existing) {
-    const images: string[] = Array.isArray(item.image) ? (item.image as string[]) : [];
+    const parsedImages = parseJsonIfNeeded(item.image);
+    const images: string[] = Array.isArray(parsedImages) ? (parsedImages as string[]) : [];
     for (const imgUrl of images) {
       await deleteImage(imgUrl);
     }
