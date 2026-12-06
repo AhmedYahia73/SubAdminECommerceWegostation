@@ -1,8 +1,8 @@
 import { randomUUID } from "crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../models/schema";
-import { addresses, customers, notifications, orderItems, orders, products, settings } from "../models/schema";
+import { addresses, bundleItems, customers, notifications, orderItems, orders, products, settings } from "../models/schema";
 import { createBostaDelivery, isBoostaShipping } from "./boostaService";
 import { recordTenantCheckoutOrder } from "./orderLimitService";
 import { emitNewNotification, emitNewOrder } from "../utils/socket";
@@ -266,6 +266,7 @@ export async function incrementProductSellerCountForOrder(
   const items = await db
     .select({
       product_id: orderItems.product_id,
+      bundle_id: orderItems.bundle_id,
       quantity: orderItems.quantity,
     })
     .from(orderItems)
@@ -273,11 +274,35 @@ export async function incrementProductSellerCountForOrder(
 
   if (items.length === 0) return;
 
+  const bundleIds = Array.from(
+    new Set(items.map((i) => i.bundle_id).filter((id): id is string => Boolean(id)))
+  );
+  const bundleItemsRows =
+    bundleIds.length > 0
+      ? await db
+          .select({ bundle_id: bundleItems.bundle_id, product_id: bundleItems.product_id })
+          .from(bundleItems)
+          .where(inArray(bundleItems.bundle_id, bundleIds))
+      : [];
+
+  const productsByBundle = new Map<string, string[]>();
+  for (const bi of bundleItemsRows) {
+    const list = productsByBundle.get(bi.bundle_id) ?? [];
+    list.push(bi.product_id);
+    productsByBundle.set(bi.bundle_id, list);
+  }
+
   const qtyByProduct = new Map<string, number>();
   for (const item of items) {
     const qty = Number(item.quantity) || 0;
     if (qty <= 0) continue;
-    qtyByProduct.set(item.product_id, (qtyByProduct.get(item.product_id) || 0) + qty);
+    if (item.product_id) {
+      qtyByProduct.set(item.product_id, (qtyByProduct.get(item.product_id) || 0) + qty);
+    } else if (item.bundle_id) {
+      for (const pid of productsByBundle.get(item.bundle_id) ?? []) {
+        qtyByProduct.set(pid, (qtyByProduct.get(pid) || 0) + qty);
+      }
+    }
   }
 
   for (const [productId, totalQty] of qtyByProduct.entries()) {
