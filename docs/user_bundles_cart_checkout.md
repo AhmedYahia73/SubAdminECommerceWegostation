@@ -215,7 +215,7 @@
 ---
 
 ### 3.2 Add to Cart
-`POST /api/user/cart?lang=ar`
+`POST /api/user/cart/items?lang=ar`
 
 **Body (JSON) — أرسل إما `product_id` أو `bundle_id`:**
 
@@ -251,7 +251,7 @@
 ---
 
 ### 3.3 Update Cart Item
-`PUT /api/user/cart/:id?lang=ar&unique_key=guest_123`
+`PUT /api/user/cart/items/:id?lang=ar&unique_key=guest_123`
 
 **Body (JSON):**
 ```json
@@ -293,6 +293,6 @@
 
 ## 5. ملخص التعديلات (Frontend Action Checklist)
 - إضافة صفحة/قسم **Bundles** باستخدام `GET /api/user/products/bundles` و `GET /api/user/products/bundles/:id`.
-- تحديث `POST /api/user/cart` ليدعم إرسال `bundle_id` بجانب `product_id`.
+- تحديث `POST /api/user/cart/items` ليدعم إرسال `bundle_id` بجانب `product_id`.
 - تحديث عرض السلة (`GET /api/user/cart`) للتعامل مع عناصر الـ `bundle` عندما يكون `item.bundle !== null`.
 - في صفحة **Checkout**: التعامل مع خطأ تغيير الأسعار (`Prices or availability have changed...`) بإعادة استدعاء `GET /api/user/cart` ثم إعادة إرسال `checkout`.

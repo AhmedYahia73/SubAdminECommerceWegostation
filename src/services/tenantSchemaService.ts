@@ -1362,6 +1362,21 @@ export async function migrateTenantSchema(subdomain: string): Promise<MigrationS
       }
     }
 
+    // Ensure order_product.product_id and order_items.product_id allow NULL for bundle items
+    for (const tblName of ["order_product", "order_items"]) {
+      if (existingTables.has(tblName)) {
+        const [prodCol] = (await connection.query(
+          "SELECT IS_NULLABLE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = 'product_id';",
+          [subdomain, tblName]
+        )) as any[];
+        if (Array.isArray(prodCol) && prodCol[0]?.IS_NULLABLE === "NO") {
+          await connection.query(
+            `ALTER TABLE \`${subdomain}\`.\`${tblName}\` MODIFY COLUMN \`product_id\` CHAR(36) NULL;`
+          );
+        }
+      }
+    }
+
     // Ensure paymob.iframe_id and paymob.integration_id allow NULL for wallet-only configs
     if (existingTables.has("paymob")) {
       for (const colName of ["iframe_id", "integration_id"]) {
