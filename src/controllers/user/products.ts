@@ -924,6 +924,8 @@ export async function getUserFeaturedProducts(req: Request, res: Response) {
 }
 
 // 10. Submit Product Review (Authenticated Customer)
+export { getUserBundles, getUserBundleById } from "./bundles";
+
 export async function reviewUserProduct(req: Request, res: Response) {
   const db = req.db;
   const customerId = req.user!.id;

@@ -581,7 +581,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "product_attribute",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
-      { name: "product_id", definition: "CHAR(36) NOT NULL" },
+      { name: "product_id", definition: "CHAR(36) NULL" },
+      { name: "bundle_id", definition: "CHAR(36) NULL" },
       { name: "attribute_id", definition: "CHAR(36) NOT NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
@@ -589,7 +590,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`product_attribute\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
-        \`product_id\` CHAR(36) NOT NULL,
+        \`product_id\` CHAR(36) NULL,
+        \`bundle_id\` CHAR(36) NULL,
         \`attribute_id\` CHAR(36) NOT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -604,7 +606,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "product_values",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
-      { name: "product_id", definition: "CHAR(36) NOT NULL" },
+      { name: "product_id", definition: "CHAR(36) NULL" },
+      { name: "bundle_id", definition: "CHAR(36) NULL" },
       { name: "value_ids", definition: "JSON NOT NULL" },
       { name: "sku", definition: "VARCHAR(100) NULL" },
       { name: "quantity", definition: "INT NOT NULL DEFAULT 1" },
@@ -616,7 +619,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`product_values\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
-        \`product_id\` CHAR(36) NOT NULL,
+        \`product_id\` CHAR(36) NULL,
+        \`bundle_id\` CHAR(36) NULL,
         \`value_ids\` JSON NOT NULL,
         \`sku\` VARCHAR(100) NULL,
         \`quantity\` INT NOT NULL DEFAULT 1,
@@ -849,7 +853,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
       { name: "order_cart_id", definition: "CHAR(36) NOT NULL" },
-      { name: "product_id", definition: "CHAR(36) NOT NULL" },
+      { name: "product_id", definition: "CHAR(36) NULL" },
+      { name: "bundle_id", definition: "CHAR(36) NULL" },
       { name: "value_ids", definition: "JSON NOT NULL" },
       { name: "quantity", definition: "INT NOT NULL DEFAULT 1" },
       { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
@@ -863,7 +868,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`order_product\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`order_cart_id\` CHAR(36) NOT NULL,
-        \`product_id\` CHAR(36) NOT NULL,
+        \`product_id\` CHAR(36) NULL,
+        \`bundle_id\` CHAR(36) NULL,
         \`value_ids\` JSON NOT NULL,
         \`quantity\` INT NOT NULL DEFAULT 1,
         \`price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
@@ -873,7 +879,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT \`fk_op_cart_${db}\` FOREIGN KEY (\`order_cart_id\`) REFERENCES \`${db}\`.\`order_cart\` (\`id\`) ON DELETE CASCADE,
-        CONSTRAINT \`fk_op_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE CASCADE
+        CONSTRAINT \`fk_op_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_op_bundle_${db}\` FOREIGN KEY (\`bundle_id\`) REFERENCES \`${db}\`.\`bundles\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -948,7 +955,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
       { name: "order_id", definition: "CHAR(36) NOT NULL" },
-      { name: "product_id", definition: "CHAR(36) NOT NULL" },
+      { name: "product_id", definition: "CHAR(36) NULL" },
+      { name: "bundle_id", definition: "CHAR(36) NULL" },
       { name: "value_ids", definition: "JSON NOT NULL" },
       { name: "quantity", definition: "INT NOT NULL DEFAULT 1" },
       { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
@@ -962,7 +970,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`order_items\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`order_id\` CHAR(36) NOT NULL,
-        \`product_id\` CHAR(36) NOT NULL,
+        \`product_id\` CHAR(36) NULL,
+        \`bundle_id\` CHAR(36) NULL,
         \`value_ids\` JSON NOT NULL,
         \`quantity\` INT NOT NULL DEFAULT 1,
         \`price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
@@ -972,7 +981,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT \`fk_oi_order_${db}\` FOREIGN KEY (\`order_id\`) REFERENCES \`${db}\`.\`orders\` (\`id\`) ON DELETE CASCADE,
-        CONSTRAINT \`fk_oi_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE RESTRICT
+        CONSTRAINT \`fk_oi_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE RESTRICT,
+        CONSTRAINT \`fk_oi_bundle_${db}\` FOREIGN KEY (\`bundle_id\`) REFERENCES \`${db}\`.\`bundles\` (\`id\`) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -1142,7 +1152,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "customer_review",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
-      { name: "product_id", definition: "CHAR(36) NOT NULL" },
+      { name: "product_id", definition: "CHAR(36) NULL" },
+      { name: "bundle_id", definition: "CHAR(36) NULL" },
       { name: "customer_id", definition: "CHAR(36) NOT NULL" },
       { name: "rate", definition: "DECIMAL(3, 2) NOT NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
@@ -1151,13 +1162,73 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`customer_review\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
-        \`product_id\` CHAR(36) NOT NULL,
+        \`product_id\` CHAR(36) NULL,
+        \`bundle_id\` CHAR(36) NULL,
         \`customer_id\` CHAR(36) NOT NULL,
         \`rate\` DECIMAL(3, 2) NOT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT \`fk_customer_review_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\`(\`id\`) ON DELETE CASCADE,
         CONSTRAINT \`fk_customer_review_customer_${db}\` FOREIGN KEY (\`customer_id\`) REFERENCES \`${db}\`.\`customer\`(\`id\`) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 40. Bundles (bundles)
+  {
+    name: "bundles",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "name", definition: "JSON NOT NULL" },
+      { name: "description", definition: "JSON NULL" },
+      { name: "image", definition: "VARCHAR(500) NOT NULL" },
+      { name: "gallery", definition: "JSON NULL" },
+      { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT 0.00" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+      { name: "tax_id", definition: "CHAR(36) NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`bundles\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` JSON NOT NULL,
+        \`description\` JSON NULL,
+        \`image\` VARCHAR(500) NOT NULL,
+        \`gallery\` JSON NULL,
+        \`price\` DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
+        \`tax_id\` CHAR(36) NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_bundle_tax_${db}\` FOREIGN KEY (\`tax_id\`) REFERENCES \`${db}\`.\`tax\`(\`id\`) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 41. Bundle Items (bundle_items)
+  {
+    name: "bundle_items",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "bundle_id", definition: "CHAR(36) NOT NULL" },
+      { name: "product_id", definition: "CHAR(36) NULL" },
+      { name: "bundle_id", definition: "CHAR(36) NULL" },
+      { name: "values_ids", definition: "JSON NOT NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`bundle_items\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`bundle_id\` CHAR(36) NOT NULL,
+        \`product_id\` CHAR(36) NULL,
+        \`bundle_id\` CHAR(36) NULL,
+        \`values_ids\` JSON NOT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_bi_bundle_${db}\` FOREIGN KEY (\`bundle_id\`) REFERENCES \`${db}\`.\`bundles\`(\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_bi_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\`(\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },

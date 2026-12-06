@@ -172,6 +172,7 @@ export function assertProductStock(params: {
   relatedStock: boolean;
   requestedQuantity: number;
   variantQuantity?: number | null;
+  valueNames?: string[];
   lang?: string;
 }) {
   if (!params.relatedStock) return;
@@ -179,10 +180,14 @@ export function assertProductStock(params: {
   const localizedName = getLocalizedText(params.productName, params.lang) || "Product";
   const hasVariant = params.variantQuantity !== undefined && params.variantQuantity !== null;
   const availableStock = hasVariant ? params.variantQuantity! : params.productStock;
+  const valuesLabel =
+    params.valueNames && params.valueNames.length > 0
+      ? ` (${params.valueNames.join(", ")})`
+      : "";
 
   if (params.requestedQuantity > availableStock) {
     throw new BadRequest(
-      `Insufficient stock for "${localizedName}". Available stock: ${availableStock}`
+      `Insufficient stock for "${localizedName}"${valuesLabel}. Available: ${availableStock}, Requested: ${params.requestedQuantity}`
     );
   }
 }

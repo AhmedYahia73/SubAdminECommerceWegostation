@@ -3,7 +3,14 @@ import { and, eq, inArray } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import { randomUUID } from "crypto";
 import * as tenantSchema from "../../models/schema";
-import { orderCart, orderProduct, products, values } from "../../models/schema";
+import {
+  bundles,
+  bundleItems,
+  orderCart,
+  orderProduct,
+  products,
+  values,
+} from "../../models/schema";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText } from "../../utils/localization";
@@ -15,14 +22,17 @@ import {
 } from "../../utils/cartOwner";
 import {
   areValueIdSetsEqual,
-  assertProductStock,
-  calculateProductPricing,
-  findMatchingVariant,
-  loadPricingMapsForProducts,
-  normalizeValueIds,
   parseValueIds,
-  round2,
 } from "../../utils/pricing";
+import {
+  validateAndPriceBundleOrder,
+} from "../../services/bundleOrderService";
+import {
+  computeOrderProductTotals,
+  isCartStale24h,
+  recalculateOrderCart,
+  syncCartWithLiveCatalog,
+} from "../../services/cartSyncService";
 
 async function findOwnedCartItem(
   db: MySql2Database<typeof tenantSchema>,
@@ -49,104 +59,6 @@ async function findOwnedCartItem(
   return existing;
 }
 
-async function computeOrderProductTotals(
-  db: MySql2Database<typeof tenantSchema>,
-  productId: string,
-  valueIds: string[],
-  quantity: number,
-  lang?: string
-) {
-  const [product] = await db
-    .select({
-      id: products.id,
-      name: products.name,
-      stock: products.stock,
-      related_stock: products.related_stock,
-      price: products.price,
-      tax_id: products.tax_id,
-      discount_id: products.discount_id,
-      flash_discount_id: products.flash_discount_id,
-    })
-    .from(products)
-    .where(and(eq(products.id, productId), eq(products.published, true)))
-    .limit(1);
-
-  if (!product) throw new NotFound("Product not found");
-
-  const normalizedValueIds = normalizeValueIds(valueIds);
-  let unitBasePrice: string | number = product.price;
-  let variantQuantity: number | null = null;
-
-  if (normalizedValueIds.length > 0) {
-    const variant = await findMatchingVariant(db, productId, normalizedValueIds);
-    if (!variant) throw new NotFound("Product variant not found");
-    unitBasePrice = variant.price;
-    variantQuantity = variant.quantity;
-  }
-
-  assertProductStock({
-    productName: product.name,
-    productStock: product.stock,
-    relatedStock: product.related_stock,
-    requestedQuantity: quantity,
-    variantQuantity,
-    lang,
-  });
-
-  const { taxMap, discountMap, flashDiscountMap } = await loadPricingMapsForProducts(db, [product]);
-  const unitPricing = calculateProductPricing(
-    unitBasePrice,
-    product.tax_id ? taxMap.get(product.tax_id) : null,
-    product.flash_discount_id ? flashDiscountMap.get(product.flash_discount_id) : null,
-    product.discount_id ? discountMap.get(product.discount_id) : null
-  );
-
-  const price = round2(unitPricing.price * quantity);
-  const tax = round2(unitPricing.tax * quantity);
-  const discount = round2(unitPricing.discount * quantity);
-  const final_price = Math.max(0, round2(price + tax - discount));
-
-  return {
-    normalizedValueIds,
-    price: price.toFixed(2),
-    tax: tax.toFixed(2),
-    discount: discount.toFixed(2),
-    final_price: final_price.toFixed(2),
-  };
-}
-
-async function recalculateOrderCart(
-  db: MySql2Database<typeof tenantSchema>,
-  cartId: string
-) {
-  const items = await db
-    .select()
-    .from(orderProduct)
-    .where(eq(orderProduct.order_cart_id, cartId));
-
-  let totalPrice = 0;
-  let totalDiscount = 0;
-  let totalTax = 0;
-  let totalFinalPrice = 0;
-
-  for (const item of items) {
-    totalPrice += Number(item.price) || 0;
-    totalDiscount += Number(item.discount) || 0;
-    totalTax += Number(item.tax) || 0;
-    totalFinalPrice += Number(item.final_price) || 0;
-  }
-
-  await db
-    .update(orderCart)
-    .set({
-      price: round2(totalPrice).toFixed(2),
-      discount: round2(totalDiscount).toFixed(2),
-      tax: round2(totalTax).toFixed(2),
-      final_price: round2(totalFinalPrice).toFixed(2),
-    })
-    .where(eq(orderCart.id, cartId));
-}
-
 async function formatCartPayload(
   db: MySql2Database<typeof tenantSchema>,
   cartId: string,
@@ -161,6 +73,9 @@ async function formatCartPayload(
       product_id: orderProduct.product_id,
       product_name: products.name,
       product_image: products.image,
+      bundle_id: orderProduct.bundle_id,
+      bundle_name: bundles.name,
+      bundle_image: bundles.image,
       value_ids: orderProduct.value_ids,
       quantity: orderProduct.quantity,
       price: orderProduct.price,
@@ -169,21 +84,52 @@ async function formatCartPayload(
       final_price: orderProduct.final_price,
     })
     .from(orderProduct)
-    .innerJoin(products, eq(orderProduct.product_id, products.id))
+    .leftJoin(products, eq(orderProduct.product_id, products.id))
+    .leftJoin(bundles, eq(orderProduct.bundle_id, bundles.id))
     .where(eq(orderProduct.order_cart_id, cartId));
 
+  const bundleIds = Array.from(
+    new Set(items.map((item) => item.bundle_id).filter((id): id is string => Boolean(id)))
+  );
+  const bundleItemsRows =
+    bundleIds.length > 0
+      ? await db.select().from(bundleItems).where(inArray(bundleItems.bundle_id, bundleIds))
+      : [];
+
+  const bundleProductIds = Array.from(new Set(bundleItemsRows.map((bi) => bi.product_id)));
   const allValueIds = Array.from(
-    new Set(items.flatMap((item) => parseValueIds(item.value_ids)))
+    new Set([
+      ...items.flatMap((item) => parseValueIds(item.value_ids)),
+      ...bundleItemsRows.flatMap((bi) => parseValueIds(bi.values_ids)),
+    ])
   );
 
-  const valueRows =
+  const [valueRows, bundleProductRows] = await Promise.all([
     allValueIds.length > 0
-      ? await db
+      ? db
           .select({ id: values.id, name: values.name })
           .from(values)
           .where(inArray(values.id, allValueIds))
-      : [];
+      : Promise.resolve([]),
+    bundleProductIds.length > 0
+      ? db
+          .select({ id: products.id, name: products.name })
+          .from(products)
+          .where(inArray(products.id, bundleProductIds))
+      : Promise.resolve([]),
+  ]);
+
   const valueMap = new Map(valueRows.map((v) => [v.id, getLocalizedText(v.name, lang)]));
+  const bundleProductMap = new Map(
+    bundleProductRows.map((p) => [p.id, getLocalizedText(p.name, lang)])
+  );
+
+  const bundleItemsMap = new Map<string, typeof bundleItemsRows>();
+  for (const bi of bundleItemsRows) {
+    const list = bundleItemsMap.get(bi.bundle_id) ?? [];
+    list.push(bi);
+    bundleItemsMap.set(bi.bundle_id, list);
+  }
 
   return {
     order_cart: {
@@ -196,11 +142,35 @@ async function formatCartPayload(
       unique_key: cart.unique_key,
       order_products: items.map((item) => {
         const valIds = parseValueIds(item.value_ids);
+        const formattedBundle = item.bundle_id
+          ? {
+              id: item.bundle_id,
+              name: getLocalizedText(item.bundle_name, lang),
+              bundle_items: (bundleItemsMap.get(item.bundle_id) ?? []).map((bi) => {
+                const biValIds = parseValueIds(bi.values_ids);
+                return {
+                  id: bi.id,
+                  product: {
+                    id: bi.product_id,
+                    name: bundleProductMap.get(bi.product_id) || "",
+                  },
+                  values: biValIds.map((vid) => ({
+                    id: vid,
+                    name: valueMap.get(vid) || "",
+                  })),
+                };
+              }),
+            }
+          : null;
+
         return {
           id: item.id,
           product_id: item.product_id,
-          name: getLocalizedText(item.product_name, lang),
-          image: item.product_image,
+          bundle_id: item.bundle_id,
+          name: item.bundle_id
+            ? getLocalizedText(item.bundle_name, lang)
+            : getLocalizedText(item.product_name, lang),
+          image: item.bundle_id ? item.bundle_image : item.product_image,
           quantity: item.quantity,
           price: Number(item.price),
           discount: Number(item.discount),
@@ -211,6 +181,7 @@ async function formatCartPayload(
             id: vid,
             name: valueMap.get(vid) || "",
           })),
+          bundle: formattedBundle,
         };
       }),
     },
@@ -228,6 +199,10 @@ export async function getCart(req: Request, res: Response) {
     return SuccessResponse(res, { order_cart: null }, 200);
   }
 
+  if (isCartStale24h(cart.updatedAt)) {
+    await syncCartWithLiveCatalog(db, cart.id);
+  }
+
   const payload = await formatCartPayload(db, cart.id, lang);
   return SuccessResponse(res, payload, 200);
 }
@@ -238,8 +213,9 @@ export async function addToCart(req: Request, res: Response) {
   const lang = extractLang(req);
   const owner = await resolveCartOwner(req);
 
-  const { product_id, value_ids = [], quantity = 1 } = req.body as {
-    product_id: string;
+  const { product_id, bundle_id, value_ids = [], quantity = 1 } = req.body as {
+    product_id?: string;
+    bundle_id?: string;
     value_ids?: string[];
     quantity?: number;
   };
@@ -247,11 +223,66 @@ export async function addToCart(req: Request, res: Response) {
   let cart = await findCartByOwner(db, owner);
   let cartId = cart?.id;
 
+  if (bundle_id) {
+    const existingBundleRows = cartId
+      ? await db
+          .select()
+          .from(orderProduct)
+          .where(and(eq(orderProduct.order_cart_id, cartId), eq(orderProduct.bundle_id, bundle_id)))
+          .limit(1)
+      : [];
+    const existingBundleMatch = existingBundleRows[0];
+    const targetQty = existingBundleMatch ? existingBundleMatch.quantity + quantity : quantity;
+    const computed = await validateAndPriceBundleOrder(db, bundle_id, targetQty, lang);
+
+    if (!cartId) {
+      cartId = randomUUID();
+      await db.insert(orderCart).values({
+        id: cartId,
+        customer_id: owner.customerId,
+        unique_key: owner.uniqueKey,
+        price: "0.00",
+        discount: "0.00",
+        tax: "0.00",
+        final_price: "0.00",
+      });
+    }
+
+    if (existingBundleMatch) {
+      await db
+        .update(orderProduct)
+        .set({
+          quantity: targetQty,
+          price: computed.price,
+          tax: computed.tax,
+          discount: computed.discount,
+          final_price: computed.final_price,
+        })
+        .where(eq(orderProduct.id, existingBundleMatch.id));
+    } else {
+      await db.insert(orderProduct).values({
+        order_cart_id: cartId,
+        product_id: null,
+        bundle_id,
+        value_ids: [],
+        quantity: targetQty,
+        price: computed.price,
+        tax: computed.tax,
+        discount: computed.discount,
+        final_price: computed.final_price,
+      });
+    }
+
+    await recalculateOrderCart(db, cartId);
+    const payload = await formatCartPayload(db, cartId, lang);
+    return SuccessResponse(res, payload, 201);
+  }
+
   const existingItems = cartId
     ? await db
         .select()
         .from(orderProduct)
-        .where(and(eq(orderProduct.order_cart_id, cartId), eq(orderProduct.product_id, product_id)))
+        .where(and(eq(orderProduct.order_cart_id, cartId), eq(orderProduct.product_id, product_id!)))
     : [];
 
   const existingMatch = existingItems.find((item) =>
@@ -259,7 +290,7 @@ export async function addToCart(req: Request, res: Response) {
   );
 
   const targetQty = existingMatch ? existingMatch.quantity + quantity : quantity;
-  const computed = await computeOrderProductTotals(db, product_id, value_ids, targetQty, lang);
+  const computed = await computeOrderProductTotals(db, product_id!, value_ids, targetQty, lang);
 
   if (!cartId) {
     cartId = randomUUID();
@@ -319,12 +350,32 @@ export async function updateCartItem(req: Request, res: Response) {
   const existing = await findOwnedCartItem(db, id, owner);
 
   const nextQty = quantity ?? existing.quantity;
+
+  if (existing.bundle_id) {
+    const computed = await validateAndPriceBundleOrder(db, existing.bundle_id, nextQty, lang);
+
+    await db
+      .update(orderProduct)
+      .set({
+        quantity: nextQty,
+        price: computed.price,
+        tax: computed.tax,
+        discount: computed.discount,
+        final_price: computed.final_price,
+      })
+      .where(eq(orderProduct.id, id));
+
+    await recalculateOrderCart(db, existing.order_cart_id);
+    const payload = await formatCartPayload(db, existing.order_cart_id, lang);
+    return SuccessResponse(res, payload, 200);
+  }
+
   const nextValueIds =
     value_ids !== undefined ? value_ids : parseValueIds(existing.value_ids);
 
   const computed = await computeOrderProductTotals(
     db,
-    existing.product_id,
+    existing.product_id!,
     nextValueIds,
     nextQty,
     lang

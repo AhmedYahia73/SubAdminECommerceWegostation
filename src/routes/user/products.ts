@@ -10,6 +10,8 @@ import {
   getUserBestSellerProducts,
   getUserFeaturedProducts,
   reviewUserProduct,
+  getUserBundles,
+  getUserBundleById,
 } from "../../controllers/user/products";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
@@ -37,6 +39,8 @@ router.get("/brand/:brand_id", validate(userProductsByBrandSchema), catchAsync(g
 router.get("/upsaling/:product_id", validate(userProductUpsalingSchema), catchAsync(getUserProductUpsaling));
 router.post("/variant", validate(userProductVariantSchema), catchAsync(getUserProductVariant));
 router.post("/review", customerAuth, validate(userProductReviewSchema), catchAsync(reviewUserProduct));
+router.get("/bundles", validate(userPaginationQuerySchema), catchAsync(getUserBundles));
+router.get("/bundles/:id", validate(userProductIdParamSchema), catchAsync(getUserBundleById));
 router.get("/:id", optionalAuth, validate(userProductIdParamSchema), catchAsync(getUserProductById));
 
 export default router;

@@ -1,6 +1,7 @@
 import { mysqlTable, char, decimal, json, int, timestamp } from "drizzle-orm/mysql-core";
 import { sql, relations } from "drizzle-orm";
 import { products } from "./products";
+import { bundles } from "./bundles";
 import { orderCart } from "./orderCart";
 
 export const orderProduct = mysqlTable("order_product", {
@@ -11,8 +12,9 @@ export const orderProduct = mysqlTable("order_product", {
     .notNull()
     .references(() => orderCart.id, { onDelete: "cascade" }),
   product_id: char("product_id", { length: 36 })
-    .notNull()
     .references(() => products.id, { onDelete: "cascade" }),
+  bundle_id: char("bundle_id", { length: 36 })
+    .references(() => bundles.id, { onDelete: "cascade" }),
   value_ids: json("value_ids").$type<string[]>().notNull(),
   quantity: int("quantity").default(1).notNull(),
   price: decimal("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
@@ -31,5 +33,9 @@ export const orderProductRelations = relations(orderProduct, ({ one }) => ({
   product: one(products, {
     fields: [orderProduct.product_id],
     references: [products.id],
+  }),
+  bundle: one(bundles, {
+    fields: [orderProduct.bundle_id],
+    references: [bundles.id],
   }),
 }));

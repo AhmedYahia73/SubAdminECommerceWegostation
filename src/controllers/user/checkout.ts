@@ -19,6 +19,13 @@ import { SuccessResponse } from "../../utils/response";
 import { extractLang } from "../../utils/localization";
 import { findCartByOwner, resolveCartOwner } from "../../utils/cartOwner";
 import { assertProductStock, findMatchingVariant, parseValueIds, round2 } from "../../utils/pricing";
+import {
+  applyStockDeductions,
+  getLocalizedValueNames,
+  StockDeduction,
+  validateAndPriceBundleOrder,
+} from "../../services/bundleOrderService";
+import { syncCartWithLiveCatalog } from "../../services/cartSyncService";
 import { recordTenantCheckoutOrder } from "../../services/orderLimitService";
 import { notifyOrderConfirmed } from "../../services/orderConfirmationService";
 import {
@@ -57,6 +64,11 @@ export async function checkout(req: Request, res: Response) {
       throw new BadRequest("Cart is empty");
     }
 
+    const previousFinalPrice = round2(Number(cart.final_price) || 0);
+
+    // Always sync cart items with live catalog prices, taxes, discounts, and stock before checkout
+    const syncResult = await syncCartWithLiveCatalog(db, cart.id);
+
     const cartItems = await db
       .select()
       .from(orderProduct)
@@ -66,8 +78,38 @@ export async function checkout(req: Request, res: Response) {
       throw new BadRequest("Cart is empty");
     }
 
+    if (syncResult.changed) {
+      const [updatedCart] = await db
+        .select({ final_price: orderCart.final_price })
+        .from(orderCart)
+        .where(eq(orderCart.id, cart.id))
+        .limit(1);
+
+      const newFinalPrice = round2(Number(updatedCart?.final_price) || 0);
+      throw new BadRequest(
+        `Prices or availability have changed (previous total: ${previousFinalPrice.toFixed(2)}, new total: ${newFinalPrice.toFixed(2)}). Your cart has been updated; please refresh your cart and try checkout again.`
+      );
+    }
+
     const lang = extractLang(req);
+    const stockDeductions: StockDeduction[] = [];
+
     for (const item of cartItems) {
+      if (item.bundle_id) {
+        const bundleCheck = await validateAndPriceBundleOrder(
+          db,
+          item.bundle_id,
+          item.quantity,
+          lang
+        );
+        stockDeductions.push(...bundleCheck.deductions);
+        continue;
+      }
+
+      if (!item.product_id) {
+        throw new NotFound("Product not found");
+      }
+
       const [product] = await db
         .select({
           id: products.id,
@@ -84,14 +126,18 @@ export async function checkout(req: Request, res: Response) {
       }
 
       const itemValueIds = parseValueIds(item.value_ids);
+      let variantId: string | null = null;
       let variantQuantity: number | null = null;
       if (itemValueIds.length > 0) {
         const variant = await findMatchingVariant(db, item.product_id, itemValueIds);
         if (!variant) {
           throw new NotFound("Product variant not found");
         }
+        variantId = variant.id;
         variantQuantity = variant.quantity;
       }
+
+      const valueNames = await getLocalizedValueNames(db, itemValueIds, lang);
 
       assertProductStock({
         productName: product.name,
@@ -99,8 +145,17 @@ export async function checkout(req: Request, res: Response) {
         relatedStock: product.related_stock,
         requestedQuantity: item.quantity,
         variantQuantity,
+        valueNames,
         lang,
       });
+
+      if (product.related_stock) {
+        stockDeductions.push({
+          productId: product.id,
+          variantId,
+          quantity: item.quantity,
+        });
+      }
     }
 
     const {
@@ -421,7 +476,8 @@ export async function checkout(req: Request, res: Response) {
     for (const item of cartItems) {
       await db.insert(orderItems).values({
         order_id: orderId,
-        product_id: item.product_id,
+        product_id: item.product_id ?? null,
+        bundle_id: item.bundle_id ?? null,
         value_ids: parseValueIds(item.value_ids),
         quantity: item.quantity,
         price: item.price,
@@ -430,6 +486,9 @@ export async function checkout(req: Request, res: Response) {
         final_price: item.final_price,
       });
     }
+
+    // 6.1 Deduct stock from products & productValues
+    await applyStockDeductions(db, stockDeductions);
 
     // 7. Clear the cart after order creation
     await db.delete(orderCart).where(eq(orderCart.id, cart.id));

@@ -37,3 +37,5 @@ export * from "./settings";
 export * from "./privacy";
 export * from "./terms";
 export * from "./customerReviews";
+export * from "./bundles";
+export * from "./bundleItems";
