@@ -226,7 +226,7 @@ async function fetchDiscountedProducts(
     page: number;
     limit: number;
     offset: number;
-    lang: string;
+    lang?: string;
     discountId?: string;
   }
 ) {
