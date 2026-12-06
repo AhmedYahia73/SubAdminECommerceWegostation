@@ -117,7 +117,9 @@ export const checkPermission = (moduleName?: string, requiredAction?: string | s
 
       if (requiredAction) {
         const requiredList = Array.isArray(requiredAction) ? requiredAction : [requiredAction];
-        const hasAction = requiredList.some((action) => allowedActions.includes(action));
+        // Support "create" as a backward-compatible alias for "add" (for existing seeded roles)
+        const expandedRequired = requiredList.flatMap((a) => (a === "add" ? ["add", "create"] : [a]));
+        const hasAction = expandedRequired.some((action) => allowedActions.includes(action));
         if (!hasAction) {
           throw new ForbiddenError(
             `Access denied: You do not have permission to perform '${requiredList.join(" / ")}' on ${moduleName}`
