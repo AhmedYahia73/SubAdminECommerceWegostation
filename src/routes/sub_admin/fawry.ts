@@ -2,19 +2,19 @@ import { Router } from "express";
 import { getFawry, createOrUpdateFawry } from "../../controllers/sub_admin/fawry";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import { createUpdateFawrySchema } from "../../validators/sub_admin/fawry";
 import { uploadSingleImage } from "../../middlewares/upload";
 
 const router = Router();
 
 // 1. View Fawry Configuration
-router.get("/", checkOnlyAdmin(), catchAsync(getFawry));
+router.get("/", checkPermission("fawry", "view"), catchAsync(getFawry));
 
 // 2. Create or Update Fawry Configuration (Supports POST and PUT)
 router.post(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("fawry", "edit"),
   uploadSingleImage("logo"),
   validate(createUpdateFawrySchema),
   catchAsync(createOrUpdateFawry)
@@ -22,7 +22,7 @@ router.post(
 
 router.put(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("fawry", "edit"),
   uploadSingleImage("logo"),
   validate(createUpdateFawrySchema),
   catchAsync(createOrUpdateFawry)

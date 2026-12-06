@@ -10,7 +10,7 @@ import {
 } from "../../controllers/sub_admin/addresses";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   getAllAddressesSchema,
   createAddressSchema,
@@ -21,14 +21,14 @@ import { bulkDeleteSchema } from "../../validators/sub_admin/common";
 
 const router = Router();
 
-router.post("/bulk-delete", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteAddresses));
-router.delete("/bulk", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteAddresses));
+router.post("/bulk-delete", checkPermission("addresses", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteAddresses));
+router.delete("/bulk", checkPermission("addresses", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteAddresses));
 
-router.get("/", checkOnlyAdmin(), validate(getAllAddressesSchema), catchAsync(getAllAddresses));
-router.get("/lists", checkOnlyAdmin(), catchAsync(getAddressLists));
-router.get("/:id", checkOnlyAdmin(), validate(addressIdParamSchema), catchAsync(getAddressById));
-router.post("/", checkOnlyAdmin(), validate(createAddressSchema), catchAsync(createAddress));
-router.put("/:id", checkOnlyAdmin(), validate(updateAddressSchema), catchAsync(updateAddress));
-router.delete("/:id", checkOnlyAdmin(), validate(addressIdParamSchema), catchAsync(deleteAddress));
+router.get("/", checkPermission("addresses", "view"), validate(getAllAddressesSchema), catchAsync(getAllAddresses));
+router.get("/lists", checkPermission("addresses", ["view", "add", "edit"]), catchAsync(getAddressLists));
+router.get("/:id", checkPermission("addresses", "view"), validate(addressIdParamSchema), catchAsync(getAddressById));
+router.post("/", checkPermission("addresses", "add"), validate(createAddressSchema), catchAsync(createAddress));
+router.put("/:id", checkPermission("addresses", "edit"), validate(updateAddressSchema), catchAsync(updateAddress));
+router.delete("/:id", checkPermission("addresses", "delete"), validate(addressIdParamSchema), catchAsync(deleteAddress));
 
 export default router;

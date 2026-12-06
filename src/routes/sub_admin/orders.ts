@@ -18,7 +18,7 @@ import {
 } from "../../controllers/sub_admin/orders";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   getOrderByIdSchema,
   getOrderListsQuerySchema,
@@ -30,78 +30,78 @@ import {
 
 const router = Router();
 
-router.get("/", checkOnlyAdmin(), validate(getOrdersQuerySchema), catchAsync(getAllOrders));
+router.get("/", checkPermission("orders", "view"), validate(getOrdersQuerySchema), catchAsync(getAllOrders));
 router.get(
   "/lists",
-  checkOnlyAdmin(),
+  checkPermission("orders", ["view", "edit"]),
   validate(getOrderListsQuerySchema),
   catchAsync(getOrderLists)
 );
-router.get("/counts", checkOnlyAdmin(), catchAsync(getOrderStatusCounts));
+router.get("/counts", checkPermission("orders", "view"), catchAsync(getOrderStatusCounts));
 router.get(
   "/pending",
-  checkOnlyAdmin(),
+  checkPermission("orders", "view"),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getPendingOrders)
 );
 router.get(
   "/confirmed",
-  checkOnlyAdmin(),
+  checkPermission("orders", "view"),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getConfirmedOrders)
 );
 router.get(
   "/approve",
-  checkOnlyAdmin(),
+  checkPermission("orders", "view"),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getApprovedOrders)
 );
 router.get(
   "/reject",
-  checkOnlyAdmin(),
+  checkPermission("orders", "view"),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getRejectedOrders)
 );
 router.get(
   "/canceled",
-  checkOnlyAdmin(),
+  checkPermission("orders", "view"),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getCanceledOrders)
 );
 router.get(
   "/returned",
-  checkOnlyAdmin(),
+  checkPermission("orders", "view"),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getReturnedOrders)
 );
 router.get(
   "/out_for_deliver",
-  checkOnlyAdmin(),
+  checkPermission("orders", "view"),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getOutForDeliverOrders)
 );
 router.get(
   "/delivered",
-  checkOnlyAdmin(),
+  checkPermission("orders", "view"),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getDeliveredOrders)
 );
 router.get(
   "/rated",
-  checkOnlyAdmin(),
+  checkPermission("orders", "view"),
   validate(getOrdersQuerySchema),
   catchAsync(getRatedOrders)
 );
-router.get("/:id", checkOnlyAdmin(), validate(getOrderByIdSchema), catchAsync(getOrderById));
+router.get("/:id", checkPermission("orders", "view"), validate(getOrderByIdSchema), catchAsync(getOrderById));
 router.patch(
   "/:id/status",
-  checkOnlyAdmin(),
+  checkPermission("orders", "edit"),
   validate(updateOrderStatusSchema),
   catchAsync(updateOrderStatus)
 );
 router.patch(
   "/:id/shiping-status",
-  checkOnlyAdmin(),
+  checkPermission("orders", "edit"),
   validate(updateOrderShippingStatusSchema),
   catchAsync(updateOrderShippingStatus)
 );

@@ -12,7 +12,7 @@ import {
 } from "../../controllers/sub_admin/admins";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   createAdminSchema,
   updateAdminSchema,
@@ -27,18 +27,18 @@ const router = Router();
 router.post("/login", validate(adminLoginSchema), catchAsync(loginTenantAdmin));
 
 // Bulk delete operations (MUST precede /:id)
-router.post("/bulk-delete", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteAdmins));
-router.delete("/bulk", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteAdmins));
+router.post("/bulk-delete", checkPermission("admins", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteAdmins));
+router.delete("/bulk", checkPermission("admins", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteAdmins));
 
 // Query operations
-router.get("/", checkOnlyAdmin(), catchAsync(getAllAdmins));
-router.get("/lists", checkOnlyAdmin(), catchAsync(getAdminsLists));
-router.get("/select", checkOnlyAdmin(), catchAsync(getAdminsSelection));
+router.get("/", checkPermission("admins", "view"), catchAsync(getAllAdmins));
+router.get("/lists", checkPermission("admins", ["view", "add", "edit"]), catchAsync(getAdminsLists));
+router.get("/select", checkPermission("admins", ["view", "add", "edit"]), catchAsync(getAdminsSelection));
 
 // CRUD operations
-router.get("/:id", checkOnlyAdmin(), validate(adminIdParamSchema), catchAsync(getAdminById));
-router.post("/", checkOnlyAdmin(), validate(createAdminSchema), catchAsync(createAdmin));
-router.put("/:id", checkOnlyAdmin(), validate(updateAdminSchema), catchAsync(updateAdmin));
-router.delete("/:id", checkOnlyAdmin(), validate(adminIdParamSchema), catchAsync(deleteAdmin));
+router.get("/:id", checkPermission("admins", "view"), validate(adminIdParamSchema), catchAsync(getAdminById));
+router.post("/", checkPermission("admins", "add"), validate(createAdminSchema), catchAsync(createAdmin));
+router.put("/:id", checkPermission("admins", "edit"), validate(updateAdminSchema), catchAsync(updateAdmin));
+router.delete("/:id", checkPermission("admins", "delete"), validate(adminIdParamSchema), catchAsync(deleteAdmin));
 
 export default router;

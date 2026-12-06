@@ -11,7 +11,7 @@ import {
 } from "../../controllers/sub_admin/bundles";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   createBundleSchema,
   updateBundleSchema,
@@ -27,15 +27,15 @@ const bundleUpload = uploadFieldsImages([
   { name: "gallery", maxCount: 10 },
 ]);
 
-router.post("/bulk-delete", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteBundles));
-router.delete("/bulk", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteBundles));
+router.post("/bulk-delete", checkPermission("bundles", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteBundles));
+router.delete("/bulk", checkPermission("bundles", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteBundles));
 
-router.get("/", checkOnlyAdmin(), catchAsync(getAllBundles));
-router.get("/lists", checkOnlyAdmin(), catchAsync(getBundleLists));
-router.get("/select", checkOnlyAdmin(), catchAsync(getBundlesSelection));
-router.get("/:id", checkOnlyAdmin(), validate(bundleIdParamSchema), catchAsync(getBundleById));
-router.post("/", checkOnlyAdmin(), bundleUpload, validate(createBundleSchema), catchAsync(createBundle));
-router.put("/:id", checkOnlyAdmin(), bundleUpload, validate(updateBundleSchema), catchAsync(updateBundle));
-router.delete("/:id", checkOnlyAdmin(), validate(bundleIdParamSchema), catchAsync(deleteBundle));
+router.get("/", checkPermission("bundles", "view"), catchAsync(getAllBundles));
+router.get("/lists", checkPermission("bundles", ["view", "add", "edit"]), catchAsync(getBundleLists));
+router.get("/select", checkPermission("bundles", ["view", "add", "edit"]), catchAsync(getBundlesSelection));
+router.get("/:id", checkPermission("bundles", "view"), validate(bundleIdParamSchema), catchAsync(getBundleById));
+router.post("/", checkPermission("bundles", "add"), bundleUpload, validate(createBundleSchema), catchAsync(createBundle));
+router.put("/:id", checkPermission("bundles", "edit"), bundleUpload, validate(updateBundleSchema), catchAsync(updateBundle));
+router.delete("/:id", checkPermission("bundles", "delete"), validate(bundleIdParamSchema), catchAsync(deleteBundle));
 
 export default router;

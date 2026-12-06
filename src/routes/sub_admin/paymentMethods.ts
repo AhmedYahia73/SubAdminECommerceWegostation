@@ -10,7 +10,7 @@ import {
 } from "../../controllers/sub_admin/paymentMethods";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   createPaymentMethodSchema,
   updatePaymentMethodSchema,
@@ -21,14 +21,14 @@ import { uploadSingleImage } from "../../middlewares/upload";
 
 const router = Router();
 
-router.post("/bulk-delete", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeletePaymentMethods));
-router.delete("/bulk", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeletePaymentMethods));
+router.post("/bulk-delete", checkPermission("payment_methods", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeletePaymentMethods));
+router.delete("/bulk", checkPermission("payment_methods", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeletePaymentMethods));
 
-router.get("/", checkOnlyAdmin(), catchAsync(getAllPaymentMethods));
-router.get("/select", checkOnlyAdmin(), catchAsync(getPaymentMethodsSelection));
-router.get("/:id", checkOnlyAdmin(), validate(paymentMethodIdParamSchema), catchAsync(getPaymentMethodById));
-router.post("/", checkOnlyAdmin(), uploadSingleImage("icon"), validate(createPaymentMethodSchema), catchAsync(createPaymentMethod));
-router.put("/:id", checkOnlyAdmin(), uploadSingleImage("icon"), validate(updatePaymentMethodSchema), catchAsync(updatePaymentMethod));
-router.delete("/:id", checkOnlyAdmin(), validate(paymentMethodIdParamSchema), catchAsync(deletePaymentMethod));
+router.get("/", checkPermission("payment_methods", "view"), catchAsync(getAllPaymentMethods));
+router.get("/select", checkPermission("payment_methods", ["view", "add", "edit"]), catchAsync(getPaymentMethodsSelection));
+router.get("/:id", checkPermission("payment_methods", "view"), validate(paymentMethodIdParamSchema), catchAsync(getPaymentMethodById));
+router.post("/", checkPermission("payment_methods", "add"), uploadSingleImage("icon"), validate(createPaymentMethodSchema), catchAsync(createPaymentMethod));
+router.put("/:id", checkPermission("payment_methods", "edit"), uploadSingleImage("icon"), validate(updatePaymentMethodSchema), catchAsync(updatePaymentMethod));
+router.delete("/:id", checkPermission("payment_methods", "delete"), validate(paymentMethodIdParamSchema), catchAsync(deletePaymentMethod));
 
 export default router;

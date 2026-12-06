@@ -1,10 +1,11 @@
 import { Request, Response } from "express";
-import { admins, roles } from "../../models/schema";
+import { admins, roles, permissions } from "../../models/schema";
 import { eq, or } from "drizzle-orm";
 import bcrypt from "bcrypt";
 import { NotFound, UnauthorizedError, BadRequest, ForbiddenError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { generateAdminToken } from "../../utils/auth";
+import { parseActions } from "../../utils/permissions";
 import { extractSubdomain, findTenantBySubdomain, getTenantDb, isSubscriptionActive } from "../../models/tenantDb";
 import { getTenantUpgradeStatus } from "../../services/orderLimitService";
 
@@ -123,6 +124,18 @@ export async function login(req: Request, res: Response) {
 
   const { upgrade, blocked_to_upgrade } = await getTenantUpgradeStatus(req.tenant);
 
+  // Fetch role permissions if role_id is assigned (empty role_id grants full access)
+  const rolePerms =
+    admin.role_id && admin.role_id.trim() !== ""
+      ? await db.select().from(permissions).where(eq(permissions.role_id, admin.role_id))
+      : [];
+
+  const formattedPermissions = rolePerms.map((p) => ({
+    id: p.id,
+    permission: p.permission,
+    actions: parseActions(p.actions),
+  }));
+
   return SuccessResponse(
     res,
     {
@@ -130,6 +143,7 @@ export async function login(req: Request, res: Response) {
       token,
       upgrade,
       blocked_to_upgrade,
+      permissions: formattedPermissions,
       admin: {
         id: admin.id,
         name: admin.name,
@@ -138,6 +152,7 @@ export async function login(req: Request, res: Response) {
         role_id: admin.role_id,
         role_name: admin.role_name,
         status: admin.status,
+        permissions: formattedPermissions,
       },
     },
     200

@@ -5,25 +5,25 @@ import {
 } from "../../controllers/sub_admin/termsConditions";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import { upsertTermsConditionsSchema } from "../../validators/sub_admin/termsConditions";
 
 const router = Router();
 
 // 1. Fetch Terms & Conditions
-router.get("/", checkOnlyAdmin(), catchAsync(getTermsConditions));
+router.get("/", checkPermission("terms_conditions", "view"), catchAsync(getTermsConditions));
 
 // 2. Create (if empty) or Update (if exists) Terms & Conditions (Supports POST and PUT)
 router.post(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("terms_conditions", "edit"),
   validate(upsertTermsConditionsSchema),
   catchAsync(createOrUpdateTermsConditions)
 );
 
 router.put(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("terms_conditions", "edit"),
   validate(upsertTermsConditionsSchema),
   catchAsync(createOrUpdateTermsConditions)
 );

@@ -10,7 +10,7 @@ import {
 } from "../../controllers/sub_admin/customers";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   createCustomerSchema,
   updateCustomerSchema,
@@ -21,14 +21,14 @@ import { uploadSingleImage } from "../../middlewares/upload";
 
 const router = Router();
 
-router.post("/bulk-delete", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteCustomers));
-router.delete("/bulk", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteCustomers));
+router.post("/bulk-delete", checkPermission("customers", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteCustomers));
+router.delete("/bulk", checkPermission("customers", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteCustomers));
 
-router.get("/", checkOnlyAdmin(), catchAsync(getAllCustomers));
-router.get("/select", checkOnlyAdmin(), catchAsync(getCustomersSelection));
-router.get("/:id", checkOnlyAdmin(), validate(customerIdParamSchema), catchAsync(getCustomerById));
-router.post("/", checkOnlyAdmin(), uploadSingleImage("image"), validate(createCustomerSchema), catchAsync(createCustomer));
-router.put("/:id", checkOnlyAdmin(), uploadSingleImage("image"), validate(updateCustomerSchema), catchAsync(updateCustomer));
-router.delete("/:id", checkOnlyAdmin(), validate(customerIdParamSchema), catchAsync(deleteCustomer));
+router.get("/", checkPermission("customers", "view"), catchAsync(getAllCustomers));
+router.get("/select", checkPermission("customers", ["view", "add", "edit"]), catchAsync(getCustomersSelection));
+router.get("/:id", checkPermission("customers", "view"), validate(customerIdParamSchema), catchAsync(getCustomerById));
+router.post("/", checkPermission("customers", "add"), uploadSingleImage("image"), validate(createCustomerSchema), catchAsync(createCustomer));
+router.put("/:id", checkPermission("customers", "edit"), uploadSingleImage("image"), validate(updateCustomerSchema), catchAsync(updateCustomer));
+router.delete("/:id", checkPermission("customers", "delete"), validate(customerIdParamSchema), catchAsync(deleteCustomer));
 
 export default router;

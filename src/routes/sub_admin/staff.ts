@@ -11,7 +11,7 @@ import {
 } from "../../controllers/sub_admin/staff";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   createStaffSchema,
   updateStaffSchema,
@@ -21,15 +21,15 @@ import { bulkDeleteSchema } from "../../validators/sub_admin/common";
 
 const router = Router();
 
-router.post("/bulk-delete", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteStaff));
-router.delete("/bulk", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteStaff));
+router.post("/bulk-delete", checkPermission("staff", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteStaff));
+router.delete("/bulk", checkPermission("staff", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteStaff));
 
-router.get("/", checkOnlyAdmin(), catchAsync(getAllStaff));
-router.get("/lists", checkOnlyAdmin(), catchAsync(getStaffLists));
-router.get("/select", checkOnlyAdmin(), catchAsync(getStaffSelection));
-router.get("/:id", checkOnlyAdmin(), validate(staffIdParamSchema), catchAsync(getStaffById));
-router.post("/", checkOnlyAdmin(), validate(createStaffSchema), catchAsync(createStaff));
-router.put("/:id", checkOnlyAdmin(), validate(updateStaffSchema), catchAsync(updateStaff));
-router.delete("/:id", checkOnlyAdmin(), validate(staffIdParamSchema), catchAsync(deleteStaff));
+router.get("/", checkPermission("staff", "view"), catchAsync(getAllStaff));
+router.get("/lists", checkPermission("staff", ["view", "add", "edit"]), catchAsync(getStaffLists));
+router.get("/select", checkPermission("staff", ["view", "add", "edit"]), catchAsync(getStaffSelection));
+router.get("/:id", checkPermission("staff", "view"), validate(staffIdParamSchema), catchAsync(getStaffById));
+router.post("/", checkPermission("staff", "add"), validate(createStaffSchema), catchAsync(createStaff));
+router.put("/:id", checkPermission("staff", "edit"), validate(updateStaffSchema), catchAsync(updateStaff));
+router.delete("/:id", checkPermission("staff", "delete"), validate(staffIdParamSchema), catchAsync(deleteStaff));
 
 export default router;

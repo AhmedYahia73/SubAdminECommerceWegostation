@@ -7,7 +7,7 @@ import {
 } from "../../controllers/sub_admin/contacts";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   getContactsQuerySchema,
   contactIdParamSchema,
@@ -18,25 +18,25 @@ const router = Router();
 
 router.get(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("contacts", "view"),
   validate(getContactsQuerySchema),
   catchAsync(getAllContacts)
 );
 router.get(
   "/:id",
-  checkOnlyAdmin(),
+  checkPermission("contacts", "view"),
   validate(contactIdParamSchema),
   catchAsync(getContactById)
 );
 router.delete(
   "/:id",
-  checkOnlyAdmin(),
+  checkPermission("contacts", "delete"),
   validate(contactIdParamSchema),
   catchAsync(deleteContact)
 );
 router.delete(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("contacts", "delete"),
   validate(deleteContactsSchema),
   catchAsync(deleteContacts)
 );

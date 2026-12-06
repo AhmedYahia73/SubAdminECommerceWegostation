@@ -9,7 +9,7 @@ import {
 } from "../../controllers/sub_admin/customDomains";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   assignCustomDomainSchema,
   customDomainIdParamSchema,
@@ -17,29 +17,29 @@ import {
 
 const router = Router();
 
-router.get("/server-info", checkOnlyAdmin(), catchAsync(getServerDnsInfoHandler));
-router.get("/", checkOnlyAdmin(), catchAsync(listCustomDomainsHandler));
+router.get("/server-info", checkPermission("custom_domains", "view"), catchAsync(getServerDnsInfoHandler));
+router.get("/", checkPermission("custom_domains", "view"), catchAsync(listCustomDomainsHandler));
 router.post(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("custom_domains", "add"),
   validate(assignCustomDomainSchema),
   catchAsync(assignCustomDomainHandler)
 );
 router.delete(
   "/:id",
-  checkOnlyAdmin(),
+  checkPermission("custom_domains", "delete"),
   validate(customDomainIdParamSchema),
   catchAsync(removeCustomDomainHandler)
 );
 router.post(
   "/:id/verify-dns",
-  checkOnlyAdmin(),
+  checkPermission("custom_domains", "edit"),
   validate(customDomainIdParamSchema),
   catchAsync(verifyCustomDomainDnsHandler)
 );
 router.post(
   "/:id/ssl",
-  checkOnlyAdmin(),
+  checkPermission("custom_domains", "edit"),
   validate(customDomainIdParamSchema),
   catchAsync(installCustomDomainSslHandler)
 );

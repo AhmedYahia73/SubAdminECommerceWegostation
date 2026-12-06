@@ -10,7 +10,7 @@ import {
 } from "../../controllers/sub_admin/warranties";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   createWarrantySchema,
   updateWarrantySchema,
@@ -21,14 +21,14 @@ import { uploadSingleImage } from "../../middlewares/upload";
 
 const router = Router();
 
-router.post("/bulk-delete", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteWarranties));
-router.delete("/bulk", checkOnlyAdmin(), validate(bulkDeleteSchema), catchAsync(bulkDeleteWarranties));
+router.post("/bulk-delete", checkPermission("warranties", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteWarranties));
+router.delete("/bulk", checkPermission("warranties", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteWarranties));
 
-router.get("/", checkOnlyAdmin(), catchAsync(getAllWarranties));
-router.get("/select", checkOnlyAdmin(), catchAsync(getWarrantiesSelection));
-router.get("/:id", checkOnlyAdmin(), validate(warrantyIdParamSchema), catchAsync(getWarrantyById));
-router.post("/", checkOnlyAdmin(), uploadSingleImage("logo"), validate(createWarrantySchema), catchAsync(createWarranty));
-router.put("/:id", checkOnlyAdmin(), uploadSingleImage("logo"), validate(updateWarrantySchema), catchAsync(updateWarranty));
-router.delete("/:id", checkOnlyAdmin(), validate(warrantyIdParamSchema), catchAsync(deleteWarranty));
+router.get("/", checkPermission("warranties", "view"), catchAsync(getAllWarranties));
+router.get("/select", checkPermission("warranties", ["view", "add", "edit"]), catchAsync(getWarrantiesSelection));
+router.get("/:id", checkPermission("warranties", "view"), validate(warrantyIdParamSchema), catchAsync(getWarrantyById));
+router.post("/", checkPermission("warranties", "add"), uploadSingleImage("logo"), validate(createWarrantySchema), catchAsync(createWarranty));
+router.put("/:id", checkPermission("warranties", "edit"), uploadSingleImage("logo"), validate(updateWarrantySchema), catchAsync(updateWarranty));
+router.delete("/:id", checkPermission("warranties", "delete"), validate(warrantyIdParamSchema), catchAsync(deleteWarranty));
 
 export default router;

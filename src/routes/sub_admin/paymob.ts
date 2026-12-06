@@ -2,7 +2,7 @@ import { Router } from "express";
 import { getPaymob, createOrUpdatePaymob } from "../../controllers/sub_admin/paymob";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import { createUpdatePaymobSchema } from "../../validators/sub_admin/paymob";
 import { uploadFieldsImages } from "../../middlewares/upload";
 
@@ -13,12 +13,12 @@ const uploadPaymobLogos = uploadFieldsImages([
 ]);
 
 // 1. View Paymob Configuration
-router.get("/", checkOnlyAdmin(), catchAsync(getPaymob));
+router.get("/", checkPermission("paymob", "view"), catchAsync(getPaymob));
 
 // 2. Create or Update Paymob Configuration (Supports POST and PUT)
 router.post(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("paymob", "edit"),
   uploadPaymobLogos,
   validate(createUpdatePaymobSchema),
   catchAsync(createOrUpdatePaymob)
@@ -26,7 +26,7 @@ router.post(
 
 router.put(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("paymob", "edit"),
   uploadPaymobLogos,
   validate(createUpdatePaymobSchema),
   catchAsync(createOrUpdatePaymob)

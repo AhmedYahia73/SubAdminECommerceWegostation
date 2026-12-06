@@ -444,8 +444,14 @@ export async function getUserProductById(req: Request, res: Response) {
       tax_id: products.tax_id,
       discount_id: products.discount_id,
       flash_discount_id: products.flash_discount_id,
+      warrantly_note: products.warrantly_note,
+      warranty_id: warranties.id,
+      warranty_text: warranties.text,
+      warranty_period: warranties.period,
+      warranty_logo: warranties.logo,
     })
     .from(products)
+    .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
     .where(and(eq(products.id, id), eq(products.published, true)))
     .limit(1);
 
@@ -559,6 +565,15 @@ export async function getUserProductById(req: Request, res: Response) {
         ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
         ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
         can_review: canReview,
+        warrantly_note: p.warrantly_note,
+        warranty: p.warranty_id
+          ? {
+              id: p.warranty_id,
+              text: getLocalizedText(p.warranty_text, lang),
+              period: p.warranty_period,
+              logo: p.warranty_logo,
+            }
+          : null,
         ...pricing,
         price_tiers: productPriceTiersFormatted,
         variants: formattedVariants,

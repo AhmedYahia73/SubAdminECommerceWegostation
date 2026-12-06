@@ -5,23 +5,11 @@ import { randomUUID } from "crypto";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { parseActions, SUB_ADMIN_PERMISSIONS } from "../../utils/permissions";
 import {
   deleteRolesWithDependencies,
   shouldDeleteChildren,
 } from "../../services/cascadeDeleteService";
-
-function parseActions(actions: any): string[] {
-  if (Array.isArray(actions)) return actions;
-  if (typeof actions === "string") {
-    try {
-      const parsed = JSON.parse(actions);
-      if (Array.isArray(parsed)) return parsed;
-    } catch {
-      return [actions];
-    }
-  }
-  return [];
-}
 
 // 1. Get All Roles with their Permissions (Paginated)
 export async function getAllRoles(req: Request, res: Response) {
@@ -85,6 +73,11 @@ export async function getRolesSelection(req: Request, res: Response) {
     .from(roles);
 
   return SuccessResponse(res, { roles: list }, 200);
+}
+
+// 2b. Get Available Sub-Admin Permissions & Actions Selection
+export async function getPermissionsSelection(_req: Request, res: Response) {
+  return SuccessResponse(res, { permissions: SUB_ADMIN_PERMISSIONS }, 200);
 }
 
 // 3. Get Role By ID with its Permissions

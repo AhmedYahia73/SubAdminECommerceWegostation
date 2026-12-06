@@ -7,7 +7,7 @@ import {
 } from "../../controllers/sub_admin/notifications";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   getNotificationsQuerySchema,
   notificationIdParamSchema,
@@ -18,20 +18,20 @@ const router = Router();
 
 router.get(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("notifications", "view"),
   validate(getNotificationsQuerySchema),
   catchAsync(getAllNotifications)
 );
-router.patch("/read-all", checkOnlyAdmin(), catchAsync(markAllNotificationsRead));
+router.patch("/read-all", checkPermission("notifications", "edit"), catchAsync(markAllNotificationsRead));
 router.delete(
   "/:id",
-  checkOnlyAdmin(),
+  checkPermission("notifications", "delete"),
   validate(notificationIdParamSchema),
   catchAsync(deleteNotification)
 );
 router.delete(
   "/",
-  checkOnlyAdmin(),
+  checkPermission("notifications", "delete"),
   validate(deleteNotificationsSchema),
   catchAsync(deleteNotifications)
 );

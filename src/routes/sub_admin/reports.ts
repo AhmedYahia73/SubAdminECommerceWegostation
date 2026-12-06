@@ -8,7 +8,7 @@ import {
 } from "../../controllers/sub_admin/reports";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkOnlyAdmin } from "../../middlewares/checkpermission";
+import { checkPermission } from "../../middlewares/checkpermission";
 import {
   getPaymentMethodSalesReportQuerySchema,
   getReportCategoriesSelectionQuerySchema,
@@ -21,35 +21,35 @@ const router = Router();
 
 router.get(
   "/sales_product",
-  checkOnlyAdmin(),
+  checkPermission("reports", "view"),
   validate(getSalesProductReportQuerySchema),
   catchAsync(getSalesProductReport)
 );
 
 router.get(
   "/categories",
-  checkOnlyAdmin(),
+  checkPermission("reports", "view"),
   validate(getReportCategoriesSelectionQuerySchema),
   catchAsync(getReportCategoriesSelection)
 );
 
 router.get(
   "/sales_product/variants",
-  checkOnlyAdmin(),
+  checkPermission("reports", "view"),
   validate(getSalesProductVariantsReportQuerySchema),
   catchAsync(getSalesProductVariantsReport)
 );
 
 router.get(
   "/payment_method_sales",
-  checkOnlyAdmin(),
+  checkPermission("reports", "view"),
   validate(getPaymentMethodSalesReportQuerySchema),
   catchAsync(getPaymentMethodSalesReport)
 );
 
 router.get(
   "/sales",
-  checkOnlyAdmin(),
+  checkPermission("reports", "view"),
   validate(getSalesReportQuerySchema),
   catchAsync(getSalesReport)
 );
