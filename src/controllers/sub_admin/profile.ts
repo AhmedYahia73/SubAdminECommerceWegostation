@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 import { and, eq, ne } from "drizzle-orm";
 import bcrypt from "bcrypt";
 import { admins, roles } from "../../models/schema";
+import { centralDb } from "../../models/centralDb";
+import { users } from "../../models/central/users";
 import { ConflictError, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 
@@ -21,6 +23,26 @@ const adminProfileSelect = {
 export async function getAdminProfile(req: Request, res: Response) {
   const db = req.db;
   const adminId = req.user!.id;
+
+  if (req.tenant && req.tenant.id === adminId) {
+    return SuccessResponse(
+      res,
+      {
+        admin: {
+          id: req.tenant.id,
+          name: req.tenant.name,
+          email: req.tenant.email,
+          phone: req.tenant.phone,
+          role_id: null,
+          role_name: null,
+          status: true,
+          createdAt: req.tenant.createdAt,
+          updatedAt: req.tenant.updatedAt,
+        },
+      },
+      200
+    );
+  }
 
   const [admin] = await db
     .select(adminProfileSelect)
@@ -46,6 +68,77 @@ export async function updateAdminProfile(req: Request, res: Response) {
     phone?: string;
     password?: string;
   };
+
+  if (req.tenant && req.tenant.id === adminId) {
+    const trimmedName = name?.trim();
+    const trimmedEmail = email?.trim();
+    const trimmedPhone = phone?.trim();
+
+    if (trimmedEmail && trimmedEmail !== req.tenant.email) {
+      const [emailTaken] = await centralDb
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.email, trimmedEmail), ne(users.id, adminId)))
+        .limit(1);
+
+      if (emailTaken) {
+        throw new ConflictError("Email already in use by another user");
+      }
+    }
+
+    if (trimmedPhone && trimmedPhone !== req.tenant.phone) {
+      const [phoneTaken] = await centralDb
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.phone, trimmedPhone), ne(users.id, adminId)))
+        .limit(1);
+
+      if (phoneTaken) {
+        throw new ConflictError("Phone number already in use by another user");
+      }
+    }
+
+    const updateData: Partial<typeof users.$inferInsert> = {};
+    if (trimmedName !== undefined) updateData.name = trimmedName;
+    if (trimmedEmail !== undefined) updateData.email = trimmedEmail;
+    if (trimmedPhone !== undefined) updateData.phone = trimmedPhone;
+    if (password !== undefined && password !== "") {
+      updateData.password = await bcrypt.hash(password, 10);
+    }
+
+    if (Object.keys(updateData).length > 0) {
+      await centralDb.update(users).set(updateData).where(eq(users.id, adminId));
+    }
+
+    const [updatedUser] = await centralDb
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        phone: users.phone,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+      })
+      .from(users)
+      .where(eq(users.id, adminId))
+      .limit(1);
+
+    return SuccessResponse(
+      res,
+      {
+        message: "Profile updated successfully",
+        admin: updatedUser
+          ? {
+              ...updatedUser,
+              role_id: null,
+              role_name: null,
+              status: true,
+            }
+          : null,
+      },
+      200
+    );
+  }
 
   const [existing] = await db
     .select()

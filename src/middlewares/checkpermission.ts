@@ -34,6 +34,26 @@ async function authenticateAdmin(req: Request) {
     throw new UnauthorizedError("Tenant database connection not initialized");
   }
 
+  // Central schema `users` (tenant owner / subAdmin) has full access (equivalent to empty role_id)
+  if (req.tenant && req.tenant.id === userId) {
+    req.user = {
+      id: req.tenant.id,
+      name: req.tenant.name,
+      email: req.tenant.email,
+      phone: req.tenant.phone,
+      role: "admin",
+    };
+
+    return {
+      id: req.tenant.id,
+      name: req.tenant.name,
+      email: req.tenant.email,
+      phone: req.tenant.phone,
+      role_id: null as string | null,
+      status: true,
+    };
+  }
+
   const adminRows = await req.db
     .select({
       id: admins.id,

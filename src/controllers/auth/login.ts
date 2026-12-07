@@ -78,7 +78,49 @@ export async function login(req: Request, res: Response) {
     throw new BadRequest("Password is required");
   }
 
-  // Query admin matching email OR phone in the tenant database
+  // 1. Check central schema `users` (tenant owner / subAdmin) first
+  const tenantUser = req.tenant;
+  const matchesTenantUser =
+    tenantUser &&
+    ((emailInput && tenantUser.email === emailInput) ||
+      (phoneInput && tenantUser.phone === phoneInput) ||
+      (generalInput &&
+        (tenantUser.email === generalInput || tenantUser.phone === generalInput)));
+
+  if (matchesTenantUser && (await bcrypt.compare(password, tenantUser.password))) {
+    const token = generateAdminToken({
+      id: tenantUser.id,
+      name: tenantUser.name,
+      email: tenantUser.email,
+      phone: tenantUser.phone,
+    });
+
+    const { upgrade, blocked_to_upgrade } = await getTenantUpgradeStatus(tenantUser);
+
+    return SuccessResponse(
+      res,
+      {
+        message: "Admin login successful",
+        token,
+        upgrade,
+        blocked_to_upgrade,
+        permissions: [],
+        admin: {
+          id: tenantUser.id,
+          name: tenantUser.name,
+          email: tenantUser.email,
+          phone: tenantUser.phone,
+          role_id: null,
+          role_name: null,
+          status: true,
+          permissions: [],
+        },
+      },
+      200
+    );
+  }
+
+  // 2. Otherwise, query admin matching email OR phone in the tenant database
   const adminRows = await db
     .select({
       id: admins.id,
