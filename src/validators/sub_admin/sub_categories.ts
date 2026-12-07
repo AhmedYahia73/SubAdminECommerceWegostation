@@ -6,7 +6,7 @@ export const createSubCategorySchema = z.object({
     name: z.record(z.string()).refine((obj) => Object.keys(obj).length > 0 && Object.values(obj)[0]?.trim().length > 0, {
       message: "At least the primary language name is required",
     }),
-    category_id: z.string({ required_error: "category_id is required" }).uuid("Invalid category_id"),
+    category_id: z.string().uuid("Invalid category_id").optional(),
     order_number: optionalIntSchema,
     featured: booleanSchema,
     banner: z.string().optional().nullable(),

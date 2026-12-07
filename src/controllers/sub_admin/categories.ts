@@ -18,14 +18,12 @@ export async function getAllCategories(req: Request, res: Response) {
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })
-    .from(categories)
-    .where(isNull(categories.category_id));
+    .from(categories);
   const total = Number(countResult?.total || 0);
 
   const list = await db
     .select()
     .from(categories)
-    .where(isNull(categories.category_id))
     .limit(limit)
     .offset(offset);
   
