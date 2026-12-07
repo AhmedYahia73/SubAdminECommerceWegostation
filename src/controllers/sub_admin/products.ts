@@ -467,8 +467,7 @@ export async function createProduct(req: Request, res: Response) {
     shipping_days,
     stock,
     price,
-    published,
-    seller_count,
+    published, 
     is_featured,
     recomm_products_ids,
     related_stock,
@@ -522,7 +521,7 @@ export async function createProduct(req: Request, res: Response) {
     stock: stock !== undefined ? Number(stock) : 0,
     price: price !== undefined ? String(price) : "0.00",
     published: published ?? true,
-    seller_count: Number(seller_count),
+    seller_count: 0,
     is_featured: Boolean(is_featured),
     recomm_products_ids: validatedRecommIds,
     related_stock: Boolean(related_stock),
@@ -584,7 +583,6 @@ export async function updateProduct(req: Request, res: Response) {
     stock,
     price,
     published,
-    seller_count,
     is_featured,
     recomm_products_ids,
     related_stock,
@@ -616,7 +614,6 @@ export async function updateProduct(req: Request, res: Response) {
   if (stock !== undefined) updateData.stock = Number(stock);
   if (price !== undefined) updateData.price = String(price);
   if (published !== undefined) updateData.published = published;
-  if (seller_count !== undefined) updateData.seller_count = Number(seller_count);
   if (is_featured !== undefined) updateData.is_featured = Boolean(is_featured);
   if (recomm_products_ids !== undefined) {
     updateData.recomm_products_ids = await validateRecommendedProductIds(db, recomm_products_ids, id);
