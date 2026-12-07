@@ -21,14 +21,28 @@ export const createUpdatePaymobSchema = z.object({
   body: z
     .object({
       name: multilingualNameSchema,
-      logo: z.string().min(1).optional(),
+      logo: z.preprocess(
+        (val) => {
+          if (val === undefined || val === null || val === "") return undefined;
+          if (typeof val === "string") return val.trim() || undefined;
+          return val;
+        },
+        z.string().min(1).optional()
+      ),
       api_key: z.string({ required_error: "API key is required" }).min(1, "API key is required"),
       iframe_id: optionalIdField,
       iframid: optionalIdField,
       integration_id: optionalIdField,
       wallet_integration_id: optionalIdField,
       wallet_name: multilingualNameSchema.optional().nullable(),
-      wallet_logo: z.string().min(1).optional().nullable(),
+      wallet_logo: z.preprocess(
+        (val) => {
+          if (val === undefined || val === null || val === "") return null;
+          if (typeof val === "string") return val.trim() || null;
+          return val;
+        },
+        z.string().min(1).nullable().optional()
+      ),
       wallet_status: z
         .preprocess((val) => {
           if (val === undefined || val === null) return val;
