@@ -9,6 +9,11 @@ export const booleanSchema = z.preprocess((val) => {
   return val;
 }, z.boolean({ required_error: "Boolean value is required", invalid_type_error: "Value must be a boolean" }));
 
+export const optionalIntSchema = z.preprocess(
+  (val) => (val === "" || val === null || val === undefined ? undefined : val),
+  z.coerce.number().int().optional()
+);
+
 export const bulkDeleteSchema = z.object({
   body: z.object({
     ids: z

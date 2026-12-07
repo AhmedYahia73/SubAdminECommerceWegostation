@@ -1,10 +1,5 @@
 import z from "zod";
-import { booleanSchema } from "./common";
-
-const optionalIntSchema = z.preprocess(
-  (val) => (val === "" || val === null || val === undefined ? undefined : val),
-  z.coerce.number().int().optional()
-);
+import { booleanSchema, optionalIntSchema } from "./common";
 
 export const createCategorySchema = z.object({
   body: z.object({
