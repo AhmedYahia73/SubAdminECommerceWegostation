@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.rateCustomerOrderSchema = exports.userOrderByIdSchema = exports.userOrdersQuerySchema = void 0;
+exports.rateCustomerOrderSchema = exports.trackOrderSchema = exports.userOrderByIdSchema = exports.userOrdersQuerySchema = void 0;
 const zod_1 = __importDefault(require("zod"));
 const dateStringSchema = zod_1.default
     .string()
@@ -30,6 +30,17 @@ exports.userOrdersQuerySchema = zod_1.default.object({
 exports.userOrderByIdSchema = zod_1.default.object({
     params: zod_1.default.object({
         id: zod_1.default.string({ required_error: "Order ID is required" }).uuid("Invalid order ID"),
+    }),
+    query: zod_1.default.object({
+        lang: zod_1.default.string().trim().min(1).optional(),
+    }),
+});
+exports.trackOrderSchema = zod_1.default.object({
+    params: zod_1.default.object({
+        order_number: zod_1.default
+            .string({ required_error: "order_number is required" })
+            .trim()
+            .min(1, "order_number is required"),
     }),
     query: zod_1.default.object({
         lang: zod_1.default.string().trim().min(1).optional(),

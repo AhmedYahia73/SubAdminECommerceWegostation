@@ -31,7 +31,7 @@ exports.getOrdersQuerySchema = zod_1.default.object({
     query: zod_1.default.object({
         ...orderFilterFields,
         status: zod_1.default
-            .enum(["pending", "approve", "reject", "canceled", "returned", "out_for_deliver", "delivered"])
+            .enum(["pending", "confirmed", "approve", "reject", "canceled", "returned", "out_for_deliver", "delivered"])
             .optional(),
     }),
 });
@@ -60,7 +60,7 @@ exports.updateOrderStatusSchema = zod_1.default.object({
     }),
     body: zod_1.default
         .object({
-        status: zod_1.default.enum(["pending", "approve", "reject", "faild", "canceled", "returned", "out_for_deliver", "delivered"], {
+        status: zod_1.default.enum(["pending", "confirmed", "approve", "reject", "faild", "canceled", "returned", "out_for_deliver", "delivered"], {
             required_error: "status is required",
         }),
         reject_reason: zod_1.default.string().trim().optional().nullable(),

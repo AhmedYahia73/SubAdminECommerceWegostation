@@ -7,5 +7,5 @@ const validation_1 = require("../../middlewares/validation");
 const checkpermission_1 = require("../../middlewares/checkpermission");
 const dashboard_2 = require("../../validators/sub_admin/dashboard");
 const router = (0, express_1.Router)();
-router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(dashboard_2.getDashboardStatsQuerySchema), (0, catchAsync_1.catchAsync)(dashboard_1.getDashboardStats));
+router.get("/", (0, checkpermission_1.checkPermission)("dashboard", "view"), (0, validation_1.validate)(dashboard_2.getDashboardStatsQuerySchema), (0, catchAsync_1.catchAsync)(dashboard_1.getDashboardStats));
 exports.default = router;

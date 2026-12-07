@@ -4,6 +4,9 @@ exports.getAllSections = getAllSections;
 exports.getSectionByIdentifier = getSectionByIdentifier;
 exports.upsertSection = upsertSection;
 const drizzle_orm_1 = require("drizzle-orm");
+const tenantDb_1 = require("../../models/tenantDb");
+const sections_1 = require("../../models/central/sections");
+const themes_1 = require("../../models/central/themes");
 const schema_1 = require("../../models/schema");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
@@ -112,40 +115,51 @@ function formatSection(row) {
         updatedAt: row.updatedAt,
     };
 }
-// 1. Fetch All Sections (Paginated, with optional ?name= or ?status= or ?type= filters)
+// 1. Fetch All Sections from Central Schema matching Tenant's first Theme (Paginated)
 async function getAllSections(req, res) {
     const db = req.db;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
     const nameFilter = typeof req.query.name === "string" ? req.query.name.trim() : undefined;
-    const typeFilter = typeof req.query.type === "string" ? req.query.type.trim() : undefined;
-    const statusFilter = typeof req.query.status === "string"
-        ? req.query.status === "true" || req.query.status === "1"
-        : undefined;
-    const conditions = [];
+    const [tenantTheme] = await db.select().from(schema_1.theme).limit(1);
+    if (!tenantTheme) {
+        return (0, response_1.SuccessResponse)(res, {
+            sections: [],
+            pagination: (0, pagination_1.buildPaginationMeta)(0, page, limit),
+        }, 200);
+    }
+    const conditions = [
+        (0, drizzle_orm_1.eq)(themes_1.centralThemes.name, tenantTheme.name),
+        (0, drizzle_orm_1.eq)(themes_1.centralThemes.status, true),
+        (0, drizzle_orm_1.eq)(sections_1.centralSections.status, true),
+    ];
     if (nameFilter) {
-        conditions.push((0, drizzle_orm_1.eq)(schema_1.sections.name, nameFilter));
+        conditions.push((0, drizzle_orm_1.eq)(sections_1.centralSections.name, nameFilter));
     }
-    if (typeFilter) {
-        conditions.push((0, drizzle_orm_1.eq)(schema_1.sections.type, typeFilter));
-    }
-    if (statusFilter !== undefined) {
-        conditions.push((0, drizzle_orm_1.eq)(schema_1.sections.status, statusFilter));
-    }
-    const whereClause = conditions.length > 0 ? (0, drizzle_orm_1.and)(...conditions) : undefined;
-    const [countResult] = await db
+    const whereClause = (0, drizzle_orm_1.and)(...conditions);
+    const [countResult] = await tenantDb_1.centralDb
         .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
-        .from(schema_1.sections)
+        .from(sections_1.centralSections)
+        .innerJoin(themes_1.centralThemes, (0, drizzle_orm_1.eq)(sections_1.centralSections.theme_id, themes_1.centralThemes.id))
         .where(whereClause);
     const total = Number(countResult?.total || 0);
-    const rows = await db
-        .select()
-        .from(schema_1.sections)
+    const rows = await tenantDb_1.centralDb
+        .select({
+        id: sections_1.centralSections.id,
+        name: sections_1.centralSections.name,
+        theme_id: sections_1.centralSections.theme_id,
+        theme_name: themes_1.centralThemes.name,
+        status: sections_1.centralSections.status,
+        createdAt: sections_1.centralSections.createdAt,
+        updatedAt: sections_1.centralSections.updatedAt,
+    })
+        .from(sections_1.centralSections)
+        .innerJoin(themes_1.centralThemes, (0, drizzle_orm_1.eq)(sections_1.centralSections.theme_id, themes_1.centralThemes.id))
         .where(whereClause)
-        .orderBy((0, drizzle_orm_1.asc)(schema_1.sections.order), (0, drizzle_orm_1.asc)(schema_1.sections.createdAt))
+        .orderBy((0, drizzle_orm_1.asc)(sections_1.centralSections.createdAt))
         .limit(limit)
         .offset(offset);
     return (0, response_1.SuccessResponse)(res, {
-        sections: rows.map(formatSection),
+        sections: rows,
         pagination: (0, pagination_1.buildPaginationMeta)(total, page, limit),
     }, 200);
 }

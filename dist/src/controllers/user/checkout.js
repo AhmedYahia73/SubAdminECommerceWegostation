@@ -10,10 +10,14 @@ const promises_1 = __importDefault(require("fs/promises"));
 const schema_1 = require("../../models/schema");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
+const localization_1 = require("../../utils/localization");
 const cartOwner_1 = require("../../utils/cartOwner");
 const pricing_1 = require("../../utils/pricing");
-const socket_1 = require("../../utils/socket");
+const bundleOrderService_1 = require("../../services/bundleOrderService");
+const cartSyncService_1 = require("../../services/cartSyncService");
 const orderLimitService_1 = require("../../services/orderLimitService");
+const orderConfirmationService_1 = require("../../services/orderConfirmationService");
+const orderNumber_1 = require("../../utils/orderNumber");
 const paymentGatewayService_1 = require("../../services/paymentGatewayService");
 const boostaService_1 = require("../../services/boostaService");
 async function cleanupUploadedFile(req) {
@@ -36,6 +40,9 @@ async function checkout(req, res) {
         if (!cart) {
             throw new Errors_1.BadRequest("Cart is empty");
         }
+        const previousFinalPrice = (0, pricing_1.round2)(Number(cart.final_price) || 0);
+        // Always sync cart items with live catalog prices, taxes, discounts, and stock before checkout
+        const syncResult = await (0, cartSyncService_1.syncCartWithLiveCatalog)(db, cart.id);
         const cartItems = await db
             .select()
             .from(schema_1.orderProduct)
@@ -43,7 +50,69 @@ async function checkout(req, res) {
         if (cartItems.length === 0) {
             throw new Errors_1.BadRequest("Cart is empty");
         }
-        const { payment_method, payment_method_id, receipt, shiping, shiping_price, address_id, address, customer_name, customer_phone, } = req.body;
+        if (syncResult.changed) {
+            const [updatedCart] = await db
+                .select({ final_price: schema_1.orderCart.final_price })
+                .from(schema_1.orderCart)
+                .where((0, drizzle_orm_1.eq)(schema_1.orderCart.id, cart.id))
+                .limit(1);
+            const newFinalPrice = (0, pricing_1.round2)(Number(updatedCart?.final_price) || 0);
+            throw new Errors_1.BadRequest(`Prices or availability have changed (previous total: ${previousFinalPrice.toFixed(2)}, new total: ${newFinalPrice.toFixed(2)}). Your cart has been updated; please refresh your cart and try checkout again.`);
+        }
+        const lang = (0, localization_1.extractLang)(req);
+        const stockDeductions = [];
+        for (const item of cartItems) {
+            if (item.bundle_id) {
+                const bundleCheck = await (0, bundleOrderService_1.validateAndPriceBundleOrder)(db, item.bundle_id, item.quantity, lang);
+                stockDeductions.push(...bundleCheck.deductions);
+                continue;
+            }
+            if (!item.product_id) {
+                throw new Errors_1.NotFound("Product not found");
+            }
+            const [product] = await db
+                .select({
+                id: schema_1.products.id,
+                name: schema_1.products.name,
+                stock: schema_1.products.stock,
+                related_stock: schema_1.products.related_stock,
+            })
+                .from(schema_1.products)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, item.product_id), (0, drizzle_orm_1.eq)(schema_1.products.published, true)))
+                .limit(1);
+            if (!product) {
+                throw new Errors_1.NotFound("Product not found");
+            }
+            const itemValueIds = (0, pricing_1.parseValueIds)(item.value_ids);
+            let variantId = null;
+            let variantQuantity = null;
+            if (itemValueIds.length > 0) {
+                const variant = await (0, pricing_1.findMatchingVariant)(db, item.product_id, itemValueIds);
+                if (!variant) {
+                    throw new Errors_1.NotFound("Product variant not found");
+                }
+                variantId = variant.id;
+                variantQuantity = variant.quantity;
+            }
+            const valueNames = await (0, bundleOrderService_1.getLocalizedValueNames)(db, itemValueIds, lang);
+            (0, pricing_1.assertProductStock)({
+                productName: product.name,
+                productStock: product.stock,
+                relatedStock: product.related_stock,
+                requestedQuantity: item.quantity,
+                variantQuantity,
+                valueNames,
+                lang,
+            });
+            if (product.related_stock) {
+                stockDeductions.push({
+                    productId: product.id,
+                    variantId,
+                    quantity: item.quantity,
+                });
+            }
+        }
+        const { payment_method, payment_method_id, receipt, shiping, shiping_price, address_id, address, customer_name, customer_phone, customer_whats_app, wallet_phone, } = req.body;
         // 1. Validate shipping & shiping_price
         const shippingEnabled = hasShippingValue(shiping);
         let resolvedShipping = null;
@@ -78,6 +147,7 @@ async function checkout(req, res) {
         let resolvedCustomerName = null;
         let resolvedCustomerPhone = null;
         let notificationCustomerName = "";
+        let notificationCustomerPhone = "";
         let gatewayCustomerEmail = null;
         let gatewayCustomerPhone = "";
         let gatewayAddressInfo = { city_id: "", zone_id: "" };
@@ -109,6 +179,7 @@ async function checkout(req, res) {
                 id: schema_1.customers.id,
                 name: schema_1.customers.name,
                 phone: schema_1.customers.phone,
+                whats_app: schema_1.customers.whats_app,
                 email: schema_1.customers.email,
             })
                 .from(schema_1.customers)
@@ -123,6 +194,7 @@ async function checkout(req, res) {
             resolvedCustomerName = null;
             resolvedCustomerPhone = null;
             notificationCustomerName = customerRow.name;
+            notificationCustomerPhone = customerRow.whats_app?.trim() || customerRow.phone;
             gatewayCustomerEmail = customerRow.email;
             gatewayCustomerPhone = customerRow.phone;
             gatewayAddressInfo = {
@@ -138,6 +210,7 @@ async function checkout(req, res) {
         else {
             const guestName = typeof customer_name === "string" ? customer_name.trim() : "";
             const guestPhone = typeof customer_phone === "string" ? customer_phone.trim() : "";
+            const guestWhatsApp = typeof customer_whats_app === "string" ? customer_whats_app.trim() : "";
             if (!guestName || !guestPhone) {
                 throw new Errors_1.BadRequest("customer_name and customer_phone are required for guest checkout");
             }
@@ -176,6 +249,7 @@ async function checkout(req, res) {
             resolvedCustomerName = guestName;
             resolvedCustomerPhone = guestPhone;
             notificationCustomerName = guestName;
+            notificationCustomerPhone = guestWhatsApp || guestPhone;
             gatewayCustomerPhone = guestPhone;
             gatewayAddressInfo = {
                 city_id: address.city_id,
@@ -203,11 +277,10 @@ async function checkout(req, res) {
         const totalTax = (0, pricing_1.round2)(itemsTax);
         const totalFinalPrice = (0, pricing_1.round2)(itemsFinalPrice + resolvedShippingPrice);
         // 5. Determine order status & initiate online payment gateway if applicable
+        // Online gateway orders stay "faild" until payment is confirmed via callback.
         const normalizedPaymentMethod = payment_method.trim();
         const gatewayName = (0, paymentGatewayService_1.resolveGatewayName)(normalizedPaymentMethod);
-        const orderStatus = normalizedPaymentMethodId ||
-            normalizedPaymentMethod.toLowerCase() === "cash" ||
-            gatewayName !== null
+        const orderStatus = normalizedPaymentMethodId || normalizedPaymentMethod.toLowerCase() === "cash"
             ? "pending"
             : "faild";
         const orderId = (0, crypto_1.randomUUID)();
@@ -220,6 +293,7 @@ async function checkout(req, res) {
                 gateway: gatewayName,
                 orderId,
                 amount: totalFinalPrice,
+                walletPhone: wallet_phone,
                 customer: {
                     name: notificationCustomerName,
                     phone: gatewayCustomerPhone,
@@ -228,7 +302,7 @@ async function checkout(req, res) {
                 address: gatewayAddressInfo,
             });
         }
-        if ((0, boostaService_1.isBoostaShipping)(resolvedShipping)) {
+        if (orderStatus !== "faild" && (0, boostaService_1.isBoostaShipping)(resolvedShipping)) {
             const totalItemsCount = cartItems.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
             const isCod = normalizedPaymentMethod.toLowerCase() === "cash";
             boostaResult = await (0, boostaService_1.createBostaDelivery)({
@@ -250,8 +324,10 @@ async function checkout(req, res) {
                 customer_id: null,
             });
         }
+        const orderNumber = await (0, orderNumber_1.generateUniqueOrderNumber)(db);
         await db.insert(schema_1.orders).values({
             id: orderId,
+            order_number: orderNumber,
             price: totalPrice.toFixed(2),
             discount: totalDiscount.toFixed(2),
             tax: totalTax.toFixed(2),
@@ -275,7 +351,8 @@ async function checkout(req, res) {
         for (const item of cartItems) {
             await db.insert(schema_1.orderItems).values({
                 order_id: orderId,
-                product_id: item.product_id,
+                product_id: item.product_id ?? null,
+                bundle_id: item.bundle_id ?? null,
                 value_ids: (0, pricing_1.parseValueIds)(item.value_ids),
                 quantity: item.quantity,
                 price: item.price,
@@ -284,58 +361,28 @@ async function checkout(req, res) {
                 final_price: item.final_price,
             });
         }
+        // 6.1 Deduct stock from products & productValues
+        await (0, bundleOrderService_1.applyStockDeductions)(db, stockDeductions);
         // 7. Clear the cart after order creation
         await db.delete(schema_1.orderCart).where((0, drizzle_orm_1.eq)(schema_1.orderCart.id, cart.id));
-        // 8. Record order in central DB (central orders + increment users.orders + set date_blocked if limit reached)
-        if (req.tenant?.id) {
-            await (0, orderLimitService_1.recordTenantCheckoutOrder)(req.tenant.id);
-        }
         const [createdOrder] = await db
             .select()
             .from(schema_1.orders)
             .where((0, drizzle_orm_1.eq)(schema_1.orders.id, orderId))
             .limit(1);
-        // 9. Create Notification & emit Real-Time Socket events to Admin
-        const notificationId = (0, crypto_1.randomUUID)();
-        const orderNumberLabel = createdOrder?.order_number ?? orderId;
-        const notificationBody = `Customer ${notificationCustomerName} placed a new order (#${orderNumberLabel}) totaling ${totalFinalPrice.toFixed(2)}.`;
-        await db.insert(schema_1.notifications).values({
-            id: notificationId,
-            body: notificationBody,
-            is_read: false,
-        });
-        const [createdNotification] = await db
-            .select()
-            .from(schema_1.notifications)
-            .where((0, drizzle_orm_1.eq)(schema_1.notifications.id, notificationId))
-            .limit(1);
-        (0, socket_1.emitNewOrder)(req.subdomain, {
-            id: orderId,
-            order_number: createdOrder?.order_number ?? null,
-            price: totalPrice,
-            discount: totalDiscount,
-            tax: totalTax,
-            final_price: totalFinalPrice,
-            shiping_price: resolvedShippingPrice,
-            payment_method: normalizedPaymentMethod,
-            payment_method_id: normalizedPaymentMethodId,
-            transaction_id: gatewayResult?.transaction_id ?? null,
-            receipt: resolvedReceipt,
-            customer_name: notificationCustomerName,
-            status: orderStatus,
-            reject_reason: null,
-            is_guest: isGuest,
-            shiping: resolvedShipping,
-            shiping_status: boostaResult ? "pickup_requested" : null,
-            shipping_tracking_number: boostaResult?.tracking_number ?? null,
-            createdAt: createdOrder?.createdAt || new Date(),
-        });
-        (0, socket_1.emitNewNotification)(req.subdomain, {
-            id: notificationId,
-            body: notificationBody,
-            is_read: false,
-            createdAt: createdNotification?.createdAt || new Date(),
-        });
+        // 8 & 9. Record central order, notify admin, and emit socket events once order is active (non-"faild")
+        if (orderStatus !== "faild" && createdOrder) {
+            if (req.tenant?.id) {
+                await (0, orderLimitService_1.recordTenantCheckoutOrder)(req.tenant.id);
+            }
+            await (0, orderConfirmationService_1.notifyOrderConfirmed)({
+                db,
+                subdomain: req.subdomain,
+                order: createdOrder,
+                customerName: notificationCustomerName,
+                customerPhone: notificationCustomerPhone,
+            });
+        }
         return (0, response_1.SuccessResponse)(res, {
             message: "Order placed successfully",
             payment_url: gatewayResult?.payment_url ?? null,

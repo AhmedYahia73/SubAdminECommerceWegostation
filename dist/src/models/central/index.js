@@ -23,3 +23,4 @@ __exportStar(require("./userOrders"), exports);
 __exportStar(require("./walletOrders"), exports);
 __exportStar(require("./settings"), exports);
 __exportStar(require("./themes"), exports);
+__exportStar(require("./sections"), exports);

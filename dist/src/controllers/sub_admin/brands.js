@@ -40,28 +40,36 @@ async function getBrandById(req, res) {
     const row = await db.select().from(schema_1.brands).where((0, drizzle_orm_1.eq)(schema_1.brands.id, id)).limit(1);
     if (!row[0])
         throw new Errors_1.NotFound("Brand not found");
-    return (0, response_1.SuccessResponse)(res, { brand: row[0] }, 200);
+    return (0, response_1.SuccessResponse)(res, {
+        brand: {
+            ...row[0],
+            featured: Boolean(row[0].featured),
+        },
+    }, 200);
 }
 async function createBrand(req, res) {
     const db = req.db;
-    const { name, logo } = req.body;
+    const { name, logo, featured } = req.body;
     const logoUrl = await (0, imageService_1.uploadImage)(req, logo, "uploads");
     await db.insert(schema_1.brands).values({
         name,
         logo: logoUrl,
+        featured,
     });
     return (0, response_1.SuccessResponse)(res, { message: "Brand created successfully" }, 201);
 }
 async function updateBrand(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, logo } = req.body;
+    const { name, logo, featured } = req.body;
     const existing = await db.select().from(schema_1.brands).where((0, drizzle_orm_1.eq)(schema_1.brands.id, id)).limit(1);
     if (!existing[0])
         throw new Errors_1.NotFound("Brand not found");
     const updateData = {};
     if (name !== undefined)
         updateData.name = name;
+    if (featured !== undefined)
+        updateData.featured = featured;
     if (logo !== undefined && logo !== existing[0].logo) {
         updateData.logo = await (0, imageService_1.updateImage)(req, logo, "uploads", existing[0].logo);
     }

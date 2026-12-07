@@ -9,6 +9,7 @@ exports.brands = (0, mysql_core_1.mysqlTable)("brand", {
         .default((0, drizzle_orm_1.sql) `(UUID())`),
     name: (0, mysql_core_1.varchar)("name", { length: 255 }).notNull(),
     logo: (0, mysql_core_1.varchar)("logo", { length: 500 }).notNull(),
+    featured: (0, mysql_core_1.boolean)("featured").default(false).notNull(),
     createdAt: (0, mysql_core_1.timestamp)("created_at").defaultNow().notNull(),
     updatedAt: (0, mysql_core_1.timestamp)("updated_at").defaultNow().onUpdateNow().notNull(),
 });

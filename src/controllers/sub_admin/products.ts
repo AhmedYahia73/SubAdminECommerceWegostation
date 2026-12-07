@@ -243,11 +243,23 @@ export async function getProductLists(req: Request, res: Response) {
   // Categories
   const categoriesRaw = await db
     .select({ id: categories.id, name: categories.name })
-    .from(categories);
+    .from(categories)
+    .where(isNull(categories.category_id));
   const categoriesList = categoriesRaw.map((c) => ({
     id: c.id,
     name: getLocalizedText(c.name, lang),
   }));
+  // Sub Categories
+  const subCategoriesRaw = await db
+    .select({ id: categories.id, name: categories.name, category_id: categories.category_id })
+    .from(categories)
+    .where(sql`${categories.category_id} IS NOT NULL`);
+  const subCategoriesList = subCategoriesRaw.map((sc) => ({
+    id: sc.id,
+    name: getLocalizedText(sc.name, lang),
+    category_id: sc.category_id,
+  }));
+ 
 
   // Brands
   const brandsList = await db
@@ -302,6 +314,7 @@ export async function getProductLists(req: Request, res: Response) {
       flash_discounts: flashDiscountsList,
       taxes: taxesList,
       warranties: warrantiesList,
+      sub_categories: subCategoriesList,
     },
     200
   );

@@ -8,6 +8,7 @@ exports.deleteImage = deleteImage;
 exports.updateImage = updateImage;
 const path_1 = __importDefault(require("path"));
 const promises_1 = __importDefault(require("fs/promises"));
+const upload_1 = require("../middlewares/upload");
 /**
  * 1. Process and resolve image URL to store in DB.
  * Accepts:
@@ -20,7 +21,7 @@ async function uploadImage(req, fileOrUrl, _folder = "uploads") {
         return "";
     // If a Multer file was passed
     if (typeof fileOrUrl === "object" && "filename" in fileOrUrl) {
-        return `${req.protocol}://${req.get("host")}/uploads/${fileOrUrl.filename}`;
+        return (0, upload_1.getFileUrl)(req, fileOrUrl);
     }
     if (typeof fileOrUrl === "string") {
         // If it's already an absolute URL

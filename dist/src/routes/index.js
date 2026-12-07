@@ -8,7 +8,16 @@ const sub_admin_1 = __importDefault(require("./sub_admin"));
 const user_1 = __importDefault(require("./user"));
 const upload_1 = __importDefault(require("./upload"));
 const callbacks_1 = __importDefault(require("./callbacks"));
+const public_1 = __importDefault(require("./public"));
+const webhooks_1 = __importDefault(require("./webhooks"));
+const internal_1 = __importDefault(require("./internal"));
 const route = (0, express_1.Router)();
+// Public routes (no auth or api_key required)
+route.use("/public", public_1.default);
+// External webhook order callbacks (authenticated via settings.api_key)
+route.use("/webhooks", webhooks_1.default);
+// Internal service-to-service endpoints (authenticated via INTERNAL_API_SECRET)
+route.use("/internal", internal_1.default);
 // Payment gateway callbacks (e.g. /api/gedia_callback, /api/paymob_callback, etc.)
 route.use("/", callbacks_1.default);
 // Dedicated form-data upload routes

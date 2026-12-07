@@ -9,8 +9,8 @@ const kashier_2 = require("../../validators/sub_admin/kashier");
 const upload_1 = require("../../middlewares/upload");
 const router = (0, express_1.Router)();
 // 1. View Kashier Configuration
-router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(kashier_1.getKashier));
+router.get("/", (0, checkpermission_1.checkPermission)("kashier", "view"), (0, catchAsync_1.catchAsync)(kashier_1.getKashier));
 // 2. Create or Update Kashier Configuration (Supports POST and PUT)
-router.post("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, upload_1.uploadSingleImage)("logo"), (0, validation_1.validate)(kashier_2.createUpdateKashierSchema), (0, catchAsync_1.catchAsync)(kashier_1.createOrUpdateKashier));
-router.put("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, upload_1.uploadSingleImage)("logo"), (0, validation_1.validate)(kashier_2.createUpdateKashierSchema), (0, catchAsync_1.catchAsync)(kashier_1.createOrUpdateKashier));
+router.post("/", (0, checkpermission_1.checkPermission)("kashier", "edit"), (0, upload_1.uploadSingleImage)("logo"), (0, validation_1.validate)(kashier_2.createUpdateKashierSchema), (0, catchAsync_1.catchAsync)(kashier_1.createOrUpdateKashier));
+router.put("/", (0, checkpermission_1.checkPermission)("kashier", "edit"), (0, upload_1.uploadSingleImage)("logo"), (0, validation_1.validate)(kashier_2.createUpdateKashierSchema), (0, catchAsync_1.catchAsync)(kashier_1.createOrUpdateKashier));
 exports.default = router;

@@ -14,7 +14,7 @@ exports.orderCart = (0, mysql_core_1.mysqlTable)("order_cart", {
     tax: (0, mysql_core_1.decimal)("tax", { precision: 10, scale: 2 }).default("0.00").notNull(),
     final_price: (0, mysql_core_1.decimal)("final_price", { precision: 10, scale: 2 }).default("0.00").notNull(),
     customer_id: (0, mysql_core_1.char)("customer_id", { length: 36 }).references(() => customers_1.customers.id, {
-        onDelete: "set null",
+        onDelete: "cascade",
     }),
     unique_key: (0, mysql_core_1.varchar)("unique_key", { length: 255 }),
     createdAt: (0, mysql_core_1.timestamp)("created_at").defaultNow().notNull(),

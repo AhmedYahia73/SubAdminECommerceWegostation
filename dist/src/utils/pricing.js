@@ -8,9 +8,13 @@ exports.normalizeValueIds = normalizeValueIds;
 exports.areValueIdSetsEqual = areValueIdSetsEqual;
 exports.loadPricingMapsForProducts = loadPricingMapsForProducts;
 exports.findMatchingVariant = findMatchingVariant;
+exports.loadApplicablePriceTiers = loadApplicablePriceTiers;
+exports.resolveTieredTotalBasePrice = resolveTieredTotalBasePrice;
+exports.assertProductStock = assertProductStock;
 const drizzle_orm_1 = require("drizzle-orm");
 const schema_1 = require("../models/schema");
 const localization_1 = require("./localization");
+const Errors_1 = require("../Errors");
 function round2(value) {
     return Math.round((value + Number.EPSILON) * 100) / 100;
 }
@@ -111,4 +115,65 @@ async function findMatchingVariant(db, productId, valueIds) {
         .from(schema_1.productValues)
         .where((0, drizzle_orm_1.eq)(schema_1.productValues.product_id, productId));
     return variants.find((v) => areValueIdSetsEqual(v.value_ids, valueIds)) || null;
+}
+/**
+ * Loads price tiers for either a specific variant (productValueId != null)
+ * or the base product (productValueId == null), ordered by quantity ascending.
+ */
+async function loadApplicablePriceTiers(db, productId, productValueId) {
+    return db
+        .select({
+        quantity: schema_1.productPriceTiers.quantity,
+        price: schema_1.productPriceTiers.price,
+    })
+        .from(schema_1.productPriceTiers)
+        .where(productValueId
+        ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.productPriceTiers.product_id, productId), (0, drizzle_orm_1.eq)(schema_1.productPriceTiers.product_value_id, productValueId))
+        : (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.productPriceTiers.product_id, productId), (0, drizzle_orm_1.isNull)(schema_1.productPriceTiers.product_value_id)))
+        .orderBy((0, drizzle_orm_1.asc)(schema_1.productPriceTiers.quantity));
+}
+/**
+ * Computes total base price for a requested quantity using largest-tier-first
+ * greedy pack matching, falling back to unitBasePrice for any remainder.
+ * Example: tiers [{quantity: 3, price: 200}, {quantity: 5, price: 300}], unit = 80:
+ *   qty 3 => 200, qty 4 => 200 + 80 = 280, qty 5 => 300, qty 6 => 300 + 80 = 380.
+ */
+function resolveTieredTotalBasePrice(unitBasePriceInput, requestedQuantity, tiers) {
+    const unitPrice = Number(unitBasePriceInput) || 0;
+    let remaining = Math.max(0, Math.floor(requestedQuantity));
+    if (remaining === 0)
+        return 0;
+    const sortedTiers = [...tiers]
+        .filter((t) => Number(t.quantity) > 0)
+        .sort((a, b) => Number(b.quantity) - Number(a.quantity));
+    let total = 0;
+    for (const tier of sortedTiers) {
+        const tierQty = Number(tier.quantity);
+        const tierPrice = Number(tier.price) || 0;
+        if (remaining >= tierQty) {
+            const count = Math.floor(remaining / tierQty);
+            total += count * tierPrice;
+            remaining -= count * tierQty;
+        }
+    }
+    if (remaining > 0) {
+        total += remaining * unitPrice;
+    }
+    return round2(total);
+}
+/**
+ * Validates that requested quantity does not exceed available stock when related_stock is enabled.
+ */
+function assertProductStock(params) {
+    if (!params.relatedStock)
+        return;
+    const localizedName = (0, localization_1.getLocalizedText)(params.productName, params.lang) || "Product";
+    const hasVariant = params.variantQuantity !== undefined && params.variantQuantity !== null;
+    const availableStock = hasVariant ? params.variantQuantity : params.productStock;
+    const valuesLabel = params.valueNames && params.valueNames.length > 0
+        ? ` (${params.valueNames.join(", ")})`
+        : "";
+    if (params.requestedQuantity > availableStock) {
+        throw new Errors_1.BadRequest(`Insufficient stock for "${localizedName}"${valuesLabel}. Available: ${availableStock}, Requested: ${params.requestedQuantity}`);
+    }
 }

@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { categories } from "../../models/schema";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql, isNull } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
@@ -16,10 +16,19 @@ export async function getAllCategories(req: Request, res: Response) {
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(categories);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(categories)
+    .where(isNull(categories.category_id));
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(categories).limit(limit).offset(offset);
+  const list = await db
+    .select()
+    .from(categories)
+    .where(isNull(categories.category_id))
+    .limit(limit)
+    .offset(offset);
+  
   const formatted = list.map((item) => ({
     ...item,
     name: getLocalizedText(item.name, lang),

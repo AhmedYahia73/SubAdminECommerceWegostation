@@ -23,7 +23,7 @@ exports.orders = (0, mysql_core_1.mysqlTable)("orders", {
     id: (0, mysql_core_1.char)("id", { length: 36 })
         .primaryKey()
         .default((0, drizzle_orm_1.sql) `(UUID())`),
-    order_number: (0, mysql_core_1.int)("order_number").autoincrement().notNull().unique(),
+    order_number: (0, mysql_core_1.varchar)("order_number", { length: 50 }).notNull().unique(),
     price: (0, mysql_core_1.decimal)("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
     discount: (0, mysql_core_1.decimal)("discount", { precision: 10, scale: 2 }).default("0.00").notNull(),
     tax: (0, mysql_core_1.decimal)("tax", { precision: 10, scale: 2 }).default("0.00").notNull(),
@@ -43,6 +43,7 @@ exports.orders = (0, mysql_core_1.mysqlTable)("orders", {
     receipt: (0, mysql_core_1.varchar)("receipt", { length: 500 }),
     status: (0, mysql_core_1.mysqlEnum)("status", [
         "pending",
+        "confirmed",
         "approve",
         "reject",
         "faild",

@@ -13,14 +13,14 @@ const productUpload = (0, upload_1.uploadFieldsImages)([
     { name: "image", maxCount: 1 },
     { name: "gallery", maxCount: 10 },
 ]);
-router.post("/bulk-delete", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(products_1.bulkDeleteProducts));
-router.delete("/bulk", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(products_1.bulkDeleteProducts));
-router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(products_1.getAllProducts));
-router.get("/lists", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(products_1.getProductLists));
-router.get("/select", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(products_1.getProductsSelection));
-router.get("/generate-sku", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(products_1.generateProductSku));
-router.get("/:id", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(products_2.productIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getProductById));
-router.post("/", (0, checkpermission_1.checkOnlyAdmin)(), productUpload, (0, validation_1.validate)(products_2.createProductSchema), (0, catchAsync_1.catchAsync)(products_1.createProduct));
-router.put("/:id", (0, checkpermission_1.checkOnlyAdmin)(), productUpload, (0, validation_1.validate)(products_2.updateProductSchema), (0, catchAsync_1.catchAsync)(products_1.updateProduct));
-router.delete("/:id", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(products_2.productIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.deleteProduct));
+router.post("/bulk-delete", (0, checkpermission_1.checkPermission)("products", "delete"), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(products_1.bulkDeleteProducts));
+router.delete("/bulk", (0, checkpermission_1.checkPermission)("products", "delete"), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(products_1.bulkDeleteProducts));
+router.get("/", (0, checkpermission_1.checkPermission)("products", "view"), (0, catchAsync_1.catchAsync)(products_1.getAllProducts));
+router.get("/lists", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.getProductLists));
+router.get("/select", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.getProductsSelection));
+router.get("/generate-sku", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.generateProductSku));
+router.get("/:id", (0, checkpermission_1.checkPermission)("products", "view"), (0, validation_1.validate)(products_2.productIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getProductById));
+router.post("/", (0, checkpermission_1.checkPermission)("products", "add"), productUpload, (0, validation_1.validate)(products_2.createProductSchema), (0, catchAsync_1.catchAsync)(products_1.createProduct));
+router.put("/:id", (0, checkpermission_1.checkPermission)("products", "edit"), productUpload, (0, validation_1.validate)(products_2.updateProductSchema), (0, catchAsync_1.catchAsync)(products_1.updateProduct));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("products", "delete"), (0, validation_1.validate)(products_2.productIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.deleteProduct));
 exports.default = router;

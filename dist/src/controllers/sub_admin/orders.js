@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.getAllOrders = getAllOrders;
 exports.getRatedOrders = getRatedOrders;
 exports.getPendingOrders = getPendingOrders;
+exports.getConfirmedOrders = getConfirmedOrders;
 exports.getApprovedOrders = getApprovedOrders;
 exports.getRejectedOrders = getRejectedOrders;
 exports.getCanceledOrders = getCanceledOrders;
@@ -20,6 +21,7 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const orderConfirmationService_1 = require("../../services/orderConfirmationService");
 function resolveReceiptLink(req, receipt) {
     if (!receipt)
         return null;
@@ -44,6 +46,7 @@ function parseDateBound(raw, bound) {
 }
 const VISIBLE_ORDER_STATUSES = [
     "pending",
+    "confirmed",
     "approve",
     "reject",
     "canceled",
@@ -186,6 +189,9 @@ async function getRatedOrders(req, res) {
 async function getPendingOrders(req, res) {
     return fetchOrdersWithFilters(req, res, "pending");
 }
+async function getConfirmedOrders(req, res) {
+    return fetchOrdersWithFilters(req, res, "confirmed");
+}
 async function getApprovedOrders(req, res) {
     return fetchOrdersWithFilters(req, res, "approve");
 }
@@ -217,6 +223,7 @@ async function getOrderStatusCounts(req, res) {
         .groupBy(schema_1.orders.status);
     const counts = {
         pending: 0,
+        confirmed: 0,
         approve: 0,
         reject: 0,
         canceled: 0,
@@ -423,7 +430,7 @@ async function updateOrderStatus(req, res) {
         throw new Errors_1.BadRequest("reject_reason is required when status is canceled or reject");
     }
     const [existing] = await db
-        .select({ id: schema_1.orders.id })
+        .select({ id: schema_1.orders.id, status: schema_1.orders.status })
         .from(schema_1.orders)
         .where((0, drizzle_orm_1.eq)(schema_1.orders.id, id))
         .limit(1);
@@ -437,6 +444,9 @@ async function updateOrderStatus(req, res) {
         reject_reason: resolvedRejectReason,
     })
         .where((0, drizzle_orm_1.eq)(schema_1.orders.id, id));
+    if (status === "approve" && existing.status !== "approve") {
+        await (0, orderConfirmationService_1.incrementProductSellerCountForOrder)(db, id);
+    }
     return (0, response_1.SuccessResponse)(res, {
         message: "Order status updated successfully",
         status,

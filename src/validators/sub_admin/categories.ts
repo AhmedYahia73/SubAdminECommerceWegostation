@@ -11,7 +11,19 @@ export const createCategorySchema = z.object({
     featured: booleanSchema,
     banner: z.string().optional().nullable(),
     cover_image: z.string().optional().nullable(),
-  }),
+  }).refine(
+    (data) => {
+      // If category_id is provided, it must be a valid UUID (non-empty after trim)
+      if (data.category_id !== null && data.category_id !== undefined) {
+        return data.category_id.trim() !== "";
+      }
+      return true;
+    },
+    {
+      message: "category_id must be a valid UUID if provided",
+      path: ["category_id"],
+    }
+  ),
 });
 
 export const updateCategorySchema = z.object({

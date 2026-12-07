@@ -12,6 +12,7 @@ const drizzle_orm_1 = require("drizzle-orm");
 const schema_1 = require("../../models/schema");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
+const orderConfirmationService_1 = require("../../services/orderConfirmationService");
 function timingSafeStringEqual(expected, received, caseInsensitive = false) {
     if (!expected || !received)
         return false;
@@ -63,12 +64,23 @@ async function findOrderForCallback(db, candidateTransactionIds, fallbackOrderId
     }
     return null;
 }
-async function applyCallbackOrderOutcome(db, order, outcome) {
+async function applyCallbackOrderOutcome(req, order, outcome) {
+    const db = req.db;
     if (outcome === "approve") {
         if (order.status === "approve") {
             return { status: "approve", alreadyProcessed: true };
         }
+        const wasUnconfirmed = order.status === "faild";
         await db.update(schema_1.orders).set({ status: "approve" }).where((0, drizzle_orm_1.eq)(schema_1.orders.id, order.id));
+        await (0, orderConfirmationService_1.incrementProductSellerCountForOrder)(db, order.id);
+        if (wasUnconfirmed) {
+            await (0, orderConfirmationService_1.finalizeConfirmedGatewayOrder)({
+                db,
+                subdomain: req.subdomain,
+                tenantId: req.tenant?.id,
+                order: { ...order, status: "approve" },
+            });
+        }
         return { status: "approve", alreadyProcessed: false };
     }
     if (outcome === "faild") {
@@ -202,7 +214,7 @@ async function gediaCallback(req, res) {
     else if (["failed", "expired", "cancelled", "canceled"].includes(normalizedStatus)) {
         outcome = "faild";
     }
-    const result = await applyCallbackOrderOutcome(db, order, outcome);
+    const result = await applyCallbackOrderOutcome(req, order, outcome);
     return (0, response_1.SuccessResponse)(res, {
         gateway: "gedia",
         subdomain: req.subdomain,
@@ -252,9 +264,17 @@ async function paymobCallback(req, res) {
     else if (!isPending && (!isSuccess || hasError)) {
         outcome = "faild";
     }
-    const result = await applyCallbackOrderOutcome(db, order, outcome);
+    const callbackIntegrationId = String(transactionData.integration_id ?? "").trim();
+    const sourceType = String(transactionData.source_data?.type ?? transactionData["source_data.type"] ?? "")
+        .trim()
+        .toLowerCase();
+    const isWalletTransaction = sourceType === "wallet" ||
+        (Boolean(paymobSettings.wallet_integration_id) &&
+            callbackIntegrationId === String(paymobSettings.wallet_integration_id).trim());
+    const result = await applyCallbackOrderOutcome(req, order, outcome);
     return (0, response_1.SuccessResponse)(res, {
         gateway: "paymob",
+        payment_channel: isWalletTransaction ? "wallet" : "card",
         subdomain: req.subdomain,
         received: true,
         verified: true,
@@ -307,7 +327,7 @@ async function kashierCallback(req, res) {
     else if (["FAILED", "FAILURE", "DECLINED", "CANCELLED", "CANCELED", "EXPIRED"].includes(statusUpper)) {
         outcome = "faild";
     }
-    const result = await applyCallbackOrderOutcome(db, order, outcome);
+    const result = await applyCallbackOrderOutcome(req, order, outcome);
     return (0, response_1.SuccessResponse)(res, {
         gateway: "kashier",
         subdomain: req.subdomain,
@@ -374,7 +394,7 @@ async function fawryCallback(req, res) {
     else if (["FAILED", "EXPIRED", "CANCELED", "CANCELLED", "REFUNDED"].includes(statusUpper)) {
         outcome = "faild";
     }
-    const result = await applyCallbackOrderOutcome(db, order, outcome);
+    const result = await applyCallbackOrderOutcome(req, order, outcome);
     return (0, response_1.SuccessResponse)(res, {
         gateway: "fawry",
         subdomain: req.subdomain,

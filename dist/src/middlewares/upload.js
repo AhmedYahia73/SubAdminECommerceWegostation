@@ -19,9 +19,30 @@ const uploadsDir = path_1.default.join(__dirname, "../..", "uploads");
 if (!fs_1.default.existsSync(uploadsDir)) {
     fs_1.default.mkdirSync(uploadsDir, { recursive: true });
 }
+function resolveTenantFolder(req) {
+    const headerSub = Array.isArray(req.headers["x-subdomain"])
+        ? req.headers["x-subdomain"][0]
+        : req.headers["x-subdomain"];
+    let raw = req.subdomain || headerSub || "";
+    if (!raw) {
+        const host = (req.hostname || req.get("host") || "").split(":")[0].trim().toLowerCase();
+        const parts = host.split(".");
+        if (parts.length > 2) {
+            raw = parts[0];
+        }
+    }
+    const normalized = String(raw).trim().toLowerCase().replace(/^api-/, "");
+    const safe = normalized.replace(/[^a-z0-9_-]/g, "");
+    return safe;
+}
 const storage = multer_1.default.diskStorage({
-    destination: (_req, _file, cb) => {
-        cb(null, uploadsDir);
+    destination: (req, _file, cb) => {
+        const tenantFolder = resolveTenantFolder(req);
+        const targetDir = tenantFolder ? path_1.default.join(uploadsDir, tenantFolder) : uploadsDir;
+        if (!fs_1.default.existsSync(targetDir)) {
+            fs_1.default.mkdirSync(targetDir, { recursive: true });
+        }
+        cb(null, targetDir);
     },
     filename: (_req, file, cb) => {
         const ext = path_1.default.extname(file.originalname).toLowerCase() || ".png";
@@ -81,7 +102,15 @@ function parseFormDataJson(req, _res, next) {
  * Build absolute public URL for an uploaded file
  */
 function getFileUrl(req, file) {
-    return `${req.protocol}://${req.get("host")}/uploads/${file.filename}`;
+    if (file.path) {
+        const rel = path_1.default.relative(uploadsDir, file.path).replace(/\\/g, "/");
+        if (rel && !rel.startsWith("..")) {
+            return `${req.protocol}://${req.get("host")}/uploads/${rel}`;
+        }
+    }
+    const tenantFolder = resolveTenantFolder(req);
+    const subPath = tenantFolder ? `${tenantFolder}/${file.filename}` : file.filename;
+    return `${req.protocol}://${req.get("host")}/uploads/${subPath}`;
 }
 /**
  * Middleware for single image upload via multipart/form-data.

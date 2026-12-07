@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getCustomerOrders = getCustomerOrders;
+exports.trackOrder = trackOrder;
 exports.getCustomerOrderById = getCustomerOrderById;
 exports.rateCustomerOrder = rateCustomerOrder;
 const drizzle_orm_1 = require("drizzle-orm");
@@ -145,6 +146,135 @@ async function getCustomerOrders(req, res) {
     }, 200);
 }
 /**
+ * Shared helper to fetch and localize order items with their attributes/values.
+ */
+async function fetchFormattedOrderProducts(db, orderId, lang) {
+    const items = await db
+        .select({
+        product_id: schema_1.orderItems.product_id,
+        product_name: schema_1.products.name,
+        price: schema_1.orderItems.price,
+        discount: schema_1.orderItems.discount,
+        tax: schema_1.orderItems.tax,
+        final_price: schema_1.orderItems.final_price,
+        quantity: schema_1.orderItems.quantity,
+        value_ids: schema_1.orderItems.value_ids,
+    })
+        .from(schema_1.orderItems)
+        .innerJoin(schema_1.products, (0, drizzle_orm_1.eq)(schema_1.orderItems.product_id, schema_1.products.id))
+        .where((0, drizzle_orm_1.eq)(schema_1.orderItems.order_id, orderId));
+    const allValueIds = Array.from(new Set(items.flatMap((item) => (Array.isArray(item.value_ids) ? item.value_ids : []))));
+    const valueAttrRows = allValueIds.length > 0
+        ? await db
+            .select({
+            value_id: schema_1.values.id,
+            value_name: schema_1.values.name,
+            attribute_id: schema_1.attributes.id,
+            attribute_name: schema_1.attributes.name,
+        })
+            .from(schema_1.values)
+            .innerJoin(schema_1.attributes, (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, schema_1.attributes.id))
+            .where((0, drizzle_orm_1.inArray)(schema_1.values.id, allValueIds))
+        : [];
+    const valueAttrMap = new Map(valueAttrRows.map((v) => [v.value_id, v]));
+    return items.map((item) => {
+        const valIds = Array.isArray(item.value_ids) ? item.value_ids : [];
+        return {
+            id: item.product_id,
+            name: (0, localization_1.getLocalizedText)(item.product_name, lang),
+            price: Number(item.price),
+            discount: Number(item.discount),
+            tax: Number(item.tax),
+            final_price: Number(item.final_price),
+            quantity: item.quantity,
+            attributes: valIds.map((valId) => {
+                const joined = valueAttrMap.get(valId);
+                return {
+                    id: joined?.attribute_id || "",
+                    name: (0, localization_1.getLocalizedText)(joined?.attribute_name, lang),
+                    value: {
+                        id: valId,
+                        name: (0, localization_1.getLocalizedText)(joined?.value_name, lang),
+                    },
+                };
+            }),
+        };
+    });
+}
+/**
+ * Track an order by `order_number`.
+ * - Public (unauthenticated): MUST match the full `order_number` exactly.
+ * - Authenticated customer: matches exact `order_number` OR partial `order_number` for their own orders.
+ */
+async function trackOrder(req, res) {
+    const db = req.db;
+    const orderNumber = String(req.params.order_number || "").trim();
+    const lang = (0, localization_1.extractLang)(req);
+    const authenticatedCustomerId = req.user?.id;
+    if (!orderNumber) {
+        throw new Errors_1.BadRequest("order_number is required");
+    }
+    const searchCondition = authenticatedCustomerId
+        ? (0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(schema_1.orders.order_number, orderNumber), (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.orders.customer_id, authenticatedCustomerId), (0, drizzle_orm_1.like)(schema_1.orders.order_number, `%${orderNumber}%`)))
+        : (0, drizzle_orm_1.eq)(schema_1.orders.order_number, orderNumber);
+    const [row] = await db
+        .select({
+        id: schema_1.orders.id,
+        order_number: schema_1.orders.order_number,
+        price: schema_1.orders.price,
+        discount: schema_1.orders.discount,
+        tax: schema_1.orders.tax,
+        final_price: schema_1.orders.final_price,
+        shiping_price: schema_1.orders.shiping_price,
+        payment_method_id: schema_1.orders.payment_method_id,
+        payment_method_name: schema_1.paymentMethods.name,
+        payment_method: schema_1.orders.payment_method,
+        customer_id: schema_1.orders.customer_id,
+        status: schema_1.orders.status,
+        reject_reason: schema_1.orders.reject_reason,
+        shiping: schema_1.orders.shiping,
+        shiping_status: schema_1.orders.shiping_status,
+        shipping_tracking_number: schema_1.orders.shipping_tracking_number,
+        createdAt: schema_1.orders.createdAt,
+        updatedAt: schema_1.orders.updatedAt,
+    })
+        .from(schema_1.orders)
+        .leftJoin(schema_1.paymentMethods, (0, drizzle_orm_1.eq)(schema_1.orders.payment_method_id, schema_1.paymentMethods.id))
+        .where((0, drizzle_orm_1.and)(searchCondition, (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild")))
+        .orderBy((0, drizzle_orm_1.desc)(schema_1.orders.createdAt))
+        .limit(1);
+    if (!row) {
+        throw new Errors_1.NotFound("Order not found");
+    }
+    const formattedProducts = await fetchFormattedOrderProducts(db, row.id, lang);
+    return (0, response_1.SuccessResponse)(res, {
+        order: {
+            id: row.id,
+            order_number: row.order_number,
+            price: Number(row.price),
+            discount: Number(row.discount),
+            tax: Number(row.tax),
+            final_price: Number(row.final_price),
+            shiping_price: Number(row.shiping_price),
+            payment_method: row.payment_method,
+            payment_method_details: row.payment_method_id
+                ? {
+                    id: row.payment_method_id,
+                    name: (0, localization_1.getLocalizedText)(row.payment_method_name, lang),
+                }
+                : null,
+            status: row.status,
+            reject_reason: row.reject_reason ?? null,
+            shiping: row.shiping,
+            shiping_status: row.shiping_status ?? null,
+            shipping_tracking_number: row.shipping_tracking_number ?? null,
+            createdAt: row.createdAt,
+            updatedAt: row.updatedAt,
+            products: formattedProducts,
+        },
+    }, 200);
+}
+/**
  * Fetch a single order by ID for the authenticated customer with address + map link and products/attributes.
  */
 async function getCustomerOrderById(req, res) {
@@ -203,57 +333,7 @@ async function getCustomerOrderById(req, res) {
         .limit(1);
     if (!row)
         throw new Errors_1.NotFound("Order not found");
-    const items = await db
-        .select({
-        product_id: schema_1.orderItems.product_id,
-        product_name: schema_1.products.name,
-        price: schema_1.orderItems.price,
-        discount: schema_1.orderItems.discount,
-        tax: schema_1.orderItems.tax,
-        final_price: schema_1.orderItems.final_price,
-        quantity: schema_1.orderItems.quantity,
-        value_ids: schema_1.orderItems.value_ids,
-    })
-        .from(schema_1.orderItems)
-        .innerJoin(schema_1.products, (0, drizzle_orm_1.eq)(schema_1.orderItems.product_id, schema_1.products.id))
-        .where((0, drizzle_orm_1.eq)(schema_1.orderItems.order_id, id));
-    const allValueIds = Array.from(new Set(items.flatMap((item) => (Array.isArray(item.value_ids) ? item.value_ids : []))));
-    const valueAttrRows = allValueIds.length > 0
-        ? await db
-            .select({
-            value_id: schema_1.values.id,
-            value_name: schema_1.values.name,
-            attribute_id: schema_1.attributes.id,
-            attribute_name: schema_1.attributes.name,
-        })
-            .from(schema_1.values)
-            .innerJoin(schema_1.attributes, (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, schema_1.attributes.id))
-            .where((0, drizzle_orm_1.inArray)(schema_1.values.id, allValueIds))
-        : [];
-    const valueAttrMap = new Map(valueAttrRows.map((v) => [v.value_id, v]));
-    const formattedProducts = items.map((item) => {
-        const valIds = Array.isArray(item.value_ids) ? item.value_ids : [];
-        return {
-            id: item.product_id,
-            name: (0, localization_1.getLocalizedText)(item.product_name, lang),
-            price: Number(item.price),
-            discount: Number(item.discount),
-            tax: Number(item.tax),
-            final_price: Number(item.final_price),
-            quantity: item.quantity,
-            attributes: valIds.map((valId) => {
-                const joined = valueAttrMap.get(valId);
-                return {
-                    id: joined?.attribute_id || "",
-                    name: (0, localization_1.getLocalizedText)(joined?.attribute_name, lang),
-                    value: {
-                        id: valId,
-                        name: (0, localization_1.getLocalizedText)(joined?.value_name, lang),
-                    },
-                };
-            }),
-        };
-    });
+    const formattedProducts = await fetchFormattedOrderProducts(db, id, lang);
     return (0, response_1.SuccessResponse)(res, {
         order: {
             id: row.id,

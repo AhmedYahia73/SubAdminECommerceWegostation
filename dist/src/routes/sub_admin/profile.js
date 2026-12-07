@@ -1,0 +1,12 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const profile_1 = require("../../controllers/sub_admin/profile");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const catchAsync_1 = require("../../utils/catchAsync");
+const profile_2 = require("../../validators/sub_admin/profile");
+const router = (0, express_1.Router)();
+router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(profile_1.getAdminProfile));
+router.put("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, validation_1.validate)(profile_2.updateAdminProfileSchema), (0, catchAsync_1.catchAsync)(profile_1.updateAdminProfile));
+exports.default = router;

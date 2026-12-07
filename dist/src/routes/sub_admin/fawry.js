@@ -9,8 +9,8 @@ const fawry_2 = require("../../validators/sub_admin/fawry");
 const upload_1 = require("../../middlewares/upload");
 const router = (0, express_1.Router)();
 // 1. View Fawry Configuration
-router.get("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(fawry_1.getFawry));
+router.get("/", (0, checkpermission_1.checkPermission)("fawry", "view"), (0, catchAsync_1.catchAsync)(fawry_1.getFawry));
 // 2. Create or Update Fawry Configuration (Supports POST and PUT)
-router.post("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, upload_1.uploadSingleImage)("logo"), (0, validation_1.validate)(fawry_2.createUpdateFawrySchema), (0, catchAsync_1.catchAsync)(fawry_1.createOrUpdateFawry));
-router.put("/", (0, checkpermission_1.checkOnlyAdmin)(), (0, upload_1.uploadSingleImage)("logo"), (0, validation_1.validate)(fawry_2.createUpdateFawrySchema), (0, catchAsync_1.catchAsync)(fawry_1.createOrUpdateFawry));
+router.post("/", (0, checkpermission_1.checkPermission)("fawry", "edit"), (0, upload_1.uploadSingleImage)("logo"), (0, validation_1.validate)(fawry_2.createUpdateFawrySchema), (0, catchAsync_1.catchAsync)(fawry_1.createOrUpdateFawry));
+router.put("/", (0, checkpermission_1.checkPermission)("fawry", "edit"), (0, upload_1.uploadSingleImage)("logo"), (0, validation_1.validate)(fawry_2.createUpdateFawrySchema), (0, catchAsync_1.catchAsync)(fawry_1.createOrUpdateFawry));
 exports.default = router;

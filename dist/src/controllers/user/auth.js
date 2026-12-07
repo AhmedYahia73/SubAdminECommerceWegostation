@@ -18,9 +18,10 @@ const imageService_1 = require("../../services/imageService");
 async function customerSignup(req, res) {
     const db = req.db;
     try {
-        const { name, phone, email, password, image } = req.body;
+        const { name, phone, whats_app, email, password, image } = req.body;
         const trimmedEmail = email.trim();
         const trimmedPhone = phone.trim();
+        const trimmedWhatsApp = typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null;
         const trimmedName = name.trim();
         const [existingEmail] = await db
             .select({ id: schema_1.customers.id })
@@ -48,6 +49,7 @@ async function customerSignup(req, res) {
             id: customerId,
             name: trimmedName,
             phone: trimmedPhone,
+            whats_app: trimmedWhatsApp,
             email: trimmedEmail,
             image: imageUrl,
             password: hashedPassword,
@@ -65,6 +67,7 @@ async function customerSignup(req, res) {
                 id: customerId,
                 name: trimmedName,
                 phone: trimmedPhone,
+                whats_app: trimmedWhatsApp,
                 email: trimmedEmail,
                 image: imageUrl,
             },

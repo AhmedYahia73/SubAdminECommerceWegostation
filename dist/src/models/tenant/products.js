@@ -11,6 +11,7 @@ const taxes_1 = require("./taxes");
 const warranties_1 = require("./warranties");
 const productAttributes_1 = require("./productAttributes");
 const productValues_1 = require("./productValues");
+const productPriceTiers_1 = require("./productPriceTiers");
 exports.products = (0, mysql_core_1.mysqlTable)("products", {
     id: (0, mysql_core_1.char)("id", { length: 36 })
         .primaryKey()
@@ -41,6 +42,12 @@ exports.products = (0, mysql_core_1.mysqlTable)("products", {
     price: (0, mysql_core_1.decimal)("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
     gallery: (0, mysql_core_1.json)("gallery").$type(),
     published: (0, mysql_core_1.boolean)("published").default(true).notNull(),
+    seller_count: (0, mysql_core_1.int)("seller_count").default(0).notNull(),
+    is_featured: (0, mysql_core_1.boolean)("is_featured").default(false).notNull(),
+    recomm_products_ids: (0, mysql_core_1.json)("recomm_products_ids").$type(),
+    related_stock: (0, mysql_core_1.boolean)("related_stock").default(true).notNull(),
+    stock_status: (0, mysql_core_1.mysqlEnum)("stock_status", ["show", "hide", "specific"]).default("show").notNull(),
+    specific_stock: (0, mysql_core_1.int)("specific_stock"),
     createdAt: (0, mysql_core_1.timestamp)("created_at").defaultNow().notNull(),
     updatedAt: (0, mysql_core_1.timestamp)("updated_at").defaultNow().onUpdateNow().notNull(),
 });
@@ -75,4 +82,5 @@ exports.productsRelations = (0, drizzle_orm_1.relations)(exports.products, ({ on
     }),
     attributes: many(productAttributes_1.productAttributes),
     variants: many(productValues_1.productValues),
+    priceTiers: many(productPriceTiers_1.productPriceTiers),
 }));

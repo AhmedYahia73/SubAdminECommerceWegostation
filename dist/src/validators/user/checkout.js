@@ -49,6 +49,8 @@ exports.checkoutSchema = zod_1.default.object({
         address: guestAddressSchema.optional().nullable(),
         customer_name: zod_1.default.string().trim().optional().nullable(),
         customer_phone: zod_1.default.string().trim().optional().nullable(),
+        customer_whats_app: zod_1.default.string().trim().optional().nullable(),
+        wallet_phone: zod_1.default.string().trim().optional().nullable(),
         unique_key: zod_1.default.string().trim().min(1).optional().nullable(),
     }),
     query: zod_1.default.object({

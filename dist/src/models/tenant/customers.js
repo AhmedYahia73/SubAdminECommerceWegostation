@@ -10,6 +10,7 @@ exports.customers = (0, mysql_core_1.mysqlTable)("customer", {
         .default((0, drizzle_orm_1.sql) `(UUID())`),
     name: (0, mysql_core_1.varchar)("name", { length: 255 }).notNull(),
     phone: (0, mysql_core_1.varchar)("phone", { length: 50 }).notNull().unique(),
+    whats_app: (0, mysql_core_1.varchar)("whats_app", { length: 50 }),
     email: (0, mysql_core_1.varchar)("email", { length: 255 }).notNull().unique(),
     order_num: (0, mysql_core_1.int)("order_num").default(0).notNull(),
     order_sum: (0, mysql_core_1.int)("order_sum").default(0).notNull(),

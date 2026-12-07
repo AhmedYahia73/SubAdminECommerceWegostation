@@ -12,11 +12,16 @@ exports.getCartSchema = zod_1.default.object({
     }),
 });
 exports.addToCartSchema = zod_1.default.object({
-    body: zod_1.default.object({
-        product_id: zod_1.default.string({ required_error: "Product ID is required" }).uuid("Invalid product ID"),
+    body: zod_1.default
+        .object({
+        product_id: zod_1.default.string().uuid("Invalid product ID").optional(),
+        bundle_id: zod_1.default.string().uuid("Invalid bundle ID").optional(),
         value_ids: zod_1.default.array(zod_1.default.string().uuid("Invalid value ID")).optional().default([]),
         quantity: zod_1.default.number().int().min(1, "Quantity must be at least 1").optional().default(1),
         unique_key: zod_1.default.string().min(1, "unique_key cannot be empty").optional(),
+    })
+        .refine((data) => Boolean(data.product_id) !== Boolean(data.bundle_id), {
+        message: "Provide either product_id or bundle_id",
     }),
     query: zod_1.default.object({
         lang: zod_1.default.string().min(1).optional(),

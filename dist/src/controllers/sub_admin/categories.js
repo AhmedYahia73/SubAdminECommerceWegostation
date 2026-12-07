@@ -14,13 +14,22 @@ const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const imageService_1 = require("../../services/imageService");
 const pagination_1 = require("../../utils/pagination");
+const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
 async function getAllCategories(req, res) {
     const db = req.db;
     const lang = req.query.lang;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.categories);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.categories)
+        .where((0, drizzle_orm_1.isNull)(schema_1.categories.category_id));
     const total = Number(countResult?.total || 0);
-    const list = await db.select().from(schema_1.categories).limit(limit).offset(offset);
+    const list = await db
+        .select()
+        .from(schema_1.categories)
+        .where((0, drizzle_orm_1.isNull)(schema_1.categories.category_id))
+        .limit(limit)
+        .offset(offset);
     const formatted = list.map((item) => ({
         ...item,
         name: (0, localization_1.getLocalizedText)(item.name, lang),
@@ -33,7 +42,7 @@ async function getAllCategories(req, res) {
 }
 async function getCategoriesSelection(req, res) {
     const db = req.db;
-    const lang = req.query.lang;
+    const lang = (0, localization_1.extractLang)(req);
     const list = await db
         .select({
         id: schema_1.categories.id,
@@ -55,6 +64,7 @@ async function getCategoryById(req, res) {
         throw new Errors_1.NotFound("Category not found");
     const category = {
         ...row[0],
+        featured: Boolean(row[0].featured),
         name: (0, localization_1.parseJsonIfNeeded)(row[0].name),
         localized_name: (0, localization_1.getLocalizedText)(row[0].name, lang),
     };
@@ -62,22 +72,19 @@ async function getCategoryById(req, res) {
 }
 async function createCategory(req, res) {
     const db = req.db;
-    const { name, category_id, order_number, banner, icon, cover_image } = req.body;
+    const { name, category_id, order_number, featured, banner, cover_image } = req.body;
     let bannerUrl = null;
-    let iconUrl = null;
     let coverImageUrl = null;
     if (banner)
         bannerUrl = await (0, imageService_1.uploadImage)(req, banner, "uploads");
-    if (icon)
-        iconUrl = await (0, imageService_1.uploadImage)(req, icon, "uploads");
     if (cover_image)
         coverImageUrl = await (0, imageService_1.uploadImage)(req, cover_image, "uploads");
     await db.insert(schema_1.categories).values({
         name,
         category_id: category_id ?? null,
         order_number: order_number ?? 0,
+        featured,
         banner: bannerUrl,
-        icon: iconUrl,
         cover_image: coverImageUrl,
     });
     return (0, response_1.SuccessResponse)(res, { message: "Category created successfully" }, 201);
@@ -85,7 +92,7 @@ async function createCategory(req, res) {
 async function updateCategory(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, category_id, order_number, banner, icon, cover_image } = req.body;
+    const { name, category_id, order_number, featured, banner, cover_image } = req.body;
     const existing = await db.select().from(schema_1.categories).where((0, drizzle_orm_1.eq)(schema_1.categories.id, id)).limit(1);
     if (!existing[0])
         throw new Errors_1.NotFound("Category not found");
@@ -96,6 +103,8 @@ async function updateCategory(req, res) {
         updateData.category_id = category_id;
     if (order_number !== undefined)
         updateData.order_number = order_number;
+    if (featured !== undefined)
+        updateData.featured = featured;
     if (banner !== undefined && banner !== existing[0].banner) {
         if (banner) {
             updateData.banner = await (0, imageService_1.updateImage)(req, banner, "uploads", existing[0].banner);
@@ -103,15 +112,6 @@ async function updateCategory(req, res) {
         else {
             await (0, imageService_1.deleteImage)(existing[0].banner);
             updateData.banner = null;
-        }
-    }
-    if (icon !== undefined && icon !== existing[0].icon) {
-        if (icon) {
-            updateData.icon = await (0, imageService_1.updateImage)(req, icon, "uploads", existing[0].icon);
-        }
-        else {
-            await (0, imageService_1.deleteImage)(existing[0].icon);
-            updateData.icon = null;
         }
     }
     if (cover_image !== undefined && cover_image !== existing[0].cover_image) {
@@ -131,36 +131,22 @@ async function updateCategory(req, res) {
 async function deleteCategory(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const existing = await db.select().from(schema_1.categories).where((0, drizzle_orm_1.eq)(schema_1.categories.id, id)).limit(1);
-    if (!existing[0])
+    const deleteChildren = (0, cascadeDeleteService_1.shouldDeleteChildren)(req);
+    const deletedCount = await (0, cascadeDeleteService_1.deleteCategoriesWithDependencies)(db, [id], deleteChildren);
+    if (deletedCount === 0)
         throw new Errors_1.NotFound("Category not found");
-    if (existing[0].banner)
-        await (0, imageService_1.deleteImage)(existing[0].banner);
-    if (existing[0].icon)
-        await (0, imageService_1.deleteImage)(existing[0].icon);
-    if (existing[0].cover_image)
-        await (0, imageService_1.deleteImage)(existing[0].cover_image);
-    await db.delete(schema_1.categories).where((0, drizzle_orm_1.eq)(schema_1.categories.id, id));
     return (0, response_1.SuccessResponse)(res, { message: "Category deleted successfully" }, 200);
 }
 async function bulkDeleteCategories(req, res) {
     const db = req.db;
     const { ids } = req.body;
-    const existing = await db.select().from(schema_1.categories).where((0, drizzle_orm_1.inArray)(schema_1.categories.id, ids));
-    if (existing.length === 0) {
+    const deleteChildren = (0, cascadeDeleteService_1.shouldDeleteChildren)(req);
+    const deletedCount = await (0, cascadeDeleteService_1.deleteCategoriesWithDependencies)(db, ids, deleteChildren);
+    if (deletedCount === 0) {
         return (0, response_1.SuccessResponse)(res, { message: "No matching categories found", deletedCount: 0 }, 200);
     }
-    for (const item of existing) {
-        if (item.banner)
-            await (0, imageService_1.deleteImage)(item.banner);
-        if (item.icon)
-            await (0, imageService_1.deleteImage)(item.icon);
-        if (item.cover_image)
-            await (0, imageService_1.deleteImage)(item.cover_image);
-    }
-    await db.delete(schema_1.categories).where((0, drizzle_orm_1.inArray)(schema_1.categories.id, ids));
     return (0, response_1.SuccessResponse)(res, {
-        message: `${existing.length} category(ies) deleted successfully`,
-        deletedCount: existing.length,
+        message: `${deletedCount} category(ies) deleted successfully`,
+        deletedCount,
     }, 200);
 }

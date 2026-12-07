@@ -27,6 +27,7 @@ async function getAllCustomers(req, res) {
         id: schema_1.customers.id,
         name: schema_1.customers.name,
         phone: schema_1.customers.phone,
+        whats_app: schema_1.customers.whats_app,
         email: schema_1.customers.email,
         order_num: schema_1.customers.order_num,
         order_sum: schema_1.customers.order_sum,
@@ -60,6 +61,7 @@ async function getCustomerById(req, res) {
         id: schema_1.customers.id,
         name: schema_1.customers.name,
         phone: schema_1.customers.phone,
+        whats_app: schema_1.customers.whats_app,
         email: schema_1.customers.email,
         order_num: schema_1.customers.order_num,
         order_sum: schema_1.customers.order_sum,
@@ -76,7 +78,9 @@ async function getCustomerById(req, res) {
 }
 async function createCustomer(req, res) {
     const db = req.db;
-    const { name, phone, email, order_num, order_sum, image, password } = req.body;
+    const { name, phone, whats_app, email, image, password } = req.body;
+    const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
+    const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
     const existingEmail = await db.select({ id: schema_1.customers.id }).from(schema_1.customers).where((0, drizzle_orm_1.eq)(schema_1.customers.email, email)).limit(1);
     if (existingEmail[0])
         throw new Errors_1.ConflictError("Email already exists");
@@ -91,6 +95,7 @@ async function createCustomer(req, res) {
     await db.insert(schema_1.customers).values({
         name,
         phone,
+        whats_app: typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null,
         email,
         order_num: order_num ?? 0,
         order_sum: order_sum ?? 0,
@@ -102,7 +107,9 @@ async function createCustomer(req, res) {
 async function updateCustomer(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, phone, email, order_num, order_sum, image, password } = req.body;
+    const { name, phone, whats_app, email, image, password } = req.body;
+    const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
+    const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
     const existing = await db.select().from(schema_1.customers).where((0, drizzle_orm_1.eq)(schema_1.customers.id, id)).limit(1);
     if (!existing[0])
         throw new Errors_1.NotFound("Customer not found");
@@ -121,6 +128,9 @@ async function updateCustomer(req, res) {
         updateData.name = name;
     if (phone !== undefined)
         updateData.phone = phone;
+    if (whats_app !== undefined) {
+        updateData.whats_app = typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null;
+    }
     if (email !== undefined)
         updateData.email = email;
     if (order_num !== undefined)

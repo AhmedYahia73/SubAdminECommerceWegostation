@@ -11,6 +11,7 @@ const bcrypt_1 = __importDefault(require("bcrypt"));
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const auth_1 = require("../../utils/auth");
+const permissions_1 = require("../../utils/permissions");
 const tenantDb_1 = require("../../models/tenantDb");
 const orderLimitService_1 = require("../../services/orderLimitService");
 /**
@@ -72,7 +73,40 @@ async function login(req, res) {
     if (!password) {
         throw new Errors_1.BadRequest("Password is required");
     }
-    // Query admin matching email OR phone in the tenant database
+    // 1. Check central schema `users` (tenant owner / subAdmin) first
+    const tenantUser = req.tenant;
+    const matchesTenantUser = tenantUser &&
+        ((emailInput && tenantUser.email === emailInput) ||
+            (phoneInput && tenantUser.phone === phoneInput) ||
+            (generalInput &&
+                (tenantUser.email === generalInput || tenantUser.phone === generalInput)));
+    if (matchesTenantUser && (await bcrypt_1.default.compare(password, tenantUser.password))) {
+        const token = (0, auth_1.generateAdminToken)({
+            id: tenantUser.id,
+            name: tenantUser.name,
+            email: tenantUser.email,
+            phone: tenantUser.phone,
+        });
+        const { upgrade, blocked_to_upgrade } = await (0, orderLimitService_1.getTenantUpgradeStatus)(tenantUser);
+        return (0, response_1.SuccessResponse)(res, {
+            message: "Admin login successful",
+            token,
+            upgrade,
+            blocked_to_upgrade,
+            permissions: [],
+            admin: {
+                id: tenantUser.id,
+                name: tenantUser.name,
+                email: tenantUser.email,
+                phone: tenantUser.phone,
+                role_id: null,
+                role_name: null,
+                status: true,
+                permissions: [],
+            },
+        }, 200);
+    }
+    // 2. Otherwise, query admin matching email OR phone in the tenant database
     const adminRows = await db
         .select({
         id: schema_1.admins.id,
@@ -111,11 +145,21 @@ async function login(req, res) {
         phone: admin.phone,
     });
     const { upgrade, blocked_to_upgrade } = await (0, orderLimitService_1.getTenantUpgradeStatus)(req.tenant);
+    // Fetch role permissions if role_id is assigned (empty role_id grants full access)
+    const rolePerms = admin.role_id && admin.role_id.trim() !== ""
+        ? await db.select().from(schema_1.permissions).where((0, drizzle_orm_1.eq)(schema_1.permissions.role_id, admin.role_id))
+        : [];
+    const formattedPermissions = rolePerms.map((p) => ({
+        id: p.id,
+        permission: p.permission,
+        actions: (0, permissions_1.parseActions)(p.actions),
+    }));
     return (0, response_1.SuccessResponse)(res, {
         message: "Admin login successful",
         token,
         upgrade,
         blocked_to_upgrade,
+        permissions: formattedPermissions,
         admin: {
             id: admin.id,
             name: admin.name,
@@ -124,6 +168,7 @@ async function login(req, res) {
             role_id: admin.role_id,
             role_name: admin.role_name,
             status: admin.status,
+            permissions: formattedPermissions,
         },
     }, 200);
 }

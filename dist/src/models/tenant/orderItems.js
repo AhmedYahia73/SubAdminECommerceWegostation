@@ -5,6 +5,7 @@ const mysql_core_1 = require("drizzle-orm/mysql-core");
 const drizzle_orm_1 = require("drizzle-orm");
 const orders_1 = require("./orders");
 const products_1 = require("./products");
+const bundles_1 = require("./bundles");
 exports.orderItems = (0, mysql_core_1.mysqlTable)("order_items", {
     id: (0, mysql_core_1.char)("id", { length: 36 })
         .primaryKey()
@@ -13,8 +14,9 @@ exports.orderItems = (0, mysql_core_1.mysqlTable)("order_items", {
         .notNull()
         .references(() => orders_1.orders.id, { onDelete: "cascade" }),
     product_id: (0, mysql_core_1.char)("product_id", { length: 36 })
-        .notNull()
-        .references(() => products_1.products.id, { onDelete: "restrict" }),
+        .references(() => products_1.products.id, { onDelete: "cascade" }),
+    bundle_id: (0, mysql_core_1.char)("bundle_id", { length: 36 })
+        .references(() => bundles_1.bundles.id, { onDelete: "set null" }),
     value_ids: (0, mysql_core_1.json)("value_ids").$type().notNull(),
     quantity: (0, mysql_core_1.int)("quantity").default(1).notNull(),
     price: (0, mysql_core_1.decimal)("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
@@ -32,5 +34,9 @@ exports.orderItemsRelations = (0, drizzle_orm_1.relations)(exports.orderItems, (
     product: one(products_1.products, {
         fields: [exports.orderItems.product_id],
         references: [products_1.products.id],
+    }),
+    bundle: one(bundles_1.bundles, {
+        fields: [exports.orderItems.bundle_id],
+        references: [bundles_1.bundles.id],
     }),
 }));

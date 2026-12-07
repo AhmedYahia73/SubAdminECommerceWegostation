@@ -3,9 +3,62 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.productIdParamSchema = exports.updateProductSchema = exports.createProductSchema = exports.variantItemSchema = void 0;
+exports.productIdParamSchema = exports.updateProductSchema = exports.createProductSchema = exports.variantItemSchema = exports.priceTierItemSchema = void 0;
 const zod_1 = __importDefault(require("zod"));
+const common_1 = require("./common");
 const nonNegativeIntSchema = zod_1.default.preprocess((val) => (typeof val === "string" && val.trim() !== "" ? Number(val) : val), zod_1.default.number().int().min(0));
+const booleanSchema = zod_1.default.preprocess((val) => {
+    if (typeof val === "string") {
+        if (val === "true" || val === "1")
+            return true;
+        if (val === "false" || val === "0")
+            return false;
+    }
+    return val;
+}, zod_1.default.boolean());
+const nullableIntSchema = zod_1.default.preprocess((val) => {
+    if (val === "" || val === undefined)
+        return val === "" ? null : undefined;
+    if (typeof val === "string")
+        return Number(val);
+    return val;
+}, zod_1.default.number().int().nullable().optional());
+const stockStatusEnum = zod_1.default.enum(["show", "hide", "specific"]);
+function validateSpecificStock(data, ctx) {
+    if (data.stock_status === "specific") {
+        if (data.specific_stock === undefined || data.specific_stock === null || data.specific_stock <= 0) {
+            ctx.addIssue({
+                code: zod_1.default.ZodIssueCode.custom,
+                path: ["specific_stock"],
+                message: "specific_stock is required and must be greater than 0 when stock_status is specific",
+            });
+        }
+    }
+}
+exports.priceTierItemSchema = zod_1.default.object({
+    id: zod_1.default.string().uuid().optional(),
+    quantity: nonNegativeIntSchema.refine((q) => q >= 1, {
+        message: "Tier quantity must be at least 1",
+    }),
+    price: zod_1.default.union([zod_1.default.number().min(0), zod_1.default.string().regex(/^\d+(\.\d{1,2})?$/)]),
+});
+function hasDuplicateTierQuantities(tiers) {
+    if (!tiers || tiers.length === 0)
+        return false;
+    const seen = new Set();
+    for (const t of tiers) {
+        if (seen.has(t.quantity))
+            return true;
+        seen.add(t.quantity);
+    }
+    return false;
+}
+const priceTiersArraySchema = zod_1.default
+    .array(exports.priceTierItemSchema)
+    .optional()
+    .refine((tiers) => !hasDuplicateTierQuantities(tiers), {
+    message: "Duplicate quantity found in price_tiers",
+});
 exports.variantItemSchema = zod_1.default.object({
     id: zod_1.default.string().uuid().optional(),
     value_ids: zod_1.default.array(zod_1.default.string()).min(1, "At least one value ID is required"),
@@ -13,6 +66,7 @@ exports.variantItemSchema = zod_1.default.object({
     quantity: zod_1.default.number().int().default(1),
     price: zod_1.default.union([zod_1.default.number(), zod_1.default.string().regex(/^\d+(\.\d{1,2})?$/)]).default(0),
     image: zod_1.default.string().optional().nullable(),
+    price_tiers: priceTiersArraySchema,
 });
 exports.createProductSchema = zod_1.default.object({
     body: zod_1.default.object({
@@ -26,16 +80,22 @@ exports.createProductSchema = zod_1.default.object({
         tax_id: zod_1.default.string().uuid("Invalid tax ID").optional().nullable(),
         warrantly_id: zod_1.default.string().uuid("Invalid warranty ID").optional().nullable(),
         warrantly_note: zod_1.default.string().optional().nullable(),
-        today_deal: zod_1.default.boolean().optional(),
-        free_shipping: zod_1.default.boolean().optional(),
-        shipping_days: zod_1.default.number().int().optional(),
+        today_deal: booleanSchema.optional(),
+        free_shipping: booleanSchema.optional(),
+        shipping_days: common_1.optionalIntSchema,
         stock: nonNegativeIntSchema.default(0),
         price: zod_1.default.union([zod_1.default.number().min(0), zod_1.default.string().regex(/^\d+(\.\d{1,2})?$/)]).default(0),
-        published: zod_1.default.boolean().optional(),
+        published: booleanSchema.optional(),
+        is_featured: booleanSchema,
+        recomm_products_ids: zod_1.default.array(zod_1.default.string().uuid("Invalid recommended product ID")).optional().nullable(),
+        related_stock: booleanSchema,
+        stock_status: stockStatusEnum,
+        specific_stock: nullableIntSchema,
         image: zod_1.default.string({ required_error: "Main product image is required" }).min(1, "Main product image is required"),
         gallery: zod_1.default.array(zod_1.default.string()).optional().nullable(),
+        price_tiers: priceTiersArraySchema,
         product_values: zod_1.default.array(exports.variantItemSchema).optional(),
-    }),
+    }).superRefine(validateSpecificStock),
 });
 exports.updateProductSchema = zod_1.default.object({
     params: zod_1.default.object({
@@ -52,16 +112,22 @@ exports.updateProductSchema = zod_1.default.object({
         tax_id: zod_1.default.string().uuid("Invalid tax ID").optional().nullable(),
         warrantly_id: zod_1.default.string().uuid("Invalid warranty ID").optional().nullable(),
         warrantly_note: zod_1.default.string().optional().nullable(),
-        today_deal: zod_1.default.boolean().optional(),
-        free_shipping: zod_1.default.boolean().optional(),
-        shipping_days: zod_1.default.number().int().optional(),
+        today_deal: booleanSchema.optional(),
+        free_shipping: booleanSchema.optional(),
+        shipping_days: common_1.optionalIntSchema,
         stock: nonNegativeIntSchema.optional(),
         price: zod_1.default.union([zod_1.default.number().min(0), zod_1.default.string().regex(/^\d+(\.\d{1,2})?$/)]).optional(),
-        published: zod_1.default.boolean().optional(),
+        published: booleanSchema.optional(),
+        is_featured: booleanSchema,
+        recomm_products_ids: zod_1.default.array(zod_1.default.string().uuid("Invalid recommended product ID")).optional().nullable(),
+        related_stock: booleanSchema,
+        stock_status: stockStatusEnum,
+        specific_stock: nullableIntSchema,
         image: zod_1.default.string().optional(),
         gallery: zod_1.default.array(zod_1.default.string()).optional().nullable(),
+        price_tiers: priceTiersArraySchema,
         product_values: zod_1.default.array(exports.variantItemSchema).optional(),
-    }),
+    }).superRefine(validateSpecificStock),
 });
 exports.productIdParamSchema = zod_1.default.object({
     params: zod_1.default.object({

@@ -7,12 +7,15 @@ exports.createTax = createTax;
 exports.updateTax = updateTax;
 exports.deleteTax = deleteTax;
 exports.bulkDeleteTaxes = bulkDeleteTaxes;
+exports.applyTaxToProducts = applyTaxToProducts;
+exports.applyTaxToCategories = applyTaxToCategories;
 const schema_1 = require("../../models/schema");
 const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const productBulkAssignService_1 = require("../../services/productBulkAssignService");
 async function getAllTaxes(req, res) {
     const db = req.db;
     const lang = req.query.lang;
@@ -32,7 +35,7 @@ async function getAllTaxes(req, res) {
 }
 async function getTaxesSelection(req, res) {
     const db = req.db;
-    const lang = req.query.lang;
+    const lang = (0, localization_1.extractLang)(req);
     const list = await db
         .select({
         id: schema_1.taxes.id,
@@ -113,4 +116,14 @@ async function bulkDeleteTaxes(req, res) {
         message: `${existing.length} tax(es) deleted successfully`,
         deletedCount: existing.length,
     }, 200);
+}
+async function applyTaxToProducts(req, res) {
+    const { tax_id, product_ids } = req.body;
+    const result = await (0, productBulkAssignService_1.assignTargetToProducts)(req.db, "tax", tax_id, product_ids);
+    return (0, response_1.SuccessResponse)(res, result, 200);
+}
+async function applyTaxToCategories(req, res) {
+    const { tax_id, category_ids } = req.body;
+    const result = await (0, productBulkAssignService_1.assignTargetToCategories)(req.db, "tax", tax_id, category_ids);
+    return (0, response_1.SuccessResponse)(res, result, 200);
 }

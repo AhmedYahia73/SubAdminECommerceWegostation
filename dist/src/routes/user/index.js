@@ -19,6 +19,9 @@ const paymentMethods_1 = __importDefault(require("./paymentMethods"));
 const addresses_1 = __importDefault(require("./addresses"));
 const orders_1 = __importDefault(require("./orders"));
 const contacts_1 = __importDefault(require("./contacts"));
+const settings_1 = __importDefault(require("./settings"));
+const profile_1 = __importDefault(require("./profile"));
+const popups_1 = __importDefault(require("./popups"));
 const router = (0, express_1.Router)();
 // Resolve tenant wildcard schema based on subdomain (no auth token required)
 router.use(tenantDb_1.tenantMiddleware);
@@ -36,4 +39,7 @@ router.use("/cart", cart_1.default);
 router.use("/checkout", checkout_1.default);
 router.use("/orders", orders_1.default);
 router.use("/contacts", contacts_1.default);
+router.use("/settings", settings_1.default);
+router.use("/profile", profile_1.default);
+router.use("/popups", popups_1.default);
 exports.default = router;

@@ -13,6 +13,7 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
 async function getAllAddresses(req, res) {
     const db = req.db;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
@@ -194,22 +195,22 @@ async function updateAddress(req, res) {
 async function deleteAddress(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const existing = await db.select().from(schema_1.addresses).where((0, drizzle_orm_1.eq)(schema_1.addresses.id, id)).limit(1);
-    if (!existing[0])
+    const deleteChildren = (0, cascadeDeleteService_1.shouldDeleteChildren)(req);
+    const deletedCount = await (0, cascadeDeleteService_1.deleteAddressesWithDependencies)(db, [id], deleteChildren);
+    if (deletedCount === 0)
         throw new Errors_1.NotFound("Address not found");
-    await db.delete(schema_1.addresses).where((0, drizzle_orm_1.eq)(schema_1.addresses.id, id));
     return (0, response_1.SuccessResponse)(res, { message: "Address deleted successfully" }, 200);
 }
 async function bulkDeleteAddresses(req, res) {
     const db = req.db;
     const { ids } = req.body;
-    const existing = await db.select().from(schema_1.addresses).where((0, drizzle_orm_1.inArray)(schema_1.addresses.id, ids));
-    if (existing.length === 0) {
+    const deleteChildren = (0, cascadeDeleteService_1.shouldDeleteChildren)(req);
+    const deletedCount = await (0, cascadeDeleteService_1.deleteAddressesWithDependencies)(db, ids, deleteChildren);
+    if (deletedCount === 0) {
         return (0, response_1.SuccessResponse)(res, { message: "No matching addresses found", deletedCount: 0 }, 200);
     }
-    await db.delete(schema_1.addresses).where((0, drizzle_orm_1.inArray)(schema_1.addresses.id, ids));
     return (0, response_1.SuccessResponse)(res, {
-        message: `${existing.length} address(es) deleted successfully`,
-        deletedCount: existing.length,
+        message: `${deletedCount} address(es) deleted successfully`,
+        deletedCount,
     }, 200);
 }

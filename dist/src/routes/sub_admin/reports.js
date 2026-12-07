@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const reports_1 = require("../../controllers/sub_admin/reports");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const reports_2 = require("../../validators/sub_admin/reports");
+const router = (0, express_1.Router)();
+router.get("/sales_product", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getSalesProductReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getSalesProductReport));
+router.get("/categories", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getReportCategoriesSelectionQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getReportCategoriesSelection));
+router.get("/sales_product/variants", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getSalesProductVariantsReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getSalesProductVariantsReport));
+router.get("/payment_method_sales", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getPaymentMethodSalesReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getPaymentMethodSalesReport));
+router.get("/sales", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getSalesReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getSalesReport));
+exports.default = router;

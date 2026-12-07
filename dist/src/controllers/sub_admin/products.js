@@ -17,6 +17,67 @@ const localization_1 = require("../../utils/localization");
 const imageService_1 = require("../../services/imageService");
 const pagination_1 = require("../../utils/pagination");
 const crypto_1 = require("crypto");
+const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
+function normalizeRecommendedIds(recommProductsIds) {
+    const parsed = (0, localization_1.parseJsonIfNeeded)(recommProductsIds);
+    if (!Array.isArray(parsed))
+        return [];
+    return Array.from(new Set(parsed.map((id) => String(id).trim()).filter(Boolean)));
+}
+async function validateRecommendedProductIds(db, recommProductsIds, excludeProductId) {
+    const uniqueIds = normalizeRecommendedIds(recommProductsIds);
+    if (uniqueIds.length === 0)
+        return [];
+    if (excludeProductId && uniqueIds.includes(excludeProductId)) {
+        throw new Errors_1.BadRequest("A product cannot recommend itself");
+    }
+    const existing = await db
+        .select({ id: schema_1.products.id })
+        .from(schema_1.products)
+        .where((0, drizzle_orm_1.inArray)(schema_1.products.id, uniqueIds));
+    if (existing.length !== uniqueIds.length) {
+        throw new Errors_1.NotFound("One or more recommended products not found");
+    }
+    return uniqueIds;
+}
+async function loadRecommendedProductsMap(db, allIds, lang) {
+    const uniqueIds = Array.from(new Set(allIds));
+    if (uniqueIds.length === 0)
+        return new Map();
+    const rows = await db
+        .select({ id: schema_1.products.id, name: schema_1.products.name })
+        .from(schema_1.products)
+        .where((0, drizzle_orm_1.inArray)(schema_1.products.id, uniqueIds));
+    return new Map(rows.map((r) => [r.id, { id: r.id, name: (0, localization_1.getLocalizedText)(r.name, lang) }]));
+}
+async function insertPriceTiers(db, productId, productValueId, tiers) {
+    if (!Array.isArray(tiers) || tiers.length === 0)
+        return;
+    await db.insert(schema_1.productPriceTiers).values(tiers.map((t) => ({
+        product_id: productId,
+        product_value_id: productValueId,
+        quantity: Number(t.quantity),
+        price: String(t.price),
+    })));
+}
+function groupPriceTiers(tiers) {
+    const productTiersMap = new Map();
+    const variantTiersMap = new Map();
+    for (const t of tiers) {
+        const item = { id: t.id, quantity: t.quantity, price: t.price };
+        if (t.product_value_id) {
+            const list = variantTiersMap.get(t.product_value_id) ?? [];
+            list.push(item);
+            variantTiersMap.set(t.product_value_id, list);
+        }
+        else {
+            const list = productTiersMap.get(t.product_id) ?? [];
+            list.push(item);
+            productTiersMap.set(t.product_id, list);
+        }
+    }
+    return { productTiersMap, variantTiersMap };
+}
 // 1. Get All Products with Localized Relations & Variants (Paginated)
 async function getAllProducts(req, res) {
     const db = req.db;
@@ -51,6 +112,12 @@ async function getAllProducts(req, res) {
         image: schema_1.products.image,
         gallery: schema_1.products.gallery,
         published: schema_1.products.published,
+        seller_count: schema_1.products.seller_count,
+        is_featured: schema_1.products.is_featured,
+        recomm_products_ids: schema_1.products.recomm_products_ids,
+        related_stock: schema_1.products.related_stock,
+        stock_status: schema_1.products.stock_status,
+        specific_stock: schema_1.products.specific_stock,
         createdAt: schema_1.products.createdAt,
         updatedAt: schema_1.products.updatedAt,
     })
@@ -63,13 +130,18 @@ async function getAllProducts(req, res) {
         .leftJoin(schema_1.warranties, (0, drizzle_orm_1.eq)(schema_1.products.warrantly_id, schema_1.warranties.id))
         .limit(limit)
         .offset(offset);
-    // Fetch all variants for these products
+    // Fetch all variants and recommended products for these products
     const productIds = allProducts.map((p) => p.id);
-    const allVariants = productIds.length > 0
-        ? await db.select().from(schema_1.productValues).where((0, drizzle_orm_1.inArray)(schema_1.productValues.product_id, productIds))
-        : [];
+    const allRecommIds = allProducts.flatMap((p) => normalizeRecommendedIds(p.recomm_products_ids));
+    const [allVariants, recommProductsMap] = await Promise.all([
+        productIds.length > 0
+            ? db.select().from(schema_1.productValues).where((0, drizzle_orm_1.inArray)(schema_1.productValues.product_id, productIds))
+            : Promise.resolve([]),
+        loadRecommendedProductsMap(db, allRecommIds, lang),
+    ]);
     const formatted = allProducts.map((p) => {
         const variants = allVariants.filter((v) => v.product_id === p.id);
+        const recommIds = normalizeRecommendedIds(p.recomm_products_ids);
         return {
             id: p.id,
             name: (0, localization_1.getLocalizedText)(p.name, lang),
@@ -100,6 +172,14 @@ async function getAllProducts(req, res) {
             image: p.image,
             gallery: p.gallery || [],
             published: p.published,
+            seller_count: p.seller_count,
+            is_featured: p.is_featured,
+            recomm_products_ids: recommIds
+                .map((rid) => recommProductsMap.get(rid))
+                .filter((item) => Boolean(item)),
+            related_stock: p.related_stock,
+            stock_status: p.stock_status,
+            specific_stock: p.specific_stock,
             variants,
             createdAt: p.createdAt,
             updatedAt: p.updatedAt,
@@ -117,10 +197,21 @@ async function getProductLists(req, res) {
     // Categories
     const categoriesRaw = await db
         .select({ id: schema_1.categories.id, name: schema_1.categories.name })
-        .from(schema_1.categories);
+        .from(schema_1.categories)
+        .where((0, drizzle_orm_1.isNull)(schema_1.categories.category_id));
     const categoriesList = categoriesRaw.map((c) => ({
         id: c.id,
         name: (0, localization_1.getLocalizedText)(c.name, lang),
+    }));
+    // Sub Categories
+    const subCategoriesRaw = await db
+        .select({ id: schema_1.categories.id, name: schema_1.categories.name, category_id: schema_1.categories.category_id })
+        .from(schema_1.categories)
+        .where((0, drizzle_orm_1.sql) `${schema_1.categories.category_id} IS NOT NULL`);
+    const subCategoriesList = subCategoriesRaw.map((sc) => ({
+        id: sc.id,
+        name: (0, localization_1.getLocalizedText)(sc.name, lang),
+        category_id: sc.category_id,
     }));
     // Brands
     const brandsList = await db
@@ -168,12 +259,13 @@ async function getProductLists(req, res) {
         flash_discounts: flashDiscountsList,
         taxes: taxesList,
         warranties: warrantiesList,
+        sub_categories: subCategoriesList,
     }, 200);
 }
 // 2.1 Selection List Endpoint for Products themselves
 async function getProductsSelection(req, res) {
     const db = req.db;
-    const lang = req.query.lang;
+    const lang = (0, localization_1.extractLang)(req);
     const list = await db
         .select({
         id: schema_1.products.id,
@@ -219,6 +311,12 @@ async function getProductById(req, res) {
         image: schema_1.products.image,
         gallery: schema_1.products.gallery,
         published: schema_1.products.published,
+        seller_count: schema_1.products.seller_count,
+        is_featured: schema_1.products.is_featured,
+        recomm_products_ids: schema_1.products.recomm_products_ids,
+        related_stock: schema_1.products.related_stock,
+        stock_status: schema_1.products.stock_status,
+        specific_stock: schema_1.products.specific_stock,
         createdAt: schema_1.products.createdAt,
         updatedAt: schema_1.products.updatedAt,
     })
@@ -233,11 +331,22 @@ async function getProductById(req, res) {
         .limit(1);
     if (!row[0])
         throw new Errors_1.NotFound("Product not found");
-    const variants = await db
-        .select()
-        .from(schema_1.productValues)
-        .where((0, drizzle_orm_1.eq)(schema_1.productValues.product_id, id));
     const p = row[0];
+    const recommIds = normalizeRecommendedIds(p.recomm_products_ids);
+    const [variants, allTiers, recommProductsMap] = await Promise.all([
+        db.select().from(schema_1.productValues).where((0, drizzle_orm_1.eq)(schema_1.productValues.product_id, id)),
+        db
+            .select()
+            .from(schema_1.productPriceTiers)
+            .where((0, drizzle_orm_1.eq)(schema_1.productPriceTiers.product_id, id))
+            .orderBy((0, drizzle_orm_1.asc)(schema_1.productPriceTiers.quantity)),
+        loadRecommendedProductsMap(db, recommIds, lang),
+    ]);
+    const { productTiersMap, variantTiersMap } = groupPriceTiers(allTiers);
+    const formattedVariants = variants.map((v) => ({
+        ...v,
+        price_tiers: variantTiersMap.get(v.id) ?? [],
+    }));
     const product = {
         id: p.id,
         name: (0, localization_1.getLocalizedText)(p.name, lang),
@@ -268,7 +377,16 @@ async function getProductById(req, res) {
         image: p.image,
         gallery: p.gallery || [],
         published: p.published,
-        variants,
+        seller_count: p.seller_count,
+        is_featured: p.is_featured,
+        recomm_products_ids: recommIds
+            .map((rid) => recommProductsMap.get(rid))
+            .filter((item) => Boolean(item)),
+        related_stock: p.related_stock,
+        stock_status: p.stock_status,
+        specific_stock: p.specific_stock,
+        price_tiers: productTiersMap.get(p.id) ?? [],
+        variants: formattedVariants,
         createdAt: p.createdAt,
         updatedAt: p.updatedAt,
     };
@@ -277,11 +395,13 @@ async function getProductById(req, res) {
 // 4. Create Product with Images, Gallery, and Variants
 async function createProduct(req, res) {
     const db = req.db;
-    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, stock, price, published, image, gallery, product_values, } = req.body;
+    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, image, gallery, price_tiers, product_values, } = req.body;
     // Validate Category
     const catExists = await db.select({ id: schema_1.categories.id }).from(schema_1.categories).where((0, drizzle_orm_1.eq)(schema_1.categories.id, category_id)).limit(1);
     if (!catExists[0])
         throw new Errors_1.NotFound("Category not found");
+    // Validate Recommended Products if provided
+    const validatedRecommIds = await validateRecommendedProductIds(db, recomm_products_ids);
     // 1. Upload Main Image
     const mainImageUrl = await (0, imageService_1.uploadImage)(req, image, "uploads");
     // 2. Upload Gallery Images
@@ -313,10 +433,18 @@ async function createProduct(req, res) {
         stock: stock !== undefined ? Number(stock) : 0,
         price: price !== undefined ? String(price) : "0.00",
         published: published ?? true,
+        seller_count: 0,
+        is_featured: Boolean(is_featured),
+        recomm_products_ids: validatedRecommIds,
+        related_stock: Boolean(related_stock),
+        stock_status,
+        specific_stock: stock_status === "specific" ? Number(specific_stock) : null,
         image: mainImageUrl,
         gallery: galleryUrls,
     });
-    // 4. Insert Variants (productValues)
+    // 4. Insert Product Price Tiers
+    await insertPriceTiers(db, productId, null, price_tiers);
+    // 5. Insert Variants (productValues) & their Price Tiers
     if (Array.isArray(product_values) && product_values.length > 0) {
         for (const v of product_values) {
             let variantImageUrl = null;
@@ -325,7 +453,9 @@ async function createProduct(req, res) {
                     ? v.image
                     : await (0, imageService_1.uploadImage)(req, v.image, "uploads");
             }
+            const variantId = (0, crypto_1.randomUUID)();
             await db.insert(schema_1.productValues).values({
+                id: variantId,
                 product_id: productId,
                 value_ids: v.value_ids,
                 sku: v.sku ?? null,
@@ -333,6 +463,7 @@ async function createProduct(req, res) {
                 price: v.price !== undefined ? String(v.price) : "0.00",
                 image: variantImageUrl,
             });
+            await insertPriceTiers(db, productId, variantId, v.price_tiers);
         }
     }
     return (0, response_1.SuccessResponse)(res, { message: "Product created successfully", id: productId }, 201);
@@ -341,7 +472,7 @@ async function createProduct(req, res) {
 async function updateProduct(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, stock, price, published, image, gallery, product_values, } = req.body;
+    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, image, gallery, price_tiers, product_values, } = req.body;
     const existing = await db.select().from(schema_1.products).where((0, drizzle_orm_1.eq)(schema_1.products.id, id)).limit(1);
     if (!existing[0])
         throw new Errors_1.NotFound("Product not found");
@@ -378,6 +509,20 @@ async function updateProduct(req, res) {
         updateData.price = String(price);
     if (published !== undefined)
         updateData.published = published;
+    if (is_featured !== undefined)
+        updateData.is_featured = Boolean(is_featured);
+    if (recomm_products_ids !== undefined) {
+        updateData.recomm_products_ids = await validateRecommendedProductIds(db, recomm_products_ids, id);
+    }
+    if (related_stock !== undefined)
+        updateData.related_stock = Boolean(related_stock);
+    if (stock_status !== undefined) {
+        updateData.stock_status = stock_status;
+        updateData.specific_stock = stock_status === "specific" ? Number(specific_stock) : null;
+    }
+    else if (specific_stock !== undefined) {
+        updateData.specific_stock = specific_stock !== null ? Number(specific_stock) : null;
+    }
     // 1. Update Main Image if provided
     if (image !== undefined && image !== existing[0].image) {
         if (image.startsWith("http")) {
@@ -408,6 +553,13 @@ async function updateProduct(req, res) {
     if (Object.keys(updateData).length > 0) {
         await db.update(schema_1.products).set(updateData).where((0, drizzle_orm_1.eq)(schema_1.products.id, id));
     }
+    // 2b. Update Product-Level Price Tiers if provided
+    if (price_tiers !== undefined) {
+        await db
+            .delete(schema_1.productPriceTiers)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.productPriceTiers.product_id, id), (0, drizzle_orm_1.isNull)(schema_1.productPriceTiers.product_value_id)));
+        await insertPriceTiers(db, id, null, price_tiers);
+    }
     // 3. Update Variants if provided
     if (Array.isArray(product_values)) {
         const oldVariants = await db
@@ -423,7 +575,7 @@ async function updateProduct(req, res) {
                 await (0, imageService_1.deleteImage)(oldV.image);
             }
         }
-        // Clear existing variants and insert updated list
+        // Clear existing variants (cascades variant price_tiers) and insert updated list
         await db.delete(schema_1.productValues).where((0, drizzle_orm_1.eq)(schema_1.productValues.product_id, id));
         for (const v of product_values) {
             let variantImageUrl = null;
@@ -432,7 +584,9 @@ async function updateProduct(req, res) {
                     ? v.image
                     : await (0, imageService_1.uploadImage)(req, v.image, "uploads");
             }
+            const variantId = (0, crypto_1.randomUUID)();
             await db.insert(schema_1.productValues).values({
+                id: variantId,
                 product_id: id,
                 value_ids: v.value_ids,
                 sku: v.sku ?? null,
@@ -440,6 +594,7 @@ async function updateProduct(req, res) {
                 price: v.price !== undefined ? String(v.price) : "0.00",
                 image: variantImageUrl,
             });
+            await insertPriceTiers(db, id, variantId, v.price_tiers);
         }
     }
     return (0, response_1.SuccessResponse)(res, { message: "Product updated successfully" }, 200);
@@ -448,66 +603,23 @@ async function updateProduct(req, res) {
 async function deleteProduct(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const existing = await db.select().from(schema_1.products).where((0, drizzle_orm_1.eq)(schema_1.products.id, id)).limit(1);
-    if (!existing[0])
+    const deleteChildren = (0, cascadeDeleteService_1.shouldDeleteChildren)(req);
+    const deletedCount = await (0, cascadeDeleteService_1.deleteProductsWithDependencies)(db, [id], deleteChildren);
+    if (deletedCount === 0)
         throw new Errors_1.NotFound("Product not found");
-    // 1. Delete Main Image
-    if (existing[0].image) {
-        await (0, imageService_1.deleteImage)(existing[0].image);
-    }
-    // 2. Delete Gallery Images
-    const galleryUrls = existing[0].gallery || [];
-    for (const url of galleryUrls) {
-        await (0, imageService_1.deleteImage)(url);
-    }
-    // 3. Delete Variant Images
-    const variants = await db
-        .select()
-        .from(schema_1.productValues)
-        .where((0, drizzle_orm_1.eq)(schema_1.productValues.product_id, id));
-    for (const v of variants) {
-        if (v.image) {
-            await (0, imageService_1.deleteImage)(v.image);
-        }
-    }
-    // 4. Delete Variants and Product Record
-    await db.delete(schema_1.productValues).where((0, drizzle_orm_1.eq)(schema_1.productValues.product_id, id));
-    await db.delete(schema_1.products).where((0, drizzle_orm_1.eq)(schema_1.products.id, id));
     return (0, response_1.SuccessResponse)(res, { message: "Product deleted successfully" }, 200);
 }
 async function bulkDeleteProducts(req, res) {
     const db = req.db;
     const { ids } = req.body;
-    const existing = await db.select().from(schema_1.products).where((0, drizzle_orm_1.inArray)(schema_1.products.id, ids));
-    if (existing.length === 0) {
+    const deleteChildren = (0, cascadeDeleteService_1.shouldDeleteChildren)(req);
+    const deletedCount = await (0, cascadeDeleteService_1.deleteProductsWithDependencies)(db, ids, deleteChildren);
+    if (deletedCount === 0) {
         return (0, response_1.SuccessResponse)(res, { message: "No matching products found", deletedCount: 0 }, 200);
     }
-    // 1. Delete all images across all matching products
-    for (const item of existing) {
-        if (item.image) {
-            await (0, imageService_1.deleteImage)(item.image);
-        }
-        const galleryUrls = item.gallery || [];
-        for (const url of galleryUrls) {
-            await (0, imageService_1.deleteImage)(url);
-        }
-    }
-    // 2. Delete all variant images
-    const variants = await db
-        .select()
-        .from(schema_1.productValues)
-        .where((0, drizzle_orm_1.inArray)(schema_1.productValues.product_id, ids));
-    for (const v of variants) {
-        if (v.image) {
-            await (0, imageService_1.deleteImage)(v.image);
-        }
-    }
-    // 3. Delete records
-    await db.delete(schema_1.productValues).where((0, drizzle_orm_1.inArray)(schema_1.productValues.product_id, ids));
-    await db.delete(schema_1.products).where((0, drizzle_orm_1.inArray)(schema_1.products.id, ids));
     return (0, response_1.SuccessResponse)(res, {
-        message: `${existing.length} product(s) deleted successfully`,
-        deletedCount: existing.length,
+        message: `${deletedCount} product(s) deleted successfully`,
+        deletedCount,
     }, 200);
 }
 // 7. Generate Unique Random Product SKU (Admin only)

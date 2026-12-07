@@ -7,12 +7,15 @@ exports.createFlashDiscount = createFlashDiscount;
 exports.updateFlashDiscount = updateFlashDiscount;
 exports.deleteFlashDiscount = deleteFlashDiscount;
 exports.bulkDeleteFlashDiscounts = bulkDeleteFlashDiscounts;
+exports.applyFlashDiscountToProducts = applyFlashDiscountToProducts;
+exports.applyFlashDiscountToCategories = applyFlashDiscountToCategories;
 const schema_1 = require("../../models/schema");
 const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const productBulkAssignService_1 = require("../../services/productBulkAssignService");
 async function getAllFlashDiscounts(req, res) {
     const db = req.db;
     const lang = req.query.lang;
@@ -32,7 +35,7 @@ async function getAllFlashDiscounts(req, res) {
 }
 async function getFlashDiscountsSelection(req, res) {
     const db = req.db;
-    const lang = req.query.lang;
+    const lang = (0, localization_1.extractLang)(req);
     const list = await db
         .select({
         id: schema_1.flashDiscounts.id,
@@ -119,4 +122,14 @@ async function bulkDeleteFlashDiscounts(req, res) {
         message: `${existing.length} flash discount(s) deleted successfully`,
         deletedCount: existing.length,
     }, 200);
+}
+async function applyFlashDiscountToProducts(req, res) {
+    const { flash_discount_id, product_ids } = req.body;
+    const result = await (0, productBulkAssignService_1.assignTargetToProducts)(req.db, "flash_discount", flash_discount_id, product_ids);
+    return (0, response_1.SuccessResponse)(res, result, 200);
+}
+async function applyFlashDiscountToCategories(req, res) {
+    const { flash_discount_id, category_ids } = req.body;
+    const result = await (0, productBulkAssignService_1.assignTargetToCategories)(req.db, "flash_discount", flash_discount_id, category_ids);
+    return (0, response_1.SuccessResponse)(res, result, 200);
 }

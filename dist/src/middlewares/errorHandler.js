@@ -37,6 +37,11 @@ const errorHandler = (err, req, res, next) => {
         message = "The uploaded image is too large. Please upload a smaller image.";
         details = "Max request size exceeded. Limit is 10MB.";
     }
+    else if (err.code === "ER_ROW_IS_REFERENCED_2" || err.errno === 1451) {
+        statusCode = http_status_codes_1.StatusCodes.CONFLICT;
+        message = "Cannot delete record because it has related child records. Pass delete_children=true to delete them.";
+        details = err.sqlMessage || err.message;
+    }
     const response = {
         success: false,
         error: {

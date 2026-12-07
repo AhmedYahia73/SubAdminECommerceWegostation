@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const tenantDb_1 = require("../models/tenantDb");
+const catchAsync_1 = require("../utils/catchAsync");
+const apiKeyAuth_1 = require("../middlewares/apiKeyAuth");
+const orders_1 = require("../controllers/webhooks/orders");
+const router = (0, express_1.Router)();
+router.use(tenantDb_1.tenantMiddleware);
+router.post("/orders/confirm", (0, catchAsync_1.catchAsync)(apiKeyAuth_1.verifyTenantApiKey), (0, catchAsync_1.catchAsync)(orders_1.webhookConfirmOrder));
+router.post("/orders/reject", (0, catchAsync_1.catchAsync)(apiKeyAuth_1.verifyTenantApiKey), (0, catchAsync_1.catchAsync)(orders_1.webhookRejectOrder));
+router.post("/orders/edit", (0, catchAsync_1.catchAsync)(apiKeyAuth_1.verifyTenantApiKey), (0, catchAsync_1.catchAsync)(orders_1.webhookEditOrder));
+exports.default = router;

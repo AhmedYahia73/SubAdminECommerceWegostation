@@ -7,12 +7,15 @@ exports.createDiscount = createDiscount;
 exports.updateDiscount = updateDiscount;
 exports.deleteDiscount = deleteDiscount;
 exports.bulkDeleteDiscounts = bulkDeleteDiscounts;
+exports.applyDiscountToProducts = applyDiscountToProducts;
+exports.applyDiscountToCategories = applyDiscountToCategories;
 const schema_1 = require("../../models/schema");
 const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const productBulkAssignService_1 = require("../../services/productBulkAssignService");
 async function getAllDiscounts(req, res) {
     const db = req.db;
     const lang = req.query.lang;
@@ -32,7 +35,7 @@ async function getAllDiscounts(req, res) {
 }
 async function getDiscountsSelection(req, res) {
     const db = req.db;
-    const lang = req.query.lang;
+    const lang = (0, localization_1.extractLang)(req);
     const list = await db
         .select({
         id: schema_1.discounts.id,
@@ -113,4 +116,14 @@ async function bulkDeleteDiscounts(req, res) {
         message: `${existing.length} discount(s) deleted successfully`,
         deletedCount: existing.length,
     }, 200);
+}
+async function applyDiscountToProducts(req, res) {
+    const { discount_id, product_ids } = req.body;
+    const result = await (0, productBulkAssignService_1.assignTargetToProducts)(req.db, "discount", discount_id, product_ids);
+    return (0, response_1.SuccessResponse)(res, result, 200);
+}
+async function applyDiscountToCategories(req, res) {
+    const { discount_id, category_ids } = req.body;
+    const result = await (0, productBulkAssignService_1.assignTargetToCategories)(req.db, "discount", discount_id, category_ids);
+    return (0, response_1.SuccessResponse)(res, result, 200);
 }

@@ -1,0 +1,10 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const tenantDb_1 = require("../models/tenantDb");
+const catchAsync_1 = require("../utils/catchAsync");
+const products_1 = require("../controllers/user/products");
+const router = (0, express_1.Router)();
+router.use(tenantDb_1.tenantMiddleware);
+router.get("/products", (0, catchAsync_1.catchAsync)(products_1.getPublicProducts));
+exports.default = router;

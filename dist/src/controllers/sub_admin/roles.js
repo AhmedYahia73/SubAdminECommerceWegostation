@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getAllRoles = getAllRoles;
 exports.getRolesSelection = getRolesSelection;
+exports.getPermissionsSelection = getPermissionsSelection;
 exports.getRoleById = getRoleById;
 exports.createRole = createRole;
 exports.updateRole = updateRole;
@@ -16,21 +17,8 @@ const crypto_1 = require("crypto");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const pagination_1 = require("../../utils/pagination");
-function parseActions(actions) {
-    if (Array.isArray(actions))
-        return actions;
-    if (typeof actions === "string") {
-        try {
-            const parsed = JSON.parse(actions);
-            if (Array.isArray(parsed))
-                return parsed;
-        }
-        catch {
-            return [actions];
-        }
-    }
-    return [];
-}
+const permissions_1 = require("../../utils/permissions");
+const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
 // 1. Get All Roles with their Permissions (Paginated)
 async function getAllRoles(req, res) {
     const db = req.db;
@@ -59,7 +47,7 @@ async function getAllRoles(req, res) {
             permissions: rolePerms.map((p) => ({
                 id: p.id,
                 permission: p.permission,
-                actions: parseActions(p.actions),
+                actions: (0, permissions_1.parseActions)(p.actions),
                 createdAt: p.createdAt,
                 updatedAt: p.updatedAt,
             })),
@@ -81,6 +69,10 @@ async function getRolesSelection(req, res) {
         .from(schema_1.roles);
     return (0, response_1.SuccessResponse)(res, { roles: list }, 200);
 }
+// 2b. Get Available Sub-Admin Permissions & Actions Selection
+async function getPermissionsSelection(_req, res) {
+    return (0, response_1.SuccessResponse)(res, { permissions: permissions_1.SUB_ADMIN_PERMISSIONS }, 200);
+}
 // 3. Get Role By ID with its Permissions
 async function getRoleById(req, res) {
     const db = req.db;
@@ -97,7 +89,7 @@ async function getRoleById(req, res) {
         permissions: rolePerms.map((p) => ({
             id: p.id,
             permission: p.permission,
-            actions: parseActions(p.actions),
+            actions: (0, permissions_1.parseActions)(p.actions),
             createdAt: p.createdAt,
             updatedAt: p.updatedAt,
         })),
@@ -140,7 +132,7 @@ async function createRole(req, res) {
             permissions: createdPerms.map((p) => ({
                 id: p.id,
                 permission: p.permission,
-                actions: parseActions(p.actions),
+                actions: (0, permissions_1.parseActions)(p.actions),
                 createdAt: p.createdAt,
                 updatedAt: p.updatedAt,
             })),
@@ -220,7 +212,7 @@ async function updateRole(req, res) {
             permissions: updatedPerms.map((p) => ({
                 id: p.id,
                 permission: p.permission,
-                actions: parseActions(p.actions),
+                actions: (0, permissions_1.parseActions)(p.actions),
                 createdAt: p.createdAt,
                 updatedAt: p.updatedAt,
             })),
@@ -231,28 +223,24 @@ async function updateRole(req, res) {
 async function deleteRole(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const existing = await db.select().from(schema_1.roles).where((0, drizzle_orm_1.eq)(schema_1.roles.id, id)).limit(1);
-    if (!existing[0])
+    const deleteChildren = (0, cascadeDeleteService_1.shouldDeleteChildren)(req);
+    const deletedCount = await (0, cascadeDeleteService_1.deleteRolesWithDependencies)(db, [id], deleteChildren);
+    if (deletedCount === 0)
         throw new Errors_1.NotFound("Role not found");
-    // Explicitly delete permissions first to ensure clean removal
-    await db.delete(schema_1.permissions).where((0, drizzle_orm_1.eq)(schema_1.permissions.role_id, id));
-    await db.delete(schema_1.roles).where((0, drizzle_orm_1.eq)(schema_1.roles.id, id));
     return (0, response_1.SuccessResponse)(res, { message: "Role deleted successfully" }, 200);
 }
 // 7. Bulk Delete Roles (and cascade delete their permissions)
 async function bulkDeleteRoles(req, res) {
     const db = req.db;
     const { ids } = req.body;
-    const existing = await db.select().from(schema_1.roles).where((0, drizzle_orm_1.inArray)(schema_1.roles.id, ids));
-    if (existing.length === 0) {
+    const deleteChildren = (0, cascadeDeleteService_1.shouldDeleteChildren)(req);
+    const deletedCount = await (0, cascadeDeleteService_1.deleteRolesWithDependencies)(db, ids, deleteChildren);
+    if (deletedCount === 0) {
         return (0, response_1.SuccessResponse)(res, { message: "No matching roles found", deletedCount: 0 }, 200);
     }
-    const roleIds = existing.map((r) => r.id);
-    await db.delete(schema_1.permissions).where((0, drizzle_orm_1.inArray)(schema_1.permissions.role_id, roleIds));
-    await db.delete(schema_1.roles).where((0, drizzle_orm_1.inArray)(schema_1.roles.id, roleIds));
     return (0, response_1.SuccessResponse)(res, {
-        message: `${existing.length} role(s) deleted successfully`,
-        deletedCount: existing.length,
+        message: `${deletedCount} role(s) deleted successfully`,
+        deletedCount,
     }, 200);
 }
 // 8. Individual Permission Endpoints
