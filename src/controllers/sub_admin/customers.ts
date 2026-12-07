@@ -81,7 +81,9 @@ export async function getCustomerById(req: Request, res: Response) {
 
 export async function createCustomer(req: Request, res: Response) {
   const db = req.db;
-  const { name, phone, whats_app, email, order_num, order_sum, image, password } = req.body;
+  const { name, phone, whats_app, email, image, password } = req.body;
+  const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
+  const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
 
   const existingEmail = await db.select({ id: customers.id }).from(customers).where(eq(customers.email, email)).limit(1);
   if (existingEmail[0]) throw new ConflictError("Email already exists");
@@ -113,7 +115,9 @@ export async function createCustomer(req: Request, res: Response) {
 export async function updateCustomer(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, phone, whats_app, email, order_num, order_sum, image, password } = req.body;
+  const { name, phone, whats_app, email, image, password } = req.body;
+  const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
+  const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
 
   const existing = await db.select().from(customers).where(eq(customers.id, id)).limit(1);
   if (!existing[0]) throw new NotFound("Customer not found");
