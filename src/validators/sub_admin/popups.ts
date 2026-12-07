@@ -15,8 +15,24 @@ const optionalMultilingualSchema = z
 
 const nullableDateSchema = z.preprocess(
   (val) => {
-    if (val === undefined || val === null || val === "") return null;
-    if (typeof val === "string") return val.trim();
+    if (val === undefined || val === null) return null;
+    if (typeof val === "string") {
+      let trimmed = val.trim();
+      if (
+        (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+        (trimmed.startsWith("'") && trimmed.endsWith("'"))
+      ) {
+        trimmed = trimmed.slice(1, -1).trim();
+      }
+      if (trimmed === "" || trimmed === "null" || trimmed === "undefined") {
+        return null;
+      }
+      const isoDateMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})(?:[T\s].*)?$/);
+      if (isoDateMatch) {
+        return isoDateMatch[1];
+      }
+      return trimmed;
+    }
     return val;
   },
   z.null().or(
