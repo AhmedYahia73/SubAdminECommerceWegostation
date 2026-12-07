@@ -13,14 +13,16 @@ const optionalMultilingualSchema = z
   .optional()
   .nullable();
 
-const nullableDateSchema = z
-  .union([
-    z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format"),
-    z.literal("").transform(() => null),
-    z.null(),
-  ])
-  .optional()
-  .nullable();
+const nullableDateSchema = z.preprocess(
+  (val) => {
+    if (val === undefined || val === null || val === "") return null;
+    if (typeof val === "string") return val.trim();
+    return val;
+  },
+  z.null().or(
+    z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format")
+  )
+).optional();
 
 const nullableLinkSchema = z.preprocess((val) => {
   if (val === undefined || val === null) return undefined;
