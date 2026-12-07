@@ -930,7 +930,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "orders",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
-      { name: "order_number", definition: "INT NOT NULL AUTO_INCREMENT UNIQUE" },
+      { name: "order_number", definition: "VARCHAR(50) NOT NULL UNIQUE" },
       { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
       { name: "discount", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
       { name: "tax", definition: "DECIMAL(10, 2) NOT NULL DEFAULT '0.00'" },
@@ -958,7 +958,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`orders\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
-        \`order_number\` INT NOT NULL AUTO_INCREMENT UNIQUE,
+        \`order_number\` VARCHAR(50) NOT NULL UNIQUE,
         \`price\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
         \`discount\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
         \`tax\` DECIMAL(10, 2) NOT NULL DEFAULT '0.00',
@@ -1479,6 +1479,24 @@ export async function migrateTenantSchema(subdomain: string): Promise<MigrationS
             `ALTER TABLE \`${subdomain}\`.\`${tblName}\` MODIFY COLUMN \`product_id\` CHAR(36) NULL;`
           );
         }
+      }
+    }
+
+    // Ensure orders.order_number is VARCHAR(50) NOT NULL (non-incrementing, unique)
+    if (existingTables.has("orders")) {
+      const [orderNumCol] = (await connection.query(
+        "SELECT DATA_TYPE, EXTRA FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'order_number';",
+        [subdomain]
+      )) as any[];
+      if (
+        Array.isArray(orderNumCol) &&
+        orderNumCol[0] &&
+        (String(orderNumCol[0].DATA_TYPE).toLowerCase() !== "varchar" ||
+          String(orderNumCol[0].EXTRA).toLowerCase().includes("auto_increment"))
+      ) {
+        await connection.query(
+          `ALTER TABLE \`${subdomain}\`.\`orders\` MODIFY COLUMN \`order_number\` VARCHAR(50) NOT NULL;`
+        );
       }
     }
 

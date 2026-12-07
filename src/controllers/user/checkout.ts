@@ -28,6 +28,7 @@ import {
 import { syncCartWithLiveCatalog } from "../../services/cartSyncService";
 import { recordTenantCheckoutOrder } from "../../services/orderLimitService";
 import { notifyOrderConfirmed } from "../../services/orderConfirmationService";
+import { generateUniqueOrderNumber } from "../../utils/orderNumber";
 import {
   GatewayInitiationResult,
   initiateGatewayPayment,
@@ -450,8 +451,11 @@ export async function checkout(req: Request, res: Response) {
       });
     }
 
+    const orderNumber = await generateUniqueOrderNumber(db);
+
     await db.insert(orders).values({
       id: orderId,
+      order_number: orderNumber,
       price: totalPrice.toFixed(2),
       discount: totalDiscount.toFixed(2),
       tax: totalTax.toFixed(2),

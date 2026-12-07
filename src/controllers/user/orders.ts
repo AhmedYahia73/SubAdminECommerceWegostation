@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { and, desc, eq, gte, inArray, lte, ne, sql, SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, lte, ne, or, sql, SQL } from "drizzle-orm";
 import {
   addresses,
   attributes,
@@ -177,6 +177,164 @@ export async function getCustomerOrders(req: Request, res: Response) {
 }
 
 /**
+ * Shared helper to fetch and localize order items with their attributes/values.
+ */
+async function fetchFormattedOrderProducts(
+  db: Request["db"],
+  orderId: string,
+  lang?: string
+) {
+  const items = await db
+    .select({
+      product_id: orderItems.product_id,
+      product_name: products.name,
+      price: orderItems.price,
+      discount: orderItems.discount,
+      tax: orderItems.tax,
+      final_price: orderItems.final_price,
+      quantity: orderItems.quantity,
+      value_ids: orderItems.value_ids,
+    })
+    .from(orderItems)
+    .innerJoin(products, eq(orderItems.product_id, products.id))
+    .where(eq(orderItems.order_id, orderId));
+
+  const allValueIds = Array.from(
+    new Set(items.flatMap((item) => (Array.isArray(item.value_ids) ? item.value_ids : [])))
+  );
+
+  const valueAttrRows =
+    allValueIds.length > 0
+      ? await db
+          .select({
+            value_id: values.id,
+            value_name: values.name,
+            attribute_id: attributes.id,
+            attribute_name: attributes.name,
+          })
+          .from(values)
+          .innerJoin(attributes, eq(values.attribute_id, attributes.id))
+          .where(inArray(values.id, allValueIds))
+      : [];
+
+  const valueAttrMap = new Map(valueAttrRows.map((v) => [v.value_id, v]));
+
+  return items.map((item) => {
+    const valIds = Array.isArray(item.value_ids) ? item.value_ids : [];
+    return {
+      id: item.product_id,
+      name: getLocalizedText(item.product_name, lang),
+      price: Number(item.price),
+      discount: Number(item.discount),
+      tax: Number(item.tax),
+      final_price: Number(item.final_price),
+      quantity: item.quantity,
+      attributes: valIds.map((valId) => {
+        const joined = valueAttrMap.get(valId);
+        return {
+          id: joined?.attribute_id || "",
+          name: getLocalizedText(joined?.attribute_name, lang),
+          value: {
+            id: valId,
+            name: getLocalizedText(joined?.value_name, lang),
+          },
+        };
+      }),
+    };
+  });
+}
+
+/**
+ * Track an order by `order_number`.
+ * - Public (unauthenticated): MUST match the full `order_number` exactly.
+ * - Authenticated customer: matches exact `order_number` OR partial `order_number` for their own orders.
+ */
+export async function trackOrder(req: Request, res: Response) {
+  const db = req.db;
+  const orderNumber = String(req.params.order_number || "").trim();
+  const lang = extractLang(req);
+  const authenticatedCustomerId = req.user?.id;
+
+  if (!orderNumber) {
+    throw new BadRequest("order_number is required");
+  }
+
+  const searchCondition = authenticatedCustomerId
+    ? or(
+        eq(orders.order_number, orderNumber),
+        and(
+          eq(orders.customer_id, authenticatedCustomerId),
+          like(orders.order_number, `%${orderNumber}%`)
+        )
+      )!
+    : eq(orders.order_number, orderNumber);
+
+  const [row] = await db
+    .select({
+      id: orders.id,
+      order_number: orders.order_number,
+      price: orders.price,
+      discount: orders.discount,
+      tax: orders.tax,
+      final_price: orders.final_price,
+      shiping_price: orders.shiping_price,
+      payment_method_id: orders.payment_method_id,
+      payment_method_name: paymentMethods.name,
+      payment_method: orders.payment_method,
+      customer_id: orders.customer_id,
+      status: orders.status,
+      reject_reason: orders.reject_reason,
+      shiping: orders.shiping,
+      shiping_status: orders.shiping_status,
+      shipping_tracking_number: orders.shipping_tracking_number,
+      createdAt: orders.createdAt,
+      updatedAt: orders.updatedAt,
+    })
+    .from(orders)
+    .leftJoin(paymentMethods, eq(orders.payment_method_id, paymentMethods.id))
+    .where(and(searchCondition, ne(orders.status, "faild")))
+    .orderBy(desc(orders.createdAt))
+    .limit(1);
+
+  if (!row) {
+    throw new NotFound("Order not found");
+  }
+
+  const formattedProducts = await fetchFormattedOrderProducts(db, row.id, lang);
+
+  return SuccessResponse(
+    res,
+    {
+      order: {
+        id: row.id,
+        order_number: row.order_number,
+        price: Number(row.price),
+        discount: Number(row.discount),
+        tax: Number(row.tax),
+        final_price: Number(row.final_price),
+        shiping_price: Number(row.shiping_price),
+        payment_method: row.payment_method,
+        payment_method_details: row.payment_method_id
+          ? {
+              id: row.payment_method_id,
+              name: getLocalizedText(row.payment_method_name, lang),
+            }
+          : null,
+        status: row.status,
+        reject_reason: row.reject_reason ?? null,
+        shiping: row.shiping,
+        shiping_status: row.shiping_status ?? null,
+        shipping_tracking_number: row.shipping_tracking_number ?? null,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        products: formattedProducts,
+      },
+    },
+    200
+  );
+}
+
+/**
  * Fetch a single order by ID for the authenticated customer with address + map link and products/attributes.
  */
 export async function getCustomerOrderById(req: Request, res: Response) {
@@ -237,64 +395,7 @@ export async function getCustomerOrderById(req: Request, res: Response) {
 
   if (!row) throw new NotFound("Order not found");
 
-  const items = await db
-    .select({
-      product_id: orderItems.product_id,
-      product_name: products.name,
-      price: orderItems.price,
-      discount: orderItems.discount,
-      tax: orderItems.tax,
-      final_price: orderItems.final_price,
-      quantity: orderItems.quantity,
-      value_ids: orderItems.value_ids,
-    })
-    .from(orderItems)
-    .innerJoin(products, eq(orderItems.product_id, products.id))
-    .where(eq(orderItems.order_id, id));
-
-  const allValueIds = Array.from(
-    new Set(items.flatMap((item) => (Array.isArray(item.value_ids) ? item.value_ids : [])))
-  );
-
-  const valueAttrRows =
-    allValueIds.length > 0
-      ? await db
-          .select({
-            value_id: values.id,
-            value_name: values.name,
-            attribute_id: attributes.id,
-            attribute_name: attributes.name,
-          })
-          .from(values)
-          .innerJoin(attributes, eq(values.attribute_id, attributes.id))
-          .where(inArray(values.id, allValueIds))
-      : [];
-
-  const valueAttrMap = new Map(valueAttrRows.map((v) => [v.value_id, v]));
-
-  const formattedProducts = items.map((item) => {
-    const valIds = Array.isArray(item.value_ids) ? item.value_ids : [];
-    return {
-      id: item.product_id,
-      name: getLocalizedText(item.product_name, lang),
-      price: Number(item.price),
-      discount: Number(item.discount),
-      tax: Number(item.tax),
-      final_price: Number(item.final_price),
-      quantity: item.quantity,
-      attributes: valIds.map((valId) => {
-        const joined = valueAttrMap.get(valId);
-        return {
-          id: joined?.attribute_id || "",
-          name: getLocalizedText(joined?.attribute_name, lang),
-          value: {
-            id: valId,
-            name: getLocalizedText(joined?.value_name, lang),
-          },
-        };
-      }),
-    };
-  });
+  const formattedProducts = await fetchFormattedOrderProducts(db, id, lang);
 
   return SuccessResponse(
     res,

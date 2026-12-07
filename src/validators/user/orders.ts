@@ -33,6 +33,18 @@ export const userOrderByIdSchema = z.object({
   }),
 });
 
+export const trackOrderSchema = z.object({
+  params: z.object({
+    order_number: z
+      .string({ required_error: "order_number is required" })
+      .trim()
+      .min(1, "order_number is required"),
+  }),
+  query: z.object({
+    lang: z.string().trim().min(1).optional(),
+  }),
+});
+
 export const rateCustomerOrderSchema = z.object({
   body: z.object({
     order_id: z.string({ required_error: "order_id is required" }).uuid("Invalid order_id"),

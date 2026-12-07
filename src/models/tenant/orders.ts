@@ -1,7 +1,6 @@
 import {
   mysqlTable,
   char,
-  int,
   decimal,
   varchar,
   text,
@@ -34,7 +33,7 @@ export const orders = mysqlTable("orders", {
   id: char("id", { length: 36 })
     .primaryKey()
     .default(sql`(UUID())`),
-  order_number: int("order_number").autoincrement().notNull().unique(),
+  order_number: varchar("order_number", { length: 50 }).notNull().unique(),
   price: decimal("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
   discount: decimal("discount", { precision: 10, scale: 2 }).default("0.00").notNull(),
   tax: decimal("tax", { precision: 10, scale: 2 }).default("0.00").notNull(),

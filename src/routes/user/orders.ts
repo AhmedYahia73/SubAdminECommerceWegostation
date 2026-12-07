@@ -3,17 +3,23 @@ import {
   getCustomerOrderById,
   getCustomerOrders,
   rateCustomerOrder,
+  trackOrder,
 } from "../../controllers/user/orders";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import { customerAuth } from "../../middlewares/customerAuth";
+import { optionalAuth } from "../../middlewares/optionalAuth";
 import {
   rateCustomerOrderSchema,
+  trackOrderSchema,
   userOrderByIdSchema,
   userOrdersQuerySchema,
 } from "../../validators/user/orders";
 
 const router = Router();
+
+// Public order tracking (optional auth: unauthenticated requests require exact full order_number)
+router.get("/track/:order_number", optionalAuth, validate(trackOrderSchema), catchAsync(trackOrder));
 
 router.use(customerAuth);
 
