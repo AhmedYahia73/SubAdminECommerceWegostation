@@ -111,7 +111,7 @@ export async function findTenantByCustomDomain(rawDomain: string) {
     .where(inArray(users.custom_domain, candidates));
 
   const activeMatch = matchedUsers.find(
-    (u) => u.custom_domain_status !== "disabled"
+    (u) => u.code === null && u.custom_domain_status !== "disabled"
   );
   return activeMatch || null;
 }
@@ -138,16 +138,17 @@ export async function findTenantBySubdomain(rawSubdomain: string) {
     .from(users)
     .where(inArray(users.subdomain, uniqueCandidates));
 
-  if (matchedUsers.length === 0) {
+  const verifiedUsers = matchedUsers.filter((u) => u.code === null);
+  if (verifiedUsers.length === 0) {
     return null;
   }
 
   for (const candidate of uniqueCandidates) {
-    const found = matchedUsers.find((u) => u.subdomain.toLowerCase() === candidate);
+    const found = verifiedUsers.find((u) => u.subdomain.toLowerCase() === candidate);
     if (found) return found;
   }
 
-  return matchedUsers[0];
+  return verifiedUsers[0];
 }
 
 /**

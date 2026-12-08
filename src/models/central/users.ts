@@ -14,6 +14,7 @@ export const users = mysqlTable("users", {
   subdomain: varchar("subdomain", { length: 255 }).notNull().unique(),
   phone: varchar("phone", { length: 50 }).notNull().unique(),
   password: varchar("password", { length: 255 }).notNull(),
+  code: varchar("code", { length: 20 }),
   package_id: char("package_id", { length: 36 }).references(() => packages.id, {
     onDelete: "set null",
   }),
