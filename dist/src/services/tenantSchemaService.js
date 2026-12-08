@@ -84,6 +84,7 @@ exports.TENANT_TABLE_DEFINITIONS = [
             { name: "email", definition: "VARCHAR(255) NOT NULL UNIQUE" },
             { name: "phone", definition: "VARCHAR(50) NOT NULL UNIQUE" },
             { name: "password", definition: "VARCHAR(255) NOT NULL" },
+            { name: "code", definition: "VARCHAR(20) NULL" },
             { name: "role_id", definition: "CHAR(36) NOT NULL" },
             { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
             { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
@@ -96,6 +97,7 @@ exports.TENANT_TABLE_DEFINITIONS = [
         \`email\` VARCHAR(255) NOT NULL UNIQUE,
         \`phone\` VARCHAR(50) NOT NULL UNIQUE,
         \`password\` VARCHAR(255) NOT NULL,
+        \`code\` VARCHAR(20) NULL,
         \`role_id\` CHAR(36) NOT NULL,
         \`status\` BOOLEAN NOT NULL DEFAULT 1,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -144,6 +146,7 @@ exports.TENANT_TABLE_DEFINITIONS = [
             { name: "order_sum", definition: "INT NOT NULL DEFAULT 0" },
             { name: "image", definition: "VARCHAR(500) NULL" },
             { name: "password", definition: "VARCHAR(255) NOT NULL" },
+            { name: "code", definition: "VARCHAR(20) NULL" },
             { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
             { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
         ],
@@ -158,6 +161,7 @@ exports.TENANT_TABLE_DEFINITIONS = [
         \`order_sum\` INT NOT NULL DEFAULT 0,
         \`image\` VARCHAR(500) NULL,
         \`password\` VARCHAR(255) NOT NULL,
+        \`code\` VARCHAR(20) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

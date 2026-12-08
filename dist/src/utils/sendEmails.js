@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendPackageUpgradeEmail = exports.sendEmail = void 0;
+exports.sendPasswordResetCodeEmail = exports.sendPackageUpgradeEmail = exports.sendEmail = void 0;
 const nodemailer_1 = __importDefault(require("nodemailer"));
 // Transporter configuration
 const transporter = nodemailer_1.default.createTransport({
@@ -101,3 +101,59 @@ const sendPackageUpgradeEmail = async ({ to, userName, subdomain, orders, orders
     return info;
 };
 exports.sendPackageUpgradeEmail = sendPackageUpgradeEmail;
+const sendPasswordResetCodeEmail = async ({ to, userName, code, }) => {
+    const safeName = escapeHtml(userName);
+    const safeCode = escapeHtml(code);
+    const subject = "كود إعادة تعيين كلمة المرور — WegoStores | Password Reset Code";
+    const text = [
+        `مرحباً ${userName}،`,
+        "لقد تلقينا طلباً لإعادة تعيين كلمة المرور الخاصة بحسابك.",
+        `كود التحقق: ${code}`,
+        "إذا لم تطلب إعادة تعيين كلمة المرور، يمكنك تجاهل هذه الرسالة.",
+        `Hello ${userName}, your password reset code is: ${code}`,
+    ].join("\n");
+    const html = `
+  <div style="margin:0;padding:32px 16px;background-color:#f3f4f6;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#111827;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb;box-shadow:0 10px 25px rgba(15,23,42,0.06);">
+      <div style="background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);padding:28px 32px;text-align:center;color:#ffffff;">
+        <div style="display:inline-block;background:rgba(255,255,255,0.16);padding:6px 14px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:0.6px;margin-bottom:10px;">
+          WEGOSTORES
+        </div>
+        <h1 style="margin:0;font-size:22px;font-weight:700;line-height:1.4;">إعادة تعيين كلمة المرور</h1>
+        <p style="margin:6px 0 0;font-size:13px;opacity:0.9;">Password Reset Verification</p>
+      </div>
+
+      <div style="padding:32px;direction:rtl;text-align:right;">
+        <p style="margin:0 0 12px;font-size:16px;font-weight:600;color:#111827;">مرحباً ${safeName}،</p>
+        <p style="margin:0 0 20px;font-size:14px;line-height:1.8;color:#4b5563;">
+          لقد تلقينا طلباً لإعادة تعيين كلمة المرور الخاصة بحسابك. استخدم كود التحقق التالي لإكمال العملية:
+        </p>
+
+        <div style="background:#f8fafc;border:2px dashed #93c5fd;border-radius:12px;padding:22px 16px;text-align:center;margin:0 0 24px;">
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px;font-weight:600;">
+            كود إعادة تعيين كلمة المرور (Reset Code)
+          </div>
+          <div style="font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:800;letter-spacing:10px;color:#1e40af;direction:ltr;padding-left:10px;">
+            ${safeCode}
+          </div>
+        </div>
+
+        <div style="background:#fffbeb;border-right:4px solid #f59e0b;border-radius:6px;padding:12px 14px;font-size:12.5px;line-height:1.7;color:#92400e;">
+          <strong>تنبيه أمني:</strong> لا تشارك هذا الكود مع أي شخص. إذا لم تطلب تغيير كلمة المرور، يمكنك تجاهل هذه الرسالة بأمان.
+        </div>
+      </div>
+
+      <div style="background:#f9fafb;padding:16px 32px;border-top:1px solid #e5e7eb;text-align:center;font-size:12px;color:#6b7280;">
+        © ${new Date().getFullYear()} WegoStores — جميع الحقوق محفوظة
+      </div>
+    </div>
+  </div>`;
+    return transporter.sendMail({
+        from: `"${process.env.EMAIL_FROM_NAME || "WegoStores"}" <${process.env.EMAIL_USER}>`,
+        to,
+        subject,
+        text,
+        html,
+    });
+};
+exports.sendPasswordResetCodeEmail = sendPasswordResetCodeEmail;

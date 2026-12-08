@@ -12,6 +12,7 @@ exports.admins = (0, mysql_core_1.mysqlTable)("admin", {
     email: (0, mysql_core_1.varchar)("email", { length: 255 }).notNull().unique(),
     phone: (0, mysql_core_1.varchar)("phone", { length: 50 }).notNull().unique(),
     password: (0, mysql_core_1.varchar)("password", { length: 255 }).notNull(),
+    code: (0, mysql_core_1.varchar)("code", { length: 20 }),
     role_id: (0, mysql_core_1.char)("role_id", { length: 36 })
         .notNull()
         .references(() => roles_1.roles.id, { onDelete: "restrict" }),

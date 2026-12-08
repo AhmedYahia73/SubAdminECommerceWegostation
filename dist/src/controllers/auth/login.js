@@ -5,7 +5,15 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.loginAdmin = exports.loginTenantAdmin = void 0;
 exports.login = login;
+exports.adminForgotPassword = adminForgotPassword;
+exports.adminVerifyResetCode = adminVerifyResetCode;
+exports.adminResetPassword = adminResetPassword;
+exports.customerForgotPassword = customerForgotPassword;
+exports.customerVerifyResetCode = customerVerifyResetCode;
+exports.customerResetPassword = customerResetPassword;
+const crypto_1 = __importDefault(require("crypto"));
 const schema_1 = require("../../models/schema");
+const users_1 = require("../../models/central/users");
 const drizzle_orm_1 = require("drizzle-orm");
 const bcrypt_1 = __importDefault(require("bcrypt"));
 const Errors_1 = require("../../Errors");
@@ -14,6 +22,7 @@ const auth_1 = require("../../utils/auth");
 const permissions_1 = require("../../utils/permissions");
 const tenantDb_1 = require("../../models/tenantDb");
 const orderLimitService_1 = require("../../services/orderLimitService");
+const sendEmails_1 = require("../../utils/sendEmails");
 /**
  * Ensures a tenant database connection is available for the request.
  * If req.db is already initialized by tenantMiddleware, it is returned directly.
@@ -175,3 +184,102 @@ async function login(req, res) {
 // Aliases for compatibility
 exports.loginTenantAdmin = login;
 exports.loginAdmin = login;
+function isResetCodeMatch(storedCode, providedCode) {
+    if (!storedCode)
+        return false;
+    const expectedBuf = Buffer.from(storedCode, "utf8");
+    const providedBuf = Buffer.from(providedCode.trim(), "utf8");
+    return (expectedBuf.length === providedBuf.length &&
+        crypto_1.default.timingSafeEqual(expectedBuf, providedBuf));
+}
+async function handleForgotPassword(db, table, email, notFoundMessage) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const [account] = await db
+        .select({ id: table.id, name: table.name, email: table.email })
+        .from(table)
+        .where((0, drizzle_orm_1.eq)(table.email, normalizedEmail))
+        .limit(1);
+    if (!account) {
+        throw new Errors_1.NotFound(notFoundMessage);
+    }
+    const code = String(crypto_1.default.randomInt(100000, 1000000));
+    await db.update(table).set({ code }).where((0, drizzle_orm_1.eq)(table.id, account.id));
+    await (0, sendEmails_1.sendPasswordResetCodeEmail)({
+        to: account.email,
+        userName: account.name,
+        code,
+    });
+    return {
+        message: "Password reset code sent to your email",
+        email: account.email,
+    };
+}
+async function handleVerifyResetCode(db, table, email, code) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const [account] = await db
+        .select({ code: table.code })
+        .from(table)
+        .where((0, drizzle_orm_1.eq)(table.email, normalizedEmail))
+        .limit(1);
+    return Boolean(account && isResetCodeMatch(account.code, code));
+}
+async function handleResetPassword(db, table, email, code, newPassword) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const [account] = await db
+        .select({ id: table.id, email: table.email, code: table.code })
+        .from(table)
+        .where((0, drizzle_orm_1.eq)(table.email, normalizedEmail))
+        .limit(1);
+    if (!account || !isResetCodeMatch(account.code, code)) {
+        throw new Errors_1.BadRequest("Invalid email or verification code");
+    }
+    const hashedPassword = await bcrypt_1.default.hash(newPassword, 10);
+    await db
+        .update(table)
+        .set({ password: hashedPassword, code: null })
+        .where((0, drizzle_orm_1.eq)(table.id, account.id));
+    return { hashedPassword, normalizedEmail };
+}
+async function adminForgotPassword(req, res) {
+    const db = await resolveTenantDb(req);
+    const { email } = req.body;
+    const result = await handleForgotPassword(db, schema_1.admins, email, "Admin not found");
+    return (0, response_1.SuccessResponse)(res, result, 200);
+}
+async function adminVerifyResetCode(req, res) {
+    const db = await resolveTenantDb(req);
+    const { email, code } = req.body;
+    const valid = await handleVerifyResetCode(db, schema_1.admins, email, code);
+    return (0, response_1.SuccessResponse)(res, { valid }, 200);
+}
+async function adminResetPassword(req, res) {
+    const db = await resolveTenantDb(req);
+    const { email, code, new_password } = req.body;
+    const { hashedPassword, normalizedEmail } = await handleResetPassword(db, schema_1.admins, email, code, new_password);
+    // Keep central `users` owner password in sync if the tenant owner reset their password
+    if (req.tenant && req.tenant.email.trim().toLowerCase() === normalizedEmail) {
+        await tenantDb_1.centralDb
+            .update(users_1.users)
+            .set({ password: hashedPassword })
+            .where((0, drizzle_orm_1.eq)(users_1.users.id, req.tenant.id));
+    }
+    return (0, response_1.SuccessResponse)(res, { message: "Password has been reset successfully" }, 200);
+}
+async function customerForgotPassword(req, res) {
+    const db = await resolveTenantDb(req);
+    const { email } = req.body;
+    const result = await handleForgotPassword(db, schema_1.customers, email, "Customer not found");
+    return (0, response_1.SuccessResponse)(res, result, 200);
+}
+async function customerVerifyResetCode(req, res) {
+    const db = await resolveTenantDb(req);
+    const { email, code } = req.body;
+    const valid = await handleVerifyResetCode(db, schema_1.customers, email, code);
+    return (0, response_1.SuccessResponse)(res, { valid }, 200);
+}
+async function customerResetPassword(req, res) {
+    const db = await resolveTenantDb(req);
+    const { email, code, new_password } = req.body;
+    await handleResetPassword(db, schema_1.customers, email, code, new_password);
+    return (0, response_1.SuccessResponse)(res, { message: "Password has been reset successfully" }, 200);
+}

@@ -5,7 +5,6 @@ exports.getRatedOrders = getRatedOrders;
 exports.getPendingOrders = getPendingOrders;
 exports.getConfirmedOrders = getConfirmedOrders;
 exports.getApprovedOrders = getApprovedOrders;
-exports.getRejectedOrders = getRejectedOrders;
 exports.getCanceledOrders = getCanceledOrders;
 exports.getReturnedOrders = getReturnedOrders;
 exports.getOutForDeliverOrders = getOutForDeliverOrders;
@@ -48,7 +47,6 @@ const VISIBLE_ORDER_STATUSES = [
     "pending",
     "confirmed",
     "approve",
-    "reject",
     "canceled",
     "returned",
     "out_for_deliver",
@@ -195,9 +193,9 @@ async function getConfirmedOrders(req, res) {
 async function getApprovedOrders(req, res) {
     return fetchOrdersWithFilters(req, res, "approve");
 }
-async function getRejectedOrders(req, res) {
-    return fetchOrdersWithFilters(req, res, "reject");
-}
+// export async function getRejectedOrders(req: Request, res: Response) {
+//   return fetchOrdersWithFilters(req, res, "reject");
+// }
 async function getCanceledOrders(req, res) {
     return fetchOrdersWithFilters(req, res, "canceled");
 }
@@ -225,7 +223,6 @@ async function getOrderStatusCounts(req, res) {
         pending: 0,
         confirmed: 0,
         approve: 0,
-        reject: 0,
         canceled: 0,
         returned: 0,
         out_for_deliver: 0,
@@ -426,7 +423,7 @@ async function updateOrderStatus(req, res) {
     const { id } = req.params;
     const { status, reject_reason } = req.body;
     const trimmedReason = typeof reject_reason === "string" ? reject_reason.trim() : "";
-    if ((status === "canceled" || status === "reject") && !trimmedReason) {
+    if ((status === "canceled") && !trimmedReason) {
         throw new Errors_1.BadRequest("reject_reason is required when status is canceled or reject");
     }
     const [existing] = await db
@@ -436,7 +433,7 @@ async function updateOrderStatus(req, res) {
         .limit(1);
     if (!existing)
         throw new Errors_1.NotFound("Order not found");
-    const resolvedRejectReason = status === "canceled" || status === "reject" ? trimmedReason : null;
+    const resolvedRejectReason = status === "canceled" ? trimmedReason : null;
     await db
         .update(schema_1.orders)
         .set({

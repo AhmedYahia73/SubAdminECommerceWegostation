@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.loginTenantAdmin = void 0;
+exports.adminResetPassword = exports.adminVerifyResetCode = exports.adminForgotPassword = exports.loginTenantAdmin = void 0;
 exports.getAllAdmins = getAllAdmins;
 exports.getAdminsLists = getAdminsLists;
 exports.getAdminsSelection = getAdminsSelection;
@@ -218,3 +218,6 @@ async function bulkDeleteAdmins(req, res) {
 // 9. Admin Login (verifies email or phone, password, and status = true strictly against admin table)
 var login_1 = require("../auth/login");
 Object.defineProperty(exports, "loginTenantAdmin", { enumerable: true, get: function () { return login_1.loginTenantAdmin; } });
+Object.defineProperty(exports, "adminForgotPassword", { enumerable: true, get: function () { return login_1.adminForgotPassword; } });
+Object.defineProperty(exports, "adminVerifyResetCode", { enumerable: true, get: function () { return login_1.adminVerifyResetCode; } });
+Object.defineProperty(exports, "adminResetPassword", { enumerable: true, get: function () { return login_1.adminResetPassword; } });

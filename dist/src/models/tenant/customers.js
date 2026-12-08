@@ -16,6 +16,7 @@ exports.customers = (0, mysql_core_1.mysqlTable)("customer", {
     order_sum: (0, mysql_core_1.int)("order_sum").default(0).notNull(),
     image: (0, mysql_core_1.varchar)("image", { length: 500 }),
     password: (0, mysql_core_1.varchar)("password", { length: 255 }).notNull(),
+    code: (0, mysql_core_1.varchar)("code", { length: 20 }),
     createdAt: (0, mysql_core_1.timestamp)("created_at").defaultNow().notNull(),
     updatedAt: (0, mysql_core_1.timestamp)("updated_at").defaultNow().onUpdateNow().notNull(),
 });
