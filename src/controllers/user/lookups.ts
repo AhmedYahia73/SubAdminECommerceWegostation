@@ -9,6 +9,8 @@ import {
   paymob,
   zones,
   cash,
+  googleAuthSettings,
+  appleAuthSettings,
 } from "../../models/schema";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText } from "../../utils/localization";
@@ -189,6 +191,47 @@ export async function getUserPaymentMethods(req: Request, res: Response) {
     {
       payment_methods: formatted,
       auto_payment_methods: autoPaymentMethods,
+    },
+    200
+  );
+}
+
+// 4. OAuth Settings (Google & Apple)
+export async function getUserOAuthSettings(req: Request, res: Response) {
+  const db = req.db;
+
+  const [[googleRow], [appleRow]] = await Promise.all([
+    db
+      .select({
+        client_id: googleAuthSettings.client_id,
+        status: googleAuthSettings.status,
+      })
+      .from(googleAuthSettings)
+      .limit(1),
+    db
+      .select({
+        client_id: appleAuthSettings.client_id,
+        status: appleAuthSettings.status,
+      })
+      .from(appleAuthSettings)
+      .limit(1),
+  ]);
+
+  // Determine google_status: false if empty, else return status
+  const google_status = googleRow ? googleRow.status : false;
+  const google_client_id = googleRow?.client_id || null;
+
+  // Determine apple_status: false if empty, else return status
+  const apple_status = appleRow ? appleRow.status : false;
+  const apple_client_id = appleRow?.client_id || null;
+
+  return SuccessResponse(
+    res,
+    {
+      google_status,
+      google_client_id,
+      apple_status,
+      apple_client_id,
     },
     200
   );
