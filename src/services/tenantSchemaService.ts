@@ -838,6 +838,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
       { name: "name", definition: "VARCHAR(255) NOT NULL UNIQUE" },
+      { name: "theme_name", definition: "VARCHAR(255) NOT NULL" },
       { name: "type", definition: "VARCHAR(100) NULL" },
       { name: "order", definition: "INT NOT NULL DEFAULT 1" },
       { name: "settings", definition: "LONGTEXT NULL" },
@@ -850,6 +851,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`sections\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`name\` VARCHAR(255) NOT NULL UNIQUE,
+        \`theme_name\` VARCHAR(255) NOT NULL,
         \`type\` VARCHAR(100) NULL,
         \`order\` INT NOT NULL DEFAULT 1,
         \`settings\` LONGTEXT NULL,

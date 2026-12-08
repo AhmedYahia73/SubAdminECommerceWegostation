@@ -6,6 +6,7 @@ export const sections = mysqlTable("sections", {
     .primaryKey()
     .default(sql`(UUID())`),
   name: varchar("name", { length: 255 }).notNull().unique(),
+  theme_name: varchar("theme_name", { length: 255 }).notNull(),
   type: varchar("type", { length: 100 }),
   order: int("order").default(1).notNull(),
   settings: longtext("settings"),
