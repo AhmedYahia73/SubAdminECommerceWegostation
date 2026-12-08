@@ -56,3 +56,5 @@ __exportStar(require("./terms"), exports);
 __exportStar(require("./customerReviews"), exports);
 __exportStar(require("./bundles"), exports);
 __exportStar(require("./bundleItems"), exports);
+__exportStar(require("./googleAuthSettings"), exports);
+__exportStar(require("./appleAuthSettings"), exports);

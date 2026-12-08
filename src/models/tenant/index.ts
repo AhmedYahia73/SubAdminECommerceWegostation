@@ -40,3 +40,5 @@ export * from "./terms";
 export * from "./customerReviews";
 export * from "./bundles";
 export * from "./bundleItems";
+export * from "./googleAuthSettings";
+export * from "./appleAuthSettings";

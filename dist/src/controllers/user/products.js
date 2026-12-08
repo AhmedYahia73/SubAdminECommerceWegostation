@@ -368,14 +368,35 @@ async function getUserProductById(req, res) {
         });
         variantTiersMap.set(t.product_value_id, list);
     }
-    const formattedVariants = variantRows.map((v) => ({
-        id: v.id,
-        value_ids: (0, pricing_1.parseValueIds)(v.value_ids),
-        quantity: v.quantity,
-        image: v.image,
-        ...(0, pricing_1.calculateProductPricing)(v.price, taxRule, flashRule, discountRule),
-        price_tiers: variantTiersMap.get(v.id) ?? [],
-    }));
+    // Load all value names for variants
+    const allValueIds = Array.from(new Set(variantRows.flatMap((v) => (0, pricing_1.parseValueIds)(v.value_ids))));
+    const valueNames = allValueIds.length > 0
+        ? await db
+            .select({
+            id: schema_1.values.id,
+            name: schema_1.values.name,
+        })
+            .from(schema_1.values)
+            .where((0, drizzle_orm_1.inArray)(schema_1.values.id, allValueIds))
+        : [];
+    const valueMap = new Map(valueNames.map((v) => [
+        v.id,
+        {
+            id: v.id,
+            name: (0, localization_1.getLocalizedText)(v.name, lang),
+        },
+    ]));
+    const formattedVariants = variantRows.map((v) => {
+        const valueIds = (0, pricing_1.parseValueIds)(v.value_ids);
+        return {
+            id: v.id,
+            value_ids: valueIds.map((vid) => valueMap.get(vid)).filter(Boolean),
+            quantity: v.quantity,
+            image: v.image,
+            ...(0, pricing_1.calculateProductPricing)(v.price, taxRule, flashRule, discountRule),
+            price_tiers: variantTiersMap.get(v.id) ?? [],
+        };
+    });
     // Join productAttributes -> attributes -> values
     const joinedRows = await db
         .select({

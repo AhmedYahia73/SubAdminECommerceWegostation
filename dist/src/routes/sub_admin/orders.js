@@ -13,7 +13,6 @@ router.get("/counts", (0, checkpermission_1.checkPermission)("orders", "view"), 
 router.get("/pending", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersByStatusQuerySchema), (0, catchAsync_1.catchAsync)(orders_1.getPendingOrders));
 router.get("/confirmed", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersByStatusQuerySchema), (0, catchAsync_1.catchAsync)(orders_1.getConfirmedOrders));
 router.get("/approve", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersByStatusQuerySchema), (0, catchAsync_1.catchAsync)(orders_1.getApprovedOrders));
-router.get("/reject", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersByStatusQuerySchema), (0, catchAsync_1.catchAsync)(getRejectedOrders));
 router.get("/canceled", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersByStatusQuerySchema), (0, catchAsync_1.catchAsync)(orders_1.getCanceledOrders));
 router.get("/returned", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersByStatusQuerySchema), (0, catchAsync_1.catchAsync)(orders_1.getReturnedOrders));
 router.get("/out_for_deliver", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersByStatusQuerySchema), (0, catchAsync_1.catchAsync)(orders_1.getOutForDeliverOrders));

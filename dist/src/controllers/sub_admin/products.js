@@ -16,6 +16,7 @@ const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const imageService_1 = require("../../services/imageService");
 const pagination_1 = require("../../utils/pagination");
+const pricing_1 = require("../../utils/pricing");
 const crypto_1 = require("crypto");
 const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
 function normalizeRecommendedIds(recommProductsIds) {
@@ -343,10 +344,32 @@ async function getProductById(req, res) {
         loadRecommendedProductsMap(db, recommIds, lang),
     ]);
     const { productTiersMap, variantTiersMap } = groupPriceTiers(allTiers);
-    const formattedVariants = variants.map((v) => ({
-        ...v,
-        price_tiers: variantTiersMap.get(v.id) ?? [],
-    }));
+    // Load all value names for variants
+    const allValueIds = Array.from(new Set(variants.flatMap((v) => (0, pricing_1.parseValueIds)(v.value_ids))));
+    const valueNames = allValueIds.length > 0
+        ? await db
+            .select({
+            id: schema_1.values.id,
+            name: schema_1.values.name,
+        })
+            .from(schema_1.values)
+            .where((0, drizzle_orm_1.inArray)(schema_1.values.id, allValueIds))
+        : [];
+    const valueMap = new Map(valueNames.map((v) => [
+        v.id,
+        {
+            id: v.id,
+            name: (0, localization_1.getLocalizedText)(v.name, lang),
+        },
+    ]));
+    const formattedVariants = variants.map((v) => {
+        const valueIds = (0, pricing_1.parseValueIds)(v.value_ids);
+        return {
+            ...v,
+            value_ids: valueIds.map((vid) => valueMap.get(vid)).filter(Boolean),
+            price_tiers: variantTiersMap.get(v.id) ?? [],
+        };
+    });
     const product = {
         id: p.id,
         name: (0, localization_1.getLocalizedText)(p.name, lang),

@@ -12,6 +12,8 @@ const auth_3 = require("../../validators/user/auth");
 const router = (0, express_1.Router)();
 router.post("/signup", (0, upload_1.uploadSingleImage)("image"), (0, validation_1.validate)(auth_3.customerSignupSchema), (0, catchAsync_1.catchAsync)(auth_1.customerSignup));
 router.post("/login", (0, validation_1.validate)(auth_3.customerLoginSchema), (0, catchAsync_1.catchAsync)(auth_1.customerLogin));
+router.post("/signup/google", (0, validation_1.validate)(auth_3.customerOAuthSchema), (0, catchAsync_1.catchAsync)(auth_1.customerGoogleAuth));
+router.post("/signup/apple", (0, validation_1.validate)(auth_3.customerOAuthSchema), (0, catchAsync_1.catchAsync)(auth_1.customerAppleAuth));
 router.post("/forgot-password", passwordResetRateLimiter_1.forgotPasswordRateLimiter, (0, validation_1.validate)(auth_2.forgotPasswordSchema), (0, catchAsync_1.catchAsync)(login_1.customerForgotPassword));
 router.post("/verify-code", passwordResetRateLimiter_1.verifyCodeRateLimiter, (0, validation_1.validate)(auth_2.verifyResetCodeSchema), (0, catchAsync_1.catchAsync)(login_1.customerVerifyResetCode));
 router.post("/reset-password", (0, validation_1.validate)(auth_2.resetPasswordSchema), (0, catchAsync_1.catchAsync)(login_1.customerResetPassword));

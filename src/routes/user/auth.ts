@@ -1,5 +1,10 @@
 import { Router } from "express";
-import { customerLogin, customerSignup } from "../../controllers/user/auth";
+import {
+  customerLogin,
+  customerSignup,
+  customerGoogleAuth,
+  customerAppleAuth,
+} from "../../controllers/user/auth";
 import {
   customerForgotPassword,
   customerVerifyResetCode,
@@ -17,7 +22,11 @@ import {
   verifyResetCodeSchema,
   resetPasswordSchema,
 } from "../../validators/auth";
-import { customerLoginSchema, customerSignupSchema } from "../../validators/user/auth";
+import {
+  customerLoginSchema,
+  customerSignupSchema,
+  customerOAuthSchema,
+} from "../../validators/user/auth";
 
 const router = Router();
 
@@ -28,6 +37,8 @@ router.post(
   catchAsync(customerSignup)
 );
 router.post("/login", validate(customerLoginSchema), catchAsync(customerLogin));
+router.post("/signup/google", validate(customerOAuthSchema), catchAsync(customerGoogleAuth));
+router.post("/signup/apple", validate(customerOAuthSchema), catchAsync(customerAppleAuth));
 router.post(
   "/forgot-password",
   forgotPasswordRateLimiter,

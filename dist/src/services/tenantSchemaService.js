@@ -1227,6 +1227,54 @@ exports.TENANT_TABLE_DEFINITIONS = [
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
     },
+    // 42. Google Auth Settings (google_auth_settings)
+    {
+        name: "google_auth_settings",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "client_id", definition: "VARCHAR(500) NOT NULL" },
+            { name: "client_secret", definition: "VARCHAR(500) NOT NULL" },
+            { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 0" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`google_auth_settings\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`client_id\` VARCHAR(500) NOT NULL,
+        \`client_secret\` VARCHAR(500) NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 0,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    // 43. Apple Auth Settings (apple_auth_settings)
+    {
+        name: "apple_auth_settings",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "client_id", definition: "VARCHAR(500) NOT NULL" },
+            { name: "team_id", definition: "VARCHAR(255) NOT NULL" },
+            { name: "key_id", definition: "VARCHAR(255) NOT NULL" },
+            { name: "private_key", definition: "TEXT NOT NULL" },
+            { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 0" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`apple_auth_settings\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`client_id\` VARCHAR(500) NOT NULL,
+        \`team_id\` VARCHAR(255) NOT NULL,
+        \`key_id\` VARCHAR(255) NOT NULL,
+        \`private_key\` TEXT NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 0,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
 ];
 /**
  * 1. Create a new MySQL tenant database/schema and generate all 21 tables inside it.

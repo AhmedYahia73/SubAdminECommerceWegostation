@@ -9,6 +9,10 @@ import {
   flashDiscounts,
   taxes,
   warranties,
+  productAttributes,
+  attributes,
+  values,
+  bundleItems,
 } from "../../models/schema";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
@@ -18,6 +22,7 @@ import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { parseValueIds } from "../../utils/pricing";
 import { randomInt, randomUUID } from "crypto";
 import {
   deleteProductsWithDependencies,
@@ -409,10 +414,39 @@ export async function getProductById(req: Request, res: Response) {
   ]);
 
   const { productTiersMap, variantTiersMap } = groupPriceTiers(allTiers);
-  const formattedVariants = variants.map((v) => ({
-    ...v,
-    price_tiers: variantTiersMap.get(v.id) ?? [],
-  }));
+  
+  // Load all value names for variants
+  const allValueIds = Array.from(
+    new Set(variants.flatMap((v: any) => parseValueIds(v.value_ids)))
+  );
+  const valueNames = allValueIds.length > 0
+    ? await db
+        .select({
+          id: values.id,
+          name: values.name,
+        })
+        .from(values)
+        .where(inArray(values.id, allValueIds))
+    : [];
+
+  const valueMap = new Map<string, { id: string; name: string }>(
+    valueNames.map((v) => [
+      v.id,
+      {
+        id: v.id,
+        name: getLocalizedText(v.name, lang),
+      },
+    ])
+  );
+
+  const formattedVariants = variants.map((v: any) => {
+    const valueIds = parseValueIds(v.value_ids);
+    return {
+      ...v,
+      value_ids: valueIds.map((vid) => valueMap.get(vid)).filter(Boolean),
+      price_tiers: variantTiersMap.get(v.id) ?? [],
+    };
+  });
 
   const product = {
     id: p.id,
