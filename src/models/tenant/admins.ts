@@ -10,6 +10,7 @@ export const admins = mysqlTable("admin", {
   email: varchar("email", { length: 255 }).notNull().unique(),
   phone: varchar("phone", { length: 50 }).notNull().unique(),
   password: varchar("password", { length: 255 }).notNull(),
+  code: varchar("code", { length: 20 }),
   role_id: char("role_id", { length: 36 })
     .notNull()
     .references(() => roles.id, { onDelete: "restrict" }),

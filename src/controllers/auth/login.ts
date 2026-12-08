@@ -1,13 +1,22 @@
 import { Request, Response } from "express";
-import { admins, roles, permissions } from "../../models/schema";
+import crypto from "crypto";
+import { admins, customers, roles, permissions } from "../../models/schema";
+import { users } from "../../models/central/users";
 import { eq, or } from "drizzle-orm";
 import bcrypt from "bcrypt";
 import { NotFound, UnauthorizedError, BadRequest, ForbiddenError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { generateAdminToken } from "../../utils/auth";
 import { parseActions } from "../../utils/permissions";
-import { extractSubdomain, findTenantBySubdomain, getTenantDb, isSubscriptionActive } from "../../models/tenantDb";
+import {
+  centralDb,
+  extractSubdomain,
+  findTenantBySubdomain,
+  getTenantDb,
+  isSubscriptionActive,
+} from "../../models/tenantDb";
 import { getTenantUpgradeStatus } from "../../services/orderLimitService";
+import { sendPasswordResetCodeEmail } from "../../utils/sendEmails";
 
 /**
  * Ensures a tenant database connection is available for the request.
@@ -204,3 +213,155 @@ export async function login(req: Request, res: Response) {
 // Aliases for compatibility
 export const loginTenantAdmin = login;
 export const loginAdmin = login;
+
+function isResetCodeMatch(storedCode: string | null | undefined, providedCode: string): boolean {
+  if (!storedCode) return false;
+  const expectedBuf = Buffer.from(storedCode, "utf8");
+  const providedBuf = Buffer.from(providedCode.trim(), "utf8");
+  return (
+    expectedBuf.length === providedBuf.length &&
+    crypto.timingSafeEqual(expectedBuf, providedBuf)
+  );
+}
+
+async function handleForgotPassword(
+  db: any,
+  table: typeof admins | typeof customers,
+  email: string,
+  notFoundMessage: string
+) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const [account] = await db
+    .select({ id: table.id, name: table.name, email: table.email })
+    .from(table)
+    .where(eq(table.email, normalizedEmail))
+    .limit(1);
+
+  if (!account) {
+    throw new NotFound(notFoundMessage);
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  await db.update(table).set({ code }).where(eq(table.id, account.id));
+
+  await sendPasswordResetCodeEmail({
+    to: account.email,
+    userName: account.name,
+    code,
+  });
+
+  return {
+    message: "Password reset code sent to your email",
+    email: account.email,
+  };
+}
+
+async function handleVerifyResetCode(
+  db: any,
+  table: typeof admins | typeof customers,
+  email: string,
+  code: string
+): Promise<boolean> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const [account] = await db
+    .select({ code: table.code })
+    .from(table)
+    .where(eq(table.email, normalizedEmail))
+    .limit(1);
+
+  return Boolean(account && isResetCodeMatch(account.code, code));
+}
+
+async function handleResetPassword(
+  db: any,
+  table: typeof admins | typeof customers,
+  email: string,
+  code: string,
+  newPassword: string
+) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const [account] = await db
+    .select({ id: table.id, email: table.email, code: table.code })
+    .from(table)
+    .where(eq(table.email, normalizedEmail))
+    .limit(1);
+
+  if (!account || !isResetCodeMatch(account.code, code)) {
+    throw new BadRequest("Invalid email or verification code");
+  }
+
+  const hashedPassword = await bcrypt.hash(newPassword, 10);
+  await db
+    .update(table)
+    .set({ password: hashedPassword, code: null })
+    .where(eq(table.id, account.id));
+
+  return { hashedPassword, normalizedEmail };
+}
+
+export async function adminForgotPassword(req: Request, res: Response) {
+  const db = await resolveTenantDb(req);
+  const { email } = req.body as { email: string };
+  const result = await handleForgotPassword(db, admins, email, "Admin not found");
+  return SuccessResponse(res, result, 200);
+}
+
+export async function adminVerifyResetCode(req: Request, res: Response) {
+  const db = await resolveTenantDb(req);
+  const { email, code } = req.body as { email: string; code: string };
+  const valid = await handleVerifyResetCode(db, admins, email, code);
+  return SuccessResponse(res, { valid }, 200);
+}
+
+export async function adminResetPassword(req: Request, res: Response) {
+  const db = await resolveTenantDb(req);
+  const { email, code, new_password } = req.body as {
+    email: string;
+    code: string;
+    new_password: string;
+  };
+
+  const { hashedPassword, normalizedEmail } = await handleResetPassword(
+    db,
+    admins,
+    email,
+    code,
+    new_password
+  );
+
+  // Keep central `users` owner password in sync if the tenant owner reset their password
+  if (req.tenant && req.tenant.email.trim().toLowerCase() === normalizedEmail) {
+    await centralDb
+      .update(users)
+      .set({ password: hashedPassword })
+      .where(eq(users.id, req.tenant.id));
+  }
+
+  return SuccessResponse(res, { message: "Password has been reset successfully" }, 200);
+}
+
+export async function customerForgotPassword(req: Request, res: Response) {
+  const db = await resolveTenantDb(req);
+  const { email } = req.body as { email: string };
+  const result = await handleForgotPassword(db, customers, email, "Customer not found");
+  return SuccessResponse(res, result, 200);
+}
+
+export async function customerVerifyResetCode(req: Request, res: Response) {
+  const db = await resolveTenantDb(req);
+  const { email, code } = req.body as { email: string; code: string };
+  const valid = await handleVerifyResetCode(db, customers, email, code);
+  return SuccessResponse(res, { valid }, 200);
+}
+
+export async function customerResetPassword(req: Request, res: Response) {
+  const db = await resolveTenantDb(req);
+  const { email, code, new_password } = req.body as {
+    email: string;
+    code: string;
+    new_password: string;
+  };
+
+  await handleResetPassword(db, customers, email, code, new_password);
+  return SuccessResponse(res, { message: "Password has been reset successfully" }, 200);
+}

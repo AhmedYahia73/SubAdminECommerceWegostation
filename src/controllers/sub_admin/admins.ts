@@ -246,4 +246,9 @@ export async function bulkDeleteAdmins(req: Request, res: Response) {
 }
 
 // 9. Admin Login (verifies email or phone, password, and status = true strictly against admin table)
-export { loginTenantAdmin } from "../auth/login";
+export {
+  loginTenantAdmin,
+  adminForgotPassword,
+  adminVerifyResetCode,
+  adminResetPassword,
+} from "../auth/login";

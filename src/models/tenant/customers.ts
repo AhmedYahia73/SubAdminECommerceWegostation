@@ -14,6 +14,7 @@ export const customers = mysqlTable("customer", {
   order_sum: int("order_sum").default(0).notNull(),
   image: varchar("image", { length: 500 }),
   password: varchar("password", { length: 255 }).notNull(),
+  code: varchar("code", { length: 20 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });

@@ -9,10 +9,22 @@ import {
   deleteAdmin,
   bulkDeleteAdmins,
   loginTenantAdmin,
+  adminForgotPassword,
+  adminVerifyResetCode,
+  adminResetPassword,
 } from "../../controllers/sub_admin/admins";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import { checkPermission } from "../../middlewares/checkpermission";
+import {
+  forgotPasswordRateLimiter,
+  verifyCodeRateLimiter,
+} from "../../middlewares/passwordResetRateLimiter";
+import {
+  forgotPasswordSchema,
+  verifyResetCodeSchema,
+  resetPasswordSchema,
+} from "../../validators/auth";
 import {
   createAdminSchema,
   updateAdminSchema,
@@ -23,8 +35,25 @@ import { bulkDeleteSchema } from "../../validators/sub_admin/common";
 
 const router = Router();
 
-// Public: Admin Login on tenant subdomain
+// Public: Admin Login & Password Reset on tenant subdomain
 router.post("/login", validate(adminLoginSchema), catchAsync(loginTenantAdmin));
+router.post(
+  "/forgot-password",
+  forgotPasswordRateLimiter,
+  validate(forgotPasswordSchema),
+  catchAsync(adminForgotPassword)
+);
+router.post(
+  "/verify-code",
+  verifyCodeRateLimiter,
+  validate(verifyResetCodeSchema),
+  catchAsync(adminVerifyResetCode)
+);
+router.post(
+  "/reset-password",
+  validate(resetPasswordSchema),
+  catchAsync(adminResetPassword)
+);
 
 // Bulk delete operations (MUST precede /:id)
 router.post("/bulk-delete", checkPermission("admins", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteAdmins));
