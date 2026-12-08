@@ -8,6 +8,7 @@ import {
   paymentMethods,
   paymob,
   zones,
+  cash,
 } from "../../models/schema";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText } from "../../utils/localization";
@@ -65,6 +66,7 @@ export type AutoPaymentDefaultName =
   | "paymob_wallet"
   | "fawry"
   | "gedia"
+  | "cash"
   | "kashier";
 
 export interface AutoPaymentMethodItem {
@@ -78,7 +80,7 @@ export async function getUserPaymentMethods(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req);
 
-  const [list, [paymobRow], [fawryRow], [gediaRow], [kashierRow]] = await Promise.all([
+  const [list, [paymobRow], [fawryRow], [gediaRow], [kashierRow], [cashRow]] = await Promise.all([
     db
       .select({
         id: paymentMethods.id,
@@ -113,6 +115,10 @@ export async function getUserPaymentMethods(req: Request, res: Response) {
       .select({ name: kashier.name, logo: kashier.logo })
       .from(kashier)
       .where(eq(kashier.status, true))
+      .limit(1),
+    db
+      .select({ name: cash.name, logo: cash.logo, status: cash.status })
+      .from(cash)
       .limit(1),
   ]);
 
@@ -158,6 +164,24 @@ export async function getUserPaymentMethods(req: Request, res: Response) {
         default_name: gw.default_name,
       });
     }
+  }
+
+  // Add cash if it exists and is active, or add default cash if no record exists
+  if (cashRow) {
+    if (cashRow.status) {
+      autoPaymentMethods.push({
+        name: cashRow.name,
+        logo: cashRow.logo ?? null,
+        default_name: "cash",
+      });
+    }
+  } else {
+    // If no cash record exists, add default cash entry
+    autoPaymentMethods.push({
+      name: "cash",
+      logo: null,
+      default_name: "cash",
+    });
   }
 
   return SuccessResponse(

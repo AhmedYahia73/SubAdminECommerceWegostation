@@ -1346,6 +1346,29 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
+
+  // 45. Cash (cash)
+  {
+    name: "cash",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "name", definition: "VARCHAR(255) NOT NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+      { name: "logo", definition: "VARCHAR(500) NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`cash\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
+        \`logo\` VARCHAR(500) NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
 ];
 
 /**
