@@ -8,7 +8,7 @@ import {
   getOrderStatusCounts,
   getPendingOrders,
   getConfirmedOrders,
-  getRatedOrders, 
+  getRatedOrders,
   getReturnedOrders,
   getOutForDeliverOrders,
   getDeliveredOrders,
@@ -54,13 +54,7 @@ router.get(
   checkPermission("orders", "view"),
   validate(getOrdersByStatusQuerySchema),
   catchAsync(getApprovedOrders)
-);
-router.get(
-  "/reject",
-  checkPermission("orders", "view"),
-  validate(getOrdersByStatusQuerySchema),
-  catchAsync(getRejectedOrders)
-);
+); 
 router.get(
   "/canceled",
   checkPermission("orders", "view"),
