@@ -44,8 +44,7 @@ function parseDateBound(raw: string, bound: "start" | "end"): Date {
 type VisibleOrderStatus =
   | "pending"
   | "confirmed"
-  | "approve"
-  | "reject"
+  | "approve" 
   | "canceled"
   | "returned"
   | "out_for_deliver"
@@ -54,8 +53,7 @@ type VisibleOrderStatus =
 const VISIBLE_ORDER_STATUSES: VisibleOrderStatus[] = [
   "pending",
   "confirmed",
-  "approve",
-  "reject",
+  "approve", 
   "canceled",
   "returned",
   "out_for_deliver",
@@ -235,9 +233,9 @@ export async function getApprovedOrders(req: Request, res: Response) {
   return fetchOrdersWithFilters(req, res, "approve");
 }
 
-export async function getRejectedOrders(req: Request, res: Response) {
-  return fetchOrdersWithFilters(req, res, "reject");
-}
+// export async function getRejectedOrders(req: Request, res: Response) {
+//   return fetchOrdersWithFilters(req, res, "reject");
+// }
 
 export async function getCanceledOrders(req: Request, res: Response) {
   return fetchOrdersWithFilters(req, res, "canceled");
@@ -271,8 +269,7 @@ export async function getOrderStatusCounts(req: Request, res: Response) {
   const counts: Record<VisibleOrderStatus, number> = {
     pending: 0,
     confirmed: 0,
-    approve: 0,
-    reject: 0,
+    approve: 0, 
     canceled: 0,
     returned: 0,
     out_for_deliver: 0,
@@ -502,8 +499,7 @@ export async function updateOrderStatus(req: Request, res: Response) {
     status:
       | "pending"
       | "confirmed"
-      | "approve"
-      | "reject"
+      | "approve" 
       | "faild"
       | "canceled"
       | "returned"
@@ -513,7 +509,7 @@ export async function updateOrderStatus(req: Request, res: Response) {
   };
 
   const trimmedReason = typeof reject_reason === "string" ? reject_reason.trim() : "";
-  if ((status === "canceled" || status === "reject") && !trimmedReason) {
+  if ((status === "canceled") && !trimmedReason) {
     throw new BadRequest("reject_reason is required when status is canceled or reject");
   }
 
@@ -526,7 +522,7 @@ export async function updateOrderStatus(req: Request, res: Response) {
   if (!existing) throw new NotFound("Order not found");
 
   const resolvedRejectReason =
-    status === "canceled" || status === "reject" ? trimmedReason : null;
+    status === "canceled" ? trimmedReason : null;
 
   await db
     .update(orders)
