@@ -21,13 +21,11 @@ async function getAllCategories(req, res) {
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
     const [countResult] = await db
         .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
-        .from(schema_1.categories)
-        .where((0, drizzle_orm_1.isNull)(schema_1.categories.category_id));
+        .from(schema_1.categories);
     const total = Number(countResult?.total || 0);
     const list = await db
         .select()
         .from(schema_1.categories)
-        .where((0, drizzle_orm_1.isNull)(schema_1.categories.category_id))
         .limit(limit)
         .offset(offset);
     const formatted = list.map((item) => ({

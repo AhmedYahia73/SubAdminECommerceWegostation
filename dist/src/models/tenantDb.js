@@ -139,7 +139,7 @@ async function findTenantByCustomDomain(rawDomain) {
         .select()
         .from(users_1.users)
         .where((0, drizzle_orm_1.inArray)(users_1.users.custom_domain, candidates));
-    const activeMatch = matchedUsers.find((u) => u.custom_domain_status !== "disabled");
+    const activeMatch = matchedUsers.find((u) => u.code === null && u.custom_domain_status !== "disabled");
     return activeMatch || null;
 }
 /**
@@ -160,15 +160,16 @@ async function findTenantBySubdomain(rawSubdomain) {
         .select()
         .from(users_1.users)
         .where((0, drizzle_orm_1.inArray)(users_1.users.subdomain, uniqueCandidates));
-    if (matchedUsers.length === 0) {
+    const verifiedUsers = matchedUsers.filter((u) => u.code === null);
+    if (verifiedUsers.length === 0) {
         return null;
     }
     for (const candidate of uniqueCandidates) {
-        const found = matchedUsers.find((u) => u.subdomain.toLowerCase() === candidate);
+        const found = verifiedUsers.find((u) => u.subdomain.toLowerCase() === candidate);
         if (found)
             return found;
     }
-    return matchedUsers[0];
+    return verifiedUsers[0];
 }
 /**
  * Checks whether the tenant's central subscription is currently active:

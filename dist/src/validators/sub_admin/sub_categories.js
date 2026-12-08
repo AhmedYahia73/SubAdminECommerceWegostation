@@ -11,7 +11,7 @@ exports.createSubCategorySchema = zod_1.default.object({
         name: zod_1.default.record(zod_1.default.string()).refine((obj) => Object.keys(obj).length > 0 && Object.values(obj)[0]?.trim().length > 0, {
             message: "At least the primary language name is required",
         }),
-        category_id: zod_1.default.string({ required_error: "category_id is required" }).uuid("Invalid category_id"),
+        category_id: zod_1.default.string().uuid("Invalid category_id").optional(),
         order_number: common_1.optionalIntSchema,
         featured: common_1.booleanSchema,
         banner: zod_1.default.string().optional().nullable(),

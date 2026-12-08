@@ -16,6 +16,7 @@ exports.users = (0, mysql_core_1.mysqlTable)("users", {
     subdomain: (0, mysql_core_1.varchar)("subdomain", { length: 255 }).notNull().unique(),
     phone: (0, mysql_core_1.varchar)("phone", { length: 50 }).notNull().unique(),
     password: (0, mysql_core_1.varchar)("password", { length: 255 }).notNull(),
+    code: (0, mysql_core_1.varchar)("code", { length: 20 }),
     package_id: (0, mysql_core_1.char)("package_id", { length: 36 }).references(() => packages_1.packages.id, {
         onDelete: "set null",
     }),
