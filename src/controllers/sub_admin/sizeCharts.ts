@@ -25,14 +25,17 @@ export async function getAllSizeCharts(req: Request, res: Response) {
   const total = Number(countResult?.total || 0);
 
   const list = await db.select().from(sizeCharts).limit(limit).offset(offset);
-  const formatted = list.map((item) => ({
-    ...item,
-    name: getLocalizedText(item.name, lang),
-    names: parseJsonIfNeeded(item.name),
-    description: item.description ? getLocalizedText(item.description, lang) : null,
-    descriptions: item.description ? parseJsonIfNeeded(item.description) : null,
-    images: (item.images as string[] | null) ?? [],
-  }));
+  const formatted = list.map((item) => {
+    const parsedImages = parseJsonIfNeeded(item.images);
+    return {
+      ...item,
+      name: getLocalizedText(item.name, lang),
+      names: parseJsonIfNeeded(item.name),
+      description: item.description ? getLocalizedText(item.description, lang) : null,
+      descriptions: item.description ? parseJsonIfNeeded(item.description) : null,
+      images: Array.isArray(parsedImages) ? (parsedImages as string[]) : [],
+    };
+  });
 
   return SuccessResponse(
     res,
@@ -194,7 +197,8 @@ export async function updateSizeChart(req: Request, res: Response) {
 
   // Delete removed old images from server BEFORE saving the new list
   if (images !== undefined) {
-    const oldImages: string[] = (existing.images as string[] | null) ?? [];
+    const parsedOld = parseJsonIfNeeded(existing.images);
+    const oldImages: string[] = Array.isArray(parsedOld) ? parsedOld : [];
     const newImagesList: string[] = Array.isArray(images) ? images : [];
 
     for (const oldUrl of oldImages) {
@@ -233,7 +237,8 @@ export async function deleteSizeChart(req: Request, res: Response) {
   if (!existing) throw new NotFound("Size chart not found");
 
   // Delete all physical images from server BEFORE deleting the DB record
-  const oldImages: string[] = (existing.images as string[] | null) ?? [];
+  const parsedOld = parseJsonIfNeeded(existing.images);
+  const oldImages: string[] = Array.isArray(parsedOld) ? parsedOld : [];
   for (const imgUrl of oldImages) {
     await deleteImage(imgUrl);
   }
@@ -254,7 +259,8 @@ export async function bulkDeleteSizeCharts(req: Request, res: Response) {
 
   // Delete all physical images from server BEFORE deleting the DB records
   for (const row of rows) {
-    const oldImages: string[] = (row.images as string[] | null) ?? [];
+    const parsedOld = parseJsonIfNeeded(row.images);
+    const oldImages: string[] = Array.isArray(parsedOld) ? parsedOld : [];
     for (const imgUrl of oldImages) {
       await deleteImage(imgUrl);
     }

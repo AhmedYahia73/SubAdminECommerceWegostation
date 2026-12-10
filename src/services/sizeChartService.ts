@@ -169,6 +169,9 @@ export async function buildSizeChartMatrix(
     };
   }
 
+  const parsedImages = parseJsonIfNeeded(chart.images);
+  const imagesArray = Array.isArray(parsedImages) ? (parsedImages as string[]) : [];
+
   const base = {
     id: chart.id,
     name: options?.rawMultilingual
@@ -184,7 +187,7 @@ export async function buildSizeChartMatrix(
       : chart.description
       ? getLocalizedText(chart.description, lang)
       : null,
-    images: (chart.images as string[] | null) ?? [],
+    images: imagesArray,
     fit_type: chart.fit_type,
     stretch_type: chart.stretch_type,
     has_inches: chart.has_inches,
