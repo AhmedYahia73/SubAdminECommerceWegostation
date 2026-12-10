@@ -1,4 +1,4 @@
-import { mysqlTable, char, json, timestamp } from "drizzle-orm/mysql-core";
+import { mysqlTable, char, json, varchar, timestamp } from "drizzle-orm/mysql-core";
 import { sql, relations } from "drizzle-orm";
 import { attributes } from "./attributes";
 
@@ -7,6 +7,7 @@ export const values = mysqlTable("value", {
     .primaryKey()
     .default(sql`(UUID())`),
   name: json("name").$type<{ [key: string]: string }>().notNull(),
+  value: varchar("value", { length: 255 }),
   attribute_id: char("attribute_id", { length: 36 })
     .notNull()
     .references(() => attributes.id, { onDelete: "cascade" }),

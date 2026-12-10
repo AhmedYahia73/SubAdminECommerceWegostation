@@ -400,6 +400,7 @@ async function buildProductDetailsList(
         attribute_name: attributes.name,
         value_id: values.id,
         value_name: values.name,
+        value_code: values.value,
       })
       .from(productAttributes)
       .innerJoin(attributes, eq(productAttributes.attribute_id, attributes.id))
@@ -585,6 +586,7 @@ export async function getUserProductById(req: Request, res: Response) {
       attribute_name: attributes.name,
       value_id: values.id,
       value_name: values.name,
+      value_code: values.value,
     })
     .from(productAttributes)
     .innerJoin(attributes, eq(productAttributes.attribute_id, attributes.id))
@@ -593,7 +595,7 @@ export async function getUserProductById(req: Request, res: Response) {
 
   const attrMap = new Map<
     string,
-    { id: string; name: string; values: Array<{ id: string; name: string }> }
+    { id: string; name: string; values: Array<{ id: string; name: string; value: string | null }> }
   >();
 
   for (const row of joinedRows) {
@@ -608,6 +610,7 @@ export async function getUserProductById(req: Request, res: Response) {
       attrMap.get(row.attribute_id)!.values.push({
         id: row.value_id,
         name: getLocalizedText(row.value_name, lang),
+        value: row.value_code ?? null,
       });
     }
   }
@@ -699,6 +702,7 @@ export async function getPublicProducts(req: Request, res: Response) {
         attribute_name: attributes.name,
         value_id: values.id,
         value_name: values.name,
+        value_code: values.value,
       })
       .from(productAttributes)
       .innerJoin(attributes, eq(productAttributes.attribute_id, attributes.id))
@@ -732,7 +736,7 @@ export async function getPublicProducts(req: Request, res: Response) {
 
   const productAttrMap = new Map<
     string,
-    Map<string, { id: string; name: string; values: Map<string, { id: string; name: string }> }>
+    Map<string, { id: string; name: string; values: Map<string, { id: string; name: string; value: string | null }> }>
   >();
 
   for (const row of joinedRows) {
@@ -754,6 +758,7 @@ export async function getPublicProducts(req: Request, res: Response) {
         attrMap.get(row.attribute_id)!.values.set(row.value_id, {
           id: row.value_id,
           name: getLocalizedText(row.value_name, lang),
+          value: row.value_code ?? null,
         });
       }
     }
@@ -827,7 +832,7 @@ export async function getUserProductVariant(req: Request, res: Response) {
   const valueRows =
     variantValueIds.length > 0
       ? await db
-          .select({ id: values.id, name: values.name })
+          .select({ id: values.id, name: values.name, value: values.value })
           .from(values)
           .where(inArray(values.id, variantValueIds))
       : [];
@@ -844,6 +849,7 @@ export async function getUserProductVariant(req: Request, res: Response) {
         values: valueRows.map((v) => ({
           id: v.id,
           name: getLocalizedText(v.name, lang),
+          value: v.value ?? null,
         })),
       },
     },

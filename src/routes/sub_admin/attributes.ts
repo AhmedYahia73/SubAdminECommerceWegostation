@@ -11,6 +11,11 @@ import {
   updateValue,
   deleteValue,
   bulkDeleteValues,
+  getColorAttribute,
+  addColorValue,
+  updateColorValue,
+  deleteColorValue,
+  bulkDeleteColorValues,
 } from "../../controllers/sub_admin/attributes";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
@@ -22,6 +27,8 @@ import {
   createValueSchema,
   updateValueSchema,
   valueIdParamSchema,
+  createColorValueSchema,
+  updateColorValueSchema,
 } from "../../validators/sub_admin/attributes";
 import { bulkDeleteSchema } from "../../validators/sub_admin/common";
 
@@ -38,6 +45,14 @@ router.delete("/values/bulk", checkPermission("attributes", "delete"), validate(
 // Individual Value operations
 router.put("/values/:valueId", checkPermission("attributes", "edit"), validate(updateValueSchema), catchAsync(updateValue));
 router.delete("/values/:valueId", checkPermission("attributes", "delete"), validate(valueIdParamSchema), catchAsync(deleteValue));
+
+// Color attribute & its values (MUST precede /:id)
+router.get("/color", checkPermission("attributes", "view"), catchAsync(getColorAttribute));
+router.post("/color/values/bulk-delete", checkPermission("attributes", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteColorValues));
+router.delete("/color/values/bulk", checkPermission("attributes", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteColorValues));
+router.post("/color/values", checkPermission("attributes", "edit"), validate(createColorValueSchema), catchAsync(addColorValue));
+router.put("/color/values/:valueId", checkPermission("attributes", "edit"), validate(updateColorValueSchema), catchAsync(updateColorValue));
+router.delete("/color/values/:valueId", checkPermission("attributes", "delete"), validate(valueIdParamSchema), catchAsync(deleteColorValue));
 
 // Attribute list & selection
 router.get("/", checkPermission("attributes", "view"), catchAsync(getAllAttributes));

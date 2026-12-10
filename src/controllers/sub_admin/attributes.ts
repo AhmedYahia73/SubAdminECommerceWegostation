@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { attributes, values } from "../../models/schema";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
@@ -44,6 +44,7 @@ export async function getAllAttributes(req: Request, res: Response) {
         id: v.id,
         name: getLocalizedText(v.name, lang),
         names: parseJsonIfNeeded(v.name),
+        value: v.value ?? null,
         createdAt: v.createdAt,
         updatedAt: v.updatedAt,
       })),
@@ -76,11 +77,12 @@ export async function getAttributesSelection(req: Request, res: Response) {
     .select({
       id: values.id,
       name: values.name,
+      value: values.value,
       attribute_id: values.attribute_id,
     })
     .from(values);
 
-  const valuesByAttr = new Map<string, Array<{ id: string; name: string }>>();
+  const valuesByAttr = new Map<string, Array<{ id: string; name: string; value: string | null }>>();
   for (const val of allValues) {
     if (!valuesByAttr.has(val.attribute_id)) {
       valuesByAttr.set(val.attribute_id, []);
@@ -88,6 +90,7 @@ export async function getAttributesSelection(req: Request, res: Response) {
     valuesByAttr.get(val.attribute_id)!.push({
       id: val.id,
       name: getLocalizedText(val.name, lang),
+      value: val.value ?? null,
     });
   }
 
@@ -121,6 +124,7 @@ export async function getAttributeById(req: Request, res: Response) {
       id: v.id,
       name: getLocalizedText(v.name, lang),
       names: parseJsonIfNeeded(v.name),
+      value: v.value ?? null,
       createdAt: v.createdAt,
       updatedAt: v.updatedAt,
     })),
@@ -154,6 +158,7 @@ export async function createAttribute(req: Request, res: Response) {
         await db.insert(values).values({
           attribute_id: attributeId,
           name: valItem.name,
+          value: valItem.value ?? null,
         });
       }
     }
@@ -189,9 +194,15 @@ export async function updateAttribute(req: Request, res: Response) {
     for (const valItem of valuesList) {
       if (valItem.id && existingValIds.has(valItem.id)) {
         // Update existing value
+        const updatePayload: { name: typeof valItem.name; value?: string | null } = {
+          name: valItem.name,
+        };
+        if (valItem.value !== undefined) {
+          updatePayload.value = valItem.value;
+        }
         await db
           .update(values)
-          .set({ name: valItem.name })
+          .set(updatePayload)
           .where(eq(values.id, valItem.id));
         keepValIds.add(valItem.id);
       } else if (valItem.name) {
@@ -199,6 +210,7 @@ export async function updateAttribute(req: Request, res: Response) {
         await db.insert(values).values({
           attribute_id: id,
           name: valItem.name,
+          value: valItem.value ?? null,
         });
       }
     }
@@ -256,7 +268,7 @@ export async function bulkDeleteAttributes(req: Request, res: Response) {
 export async function addValueToAttribute(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name } = req.body;
+  const { name, value } = req.body;
 
   const existingAttr = await db.select().from(attributes).where(eq(attributes.id, id)).limit(1);
   if (!existingAttr[0]) throw new NotFound("Attribute not found");
@@ -264,6 +276,7 @@ export async function addValueToAttribute(req: Request, res: Response) {
   await db.insert(values).values({
     attribute_id: id,
     name,
+    value: value ?? null,
   });
 
   return SuccessResponse(res, { message: "Value added to attribute successfully" }, 201);
@@ -273,12 +286,17 @@ export async function addValueToAttribute(req: Request, res: Response) {
 export async function updateValue(req: Request, res: Response) {
   const db = req.db;
   const { valueId } = req.params;
-  const { name } = req.body;
+  const { name, value } = req.body;
 
   const existingVal = await db.select().from(values).where(eq(values.id, valueId)).limit(1);
   if (!existingVal[0]) throw new NotFound("Value not found");
 
-  await db.update(values).set({ name }).where(eq(values.id, valueId));
+  const updatePayload: { name: typeof name; value?: string | null } = { name };
+  if (value !== undefined) {
+    updatePayload.value = value;
+  }
+
+  await db.update(values).set(updatePayload).where(eq(values.id, valueId));
 
   return SuccessResponse(res, { message: "Value updated successfully" }, 200);
 }
@@ -312,6 +330,151 @@ export async function bulkDeleteValues(req: Request, res: Response) {
     res,
     {
       message: `${existing.length} value(s) deleted successfully`,
+      deletedCount: existing.length,
+    },
+    200
+  );
+}
+
+async function findColorAttribute(db: Request["db"]) {
+  const rows = await db
+    .select()
+    .from(attributes)
+    .where(
+      sql`LOWER(JSON_UNQUOTE(JSON_EXTRACT(${attributes.name}, '$.en'))) = 'color' OR JSON_UNQUOTE(JSON_EXTRACT(${attributes.name}, '$.ar')) IN ('Color', 'اللون')`
+    )
+    .limit(1);
+
+  if (!rows[0]) throw new NotFound("Color attribute not found");
+  return rows[0];
+}
+
+// 12. Get Color Attribute & Its Values
+export async function getColorAttribute(req: Request, res: Response) {
+  const db = req.db;
+  const lang = req.query.lang as string | undefined;
+
+  const colorAttr = await findColorAttribute(db);
+  const attrValues = await db
+    .select()
+    .from(values)
+    .where(eq(values.attribute_id, colorAttr.id));
+
+  return SuccessResponse(
+    res,
+    {
+      attribute: {
+        id: colorAttr.id,
+        name: getLocalizedText(colorAttr.name, lang),
+        names: parseJsonIfNeeded(colorAttr.name),
+        createdAt: colorAttr.createdAt,
+        updatedAt: colorAttr.updatedAt,
+        values: attrValues.map((v) => ({
+          id: v.id,
+          name: getLocalizedText(v.name, lang),
+          names: parseJsonIfNeeded(v.name),
+          value: v.value ?? null,
+          createdAt: v.createdAt,
+          updatedAt: v.updatedAt,
+        })),
+      },
+    },
+    200
+  );
+}
+
+// 13. Add Value to Color Attribute
+export async function addColorValue(req: Request, res: Response) {
+  const db = req.db;
+  const { name, value } = req.body;
+
+  const colorAttr = await findColorAttribute(db);
+
+  await db.insert(values).values({
+    attribute_id: colorAttr.id,
+    name,
+    value: value ?? null,
+  });
+
+  return SuccessResponse(res, { message: "Color value added successfully" }, 201);
+}
+
+// 14. Update Value of Color Attribute
+export async function updateColorValue(req: Request, res: Response) {
+  const db = req.db;
+  const { valueId } = req.params;
+  const { name, value } = req.body;
+
+  const colorAttr = await findColorAttribute(db);
+
+  const existingVal = await db
+    .select()
+    .from(values)
+    .where(and(eq(values.id, valueId), eq(values.attribute_id, colorAttr.id)))
+    .limit(1);
+  if (!existingVal[0]) throw new NotFound("Color value not found");
+
+  const updatePayload: { name?: typeof name; value?: string | null } = {};
+  if (name !== undefined) {
+    updatePayload.name = name;
+  }
+  if (value !== undefined) {
+    updatePayload.value = value;
+  }
+
+  await db
+    .update(values)
+    .set(updatePayload)
+    .where(and(eq(values.id, valueId), eq(values.attribute_id, colorAttr.id)));
+
+  return SuccessResponse(res, { message: "Color value updated successfully" }, 200);
+}
+
+// 15. Delete Value of Color Attribute
+export async function deleteColorValue(req: Request, res: Response) {
+  const db = req.db;
+  const { valueId } = req.params;
+
+  const colorAttr = await findColorAttribute(db);
+
+  const existingVal = await db
+    .select()
+    .from(values)
+    .where(and(eq(values.id, valueId), eq(values.attribute_id, colorAttr.id)))
+    .limit(1);
+  if (!existingVal[0]) throw new NotFound("Color value not found");
+
+  await db
+    .delete(values)
+    .where(and(eq(values.id, valueId), eq(values.attribute_id, colorAttr.id)));
+
+  return SuccessResponse(res, { message: "Color value deleted successfully" }, 200);
+}
+
+// 16. Bulk Delete Values of Color Attribute
+export async function bulkDeleteColorValues(req: Request, res: Response) {
+  const db = req.db;
+  const { ids } = req.body as { ids: string[] };
+
+  const colorAttr = await findColorAttribute(db);
+
+  const existing = await db
+    .select()
+    .from(values)
+    .where(and(inArray(values.id, ids), eq(values.attribute_id, colorAttr.id)));
+
+  if (existing.length === 0) {
+    return SuccessResponse(res, { message: "No matching color values found", deletedCount: 0 }, 200);
+  }
+
+  await db
+    .delete(values)
+    .where(and(inArray(values.id, ids), eq(values.attribute_id, colorAttr.id)));
+
+  return SuccessResponse(
+    res,
+    {
+      message: `${existing.length} color value(s) deleted successfully`,
       deletedCount: existing.length,
     },
     200
