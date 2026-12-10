@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getAllProducts = getAllProducts;
 exports.getProductLists = getProductLists;
+exports.getProductCategoryChildren = getProductCategoryChildren;
 exports.getProductsSelection = getProductsSelection;
 exports.getProductById = getProductById;
 exports.createProduct = createProduct;
@@ -195,11 +196,20 @@ async function getAllProducts(req, res) {
 async function getProductLists(req, res) {
     const db = req.db;
     const lang = req.query.lang;
-    // Categories
-    const categoriesRaw = await db
-        .select({ id: schema_1.categories.id, name: schema_1.categories.name })
+    // Categories (only categories that have at least one child category)
+    const allCategories = await db
+        .select({
+        id: schema_1.categories.id,
+        name: schema_1.categories.name,
+        category_id: schema_1.categories.category_id,
+    })
         .from(schema_1.categories);
-    const categoriesList = categoriesRaw.map((c) => ({
+    const parentCategoryIds = new Set(allCategories
+        .map((c) => c.category_id)
+        .filter((id) => Boolean(id)));
+    const categoriesList = allCategories
+        .filter((c) => parentCategoryIds.has(c.id))
+        .map((c) => ({
         id: c.id,
         name: (0, localization_1.getLocalizedText)(c.name, lang),
     }));
@@ -250,6 +260,52 @@ async function getProductLists(req, res) {
         taxes: taxesList,
         warranties: warrantiesList,
     }, 200);
+}
+// 2.0.1 Leaf Child Categories by Category ID (for Product Create/Edit Cascading Select)
+async function getProductCategoryChildren(req, res) {
+    const db = req.db;
+    const { category_id } = req.params;
+    const lang = req.query.lang;
+    const allCategories = await db
+        .select({
+        id: schema_1.categories.id,
+        name: schema_1.categories.name,
+        category_id: schema_1.categories.category_id,
+    })
+        .from(schema_1.categories);
+    const exists = allCategories.some((c) => c.id === category_id);
+    if (!exists) {
+        throw new Errors_1.NotFound("Category not found");
+    }
+    const childrenMap = new Map();
+    for (const cat of allCategories) {
+        if (!cat.category_id)
+            continue;
+        const list = childrenMap.get(cat.category_id) ?? [];
+        list.push(cat);
+        childrenMap.set(cat.category_id, list);
+    }
+    // Traverse descendants until reaching leaf categories (categories with no children)
+    const leafCategories = [];
+    const visited = new Set([category_id]);
+    const queue = [...(childrenMap.get(category_id) ?? [])];
+    while (queue.length > 0) {
+        const current = queue.shift();
+        if (visited.has(current.id))
+            continue;
+        visited.add(current.id);
+        const children = childrenMap.get(current.id) ?? [];
+        if (children.length === 0) {
+            leafCategories.push({
+                id: current.id,
+                name: (0, localization_1.getLocalizedText)(current.name, lang),
+            });
+        }
+        else {
+            queue.push(...children);
+        }
+    }
+    return (0, response_1.SuccessResponse)(res, { categories: leafCategories }, 200);
 }
 // 2.1 Selection List Endpoint for Products themselves
 async function getProductsSelection(req, res) {

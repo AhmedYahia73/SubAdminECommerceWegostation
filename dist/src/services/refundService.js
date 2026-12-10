@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.refundBaseSelect = void 0;
+exports.refundBaseSelect = exports.refundSummarySelect = void 0;
 exports.fetchRefundProductsMap = fetchRefundProductsMap;
+exports.formatRefundSummary = formatRefundSummary;
 exports.formatRefundRecord = formatRefundRecord;
 const drizzle_orm_1 = require("drizzle-orm");
 const schema_1 = require("../models/schema");
 const localization_1 = require("../utils/localization");
-exports.refundBaseSelect = {
+exports.refundSummarySelect = {
     id: schema_1.refunds.id,
     order_id: schema_1.refunds.order_id,
     order_number: schema_1.orders.order_number,
@@ -22,6 +23,9 @@ exports.refundBaseSelect = {
     order_customer_phone: schema_1.orders.customer_phone,
     customer_name: schema_1.customers.name,
     customer_phone: schema_1.customers.phone,
+};
+exports.refundBaseSelect = {
+    ...exports.refundSummarySelect,
     address_id: schema_1.addresses.id,
     city_id: schema_1.cities.id,
     city_name: schema_1.cities.name,
@@ -97,6 +101,26 @@ async function fetchRefundProductsMap(db, refundIds, lang) {
         }
     }
     return result;
+}
+/**
+ * Formats a compact refund summary row for paginated list endpoints.
+ */
+function formatRefundSummary(row) {
+    return {
+        id: row.id,
+        order_id: row.order_id,
+        order_number: row.order_number,
+        customer_id: row.customer_id ?? null,
+        customer_name: row.is_guest ? row.order_customer_name ?? null : row.customer_name ?? null,
+        customer_phone: row.is_guest ? row.order_customer_phone ?? null : row.customer_phone ?? null,
+        final_price: Number(row.final_price),
+        reject_reason: row.reject_reason ?? null,
+        reasons: row.reasons ?? null,
+        status: row.status,
+        is_guest: row.is_guest,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+    };
 }
 /**
  * Formats a joined refund row with localized address and refund products/bundles.

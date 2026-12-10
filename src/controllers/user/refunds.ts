@@ -17,7 +17,9 @@ import { buildPaginationMeta, getPaginationParams } from "../../utils/pagination
 import {
   fetchRefundProductsMap,
   formatRefundRecord,
+  formatRefundSummary,
   refundBaseSelect,
+  refundSummarySelect,
 } from "../../services/refundService";
 
 function sameValueIds(a: unknown, b: string[]): boolean {
@@ -188,11 +190,10 @@ export async function createUserRefund(req: Request, res: Response) {
   );
 }
 
-// 2. Fetch Customer Refunds (Paginated, same shape as sub_admin)
+// 2. Fetch Customer Refunds (Paginated, compact summary)
 export async function getUserRefunds(req: Request, res: Response) {
   const db = req.db;
   const customerId = req.user!.id;
-  const lang = typeof req.query.lang === "string" ? req.query.lang.trim() : undefined;
   const statusFilter = req.query.status as "pending" | "approve" | "reject" | undefined;
   const orderId = typeof req.query.order_id === "string" ? req.query.order_id.trim() : "";
 
@@ -215,24 +216,16 @@ export async function getUserRefunds(req: Request, res: Response) {
   const total = Number(countResult?.total || 0);
 
   const rows = await db
-    .select(refundBaseSelect)
+    .select(refundSummarySelect)
     .from(refunds)
     .innerJoin(orders, eq(refunds.order_id, orders.id))
     .leftJoin(customers, eq(refunds.customer_id, customers.id))
-    .leftJoin(addresses, eq(orders.address_id, addresses.id))
-    .leftJoin(cities, eq(addresses.city_id, cities.id))
-    .leftJoin(zones, eq(addresses.zone_id, zones.id))
     .where(whereClause)
     .orderBy(desc(refunds.createdAt))
     .limit(limit)
     .offset(offset);
 
-  const refundIds = rows.map((r) => r.id);
-  const productsMap = await fetchRefundProductsMap(db, refundIds, lang);
-
-  const formatted = rows.map((row) =>
-    formatRefundRecord(row, productsMap.get(row.id) ?? [], lang)
-  );
+  const formatted = rows.map((row) => formatRefundSummary(row));
 
   return SuccessResponse(
     res,

@@ -14,7 +14,9 @@ import { buildPaginationMeta, getPaginationParams } from "../../utils/pagination
 import {
   fetchRefundProductsMap,
   formatRefundRecord,
+  formatRefundSummary,
   refundBaseSelect,
+  refundSummarySelect,
 } from "../../services/refundService";
 
 function parseDateBound(raw: string, bound: "start" | "end"): Date {
@@ -83,24 +85,16 @@ export async function getAllRefunds(req: Request, res: Response) {
   const total = Number(countResult?.total || 0);
 
   const rows = await db
-    .select(refundBaseSelect)
+    .select(refundSummarySelect)
     .from(refunds)
     .innerJoin(orders, eq(refunds.order_id, orders.id))
     .leftJoin(customers, eq(refunds.customer_id, customers.id))
-    .leftJoin(addresses, eq(orders.address_id, addresses.id))
-    .leftJoin(cities, eq(addresses.city_id, cities.id))
-    .leftJoin(zones, eq(addresses.zone_id, zones.id))
     .where(whereClause)
     .orderBy(desc(refunds.createdAt))
     .limit(limit)
     .offset(offset);
 
-  const refundIds = rows.map((r) => r.id);
-  const productsMap = await fetchRefundProductsMap(db, refundIds, lang);
-
-  const formatted = rows.map((row) =>
-    formatRefundRecord(row, productsMap.get(row.id) ?? [], lang)
-  );
+  const formatted = rows.map((row) => formatRefundSummary(row));
 
   return SuccessResponse(
     res,

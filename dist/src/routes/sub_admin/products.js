@@ -17,6 +17,7 @@ router.post("/bulk-delete", (0, checkpermission_1.checkPermission)("products", "
 router.delete("/bulk", (0, checkpermission_1.checkPermission)("products", "delete"), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(products_1.bulkDeleteProducts));
 router.get("/", (0, checkpermission_1.checkPermission)("products", "view"), (0, catchAsync_1.catchAsync)(products_1.getAllProducts));
 router.get("/lists", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.getProductLists));
+router.get("/lists/categories/:category_id", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, validation_1.validate)(products_2.productCategoryIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getProductCategoryChildren));
 router.get("/select", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.getProductsSelection));
 router.get("/generate-sku", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.generateProductSku));
 router.get("/:id", (0, checkpermission_1.checkPermission)("products", "view"), (0, validation_1.validate)(products_2.productIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getProductById));

@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.productIdParamSchema = exports.updateProductSchema = exports.createProductSchema = exports.variantItemSchema = exports.priceTierItemSchema = void 0;
+exports.productCategoryIdParamSchema = exports.productIdParamSchema = exports.updateProductSchema = exports.createProductSchema = exports.variantItemSchema = exports.priceTierItemSchema = void 0;
 const zod_1 = __importDefault(require("zod"));
 const common_1 = require("./common");
 const nonNegativeIntSchema = zod_1.default.preprocess((val) => (typeof val === "string" && val.trim() !== "" ? Number(val) : val), zod_1.default.number().int().min(0));
@@ -132,5 +132,10 @@ exports.updateProductSchema = zod_1.default.object({
 exports.productIdParamSchema = zod_1.default.object({
     params: zod_1.default.object({
         id: zod_1.default.string({ required_error: "Product ID is required" }).uuid("Invalid product ID"),
+    }),
+});
+exports.productCategoryIdParamSchema = zod_1.default.object({
+    params: zod_1.default.object({
+        category_id: zod_1.default.string({ required_error: "Category ID is required" }).uuid("Invalid category ID"),
     }),
 });

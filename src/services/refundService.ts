@@ -17,7 +17,7 @@ import { getGoogleMapsUrl, getLocalizedText } from "../utils/localization";
 
 export type TenantDatabase = MySql2Database<typeof tenantSchema>;
 
-export const refundBaseSelect = {
+export const refundSummarySelect = {
   id: refunds.id,
   order_id: refunds.order_id,
   order_number: orders.order_number,
@@ -33,6 +33,28 @@ export const refundBaseSelect = {
   order_customer_phone: orders.customer_phone,
   customer_name: customers.name,
   customer_phone: customers.phone,
+};
+
+export type RefundSummaryRow = {
+  id: string;
+  order_id: string;
+  order_number: string;
+  customer_id: string | null;
+  is_guest: boolean;
+  final_price: string;
+  reject_reason: string | null;
+  reasons: string | null;
+  status: "pending" | "approve" | "reject";
+  createdAt: Date;
+  updatedAt: Date;
+  order_customer_name: string | null;
+  order_customer_phone: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+};
+
+export const refundBaseSelect = {
+  ...refundSummarySelect,
   address_id: addresses.id,
   city_id: cities.id,
   city_name: cities.name,
@@ -167,6 +189,27 @@ export async function fetchRefundProductsMap(
   }
 
   return result;
+}
+
+/**
+ * Formats a compact refund summary row for paginated list endpoints.
+ */
+export function formatRefundSummary(row: RefundSummaryRow) {
+  return {
+    id: row.id,
+    order_id: row.order_id,
+    order_number: row.order_number,
+    customer_id: row.customer_id ?? null,
+    customer_name: row.is_guest ? row.order_customer_name ?? null : row.customer_name ?? null,
+    customer_phone: row.is_guest ? row.order_customer_phone ?? null : row.customer_phone ?? null,
+    final_price: Number(row.final_price),
+    reject_reason: row.reject_reason ?? null,
+    reasons: row.reasons ?? null,
+    status: row.status,
+    is_guest: row.is_guest,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 /**

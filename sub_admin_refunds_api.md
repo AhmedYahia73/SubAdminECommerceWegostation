@@ -65,7 +65,7 @@
 | `customer_id` | string (UUID) | لا | فلترة بعميل محدد |
 | `order_id` | string (UUID) | لا | فلترة بطلب محدد |
 
-#### Response (200 OK)
+#### Response (200 OK) - ملخص مختصر للقائمة (التفاصيل الكاملة في `GET /:id`)
 ```json
 {
   "success": true,
@@ -83,30 +83,6 @@
         "reasons": "المقاس غير مناسب",
         "status": "pending",
         "is_guest": false,
-        "address": {
-          "id": "addr-uuid",
-          "city": { "id": "city-uuid", "name": "القاهرة" },
-          "zone": { "id": "zone-uuid", "name": "مدينة نصر" },
-          "building_num": "12",
-          "floor": "3",
-          "address": "شارع عباس العقاد",
-          "street": "عباس العقاد",
-          "lat": "30.05610000",
-          "lng": "31.33010000",
-          "additional_data": "بجوار المسجد",
-          "map_url": "https://www.google.com/maps/search/?api=1&query=30.05610000,31.33010000"
-        },
-        "products": [
-          {
-            "product": { "id": "prod-uuid", "name": "تيشيرت قطن" },
-            "bundle": null,
-            "quantity": 1,
-            "values": [
-              { "id": "val-uuid-1", "name": "أحمر" },
-              { "id": "val-uuid-2", "name": "XL" }
-            ]
-          }
-        ],
         "createdAt": "2026-12-10T10:00:00.000Z",
         "updatedAt": "2026-12-10T10:00:00.000Z"
       }

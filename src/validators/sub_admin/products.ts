@@ -143,3 +143,9 @@ export const productIdParamSchema = z.object({
     id: z.string({ required_error: "Product ID is required" }).uuid("Invalid product ID"),
   }),
 });
+
+export const productCategoryIdParamSchema = z.object({
+  params: z.object({
+    category_id: z.string({ required_error: "Category ID is required" }).uuid("Invalid category ID"),
+  }),
+});

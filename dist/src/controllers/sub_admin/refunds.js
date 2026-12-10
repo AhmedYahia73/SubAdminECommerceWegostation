@@ -64,20 +64,15 @@ async function getAllRefunds(req, res) {
         .where(whereClause);
     const total = Number(countResult?.total || 0);
     const rows = await db
-        .select(refundService_1.refundBaseSelect)
+        .select(refundService_1.refundSummarySelect)
         .from(schema_1.refunds)
         .innerJoin(schema_1.orders, (0, drizzle_orm_1.eq)(schema_1.refunds.order_id, schema_1.orders.id))
         .leftJoin(schema_1.customers, (0, drizzle_orm_1.eq)(schema_1.refunds.customer_id, schema_1.customers.id))
-        .leftJoin(schema_1.addresses, (0, drizzle_orm_1.eq)(schema_1.orders.address_id, schema_1.addresses.id))
-        .leftJoin(schema_1.cities, (0, drizzle_orm_1.eq)(schema_1.addresses.city_id, schema_1.cities.id))
-        .leftJoin(schema_1.zones, (0, drizzle_orm_1.eq)(schema_1.addresses.zone_id, schema_1.zones.id))
         .where(whereClause)
         .orderBy((0, drizzle_orm_1.desc)(schema_1.refunds.createdAt))
         .limit(limit)
         .offset(offset);
-    const refundIds = rows.map((r) => r.id);
-    const productsMap = await (0, refundService_1.fetchRefundProductsMap)(db, refundIds, lang);
-    const formatted = rows.map((row) => (0, refundService_1.formatRefundRecord)(row, productsMap.get(row.id) ?? [], lang));
+    const formatted = rows.map((row) => (0, refundService_1.formatRefundSummary)(row));
     return (0, response_1.SuccessResponse)(res, {
         refunds: formatted,
         pagination: (0, pagination_1.buildPaginationMeta)(total, page, limit),

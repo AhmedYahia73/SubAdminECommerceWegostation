@@ -245,14 +245,25 @@ export async function getProductLists(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
 
-  // Categories
-  const categoriesRaw = await db
-    .select({ id: categories.id, name: categories.name })
+  // Categories (only categories that have at least one child category)
+  const allCategories = await db
+    .select({
+      id: categories.id,
+      name: categories.name,
+      category_id: categories.category_id,
+    })
     .from(categories);
-  const categoriesList = categoriesRaw.map((c) => ({
-    id: c.id,
-    name: getLocalizedText(c.name, lang),
-  })); 
+  const parentCategoryIds = new Set(
+    allCategories
+      .map((c) => c.category_id)
+      .filter((id): id is string => Boolean(id))
+  );
+  const categoriesList = allCategories
+    .filter((c) => parentCategoryIds.has(c.id))
+    .map((c) => ({
+      id: c.id,
+      name: getLocalizedText(c.name, lang),
+    }));
 
   // Brands
   const brandsList = await db
@@ -310,6 +321,57 @@ export async function getProductLists(req: Request, res: Response) {
     },
     200
   );
+}
+
+// 2.0.1 Leaf Child Categories by Category ID (for Product Create/Edit Cascading Select)
+export async function getProductCategoryChildren(req: Request, res: Response) {
+  const db = req.db;
+  const { category_id } = req.params;
+  const lang = req.query.lang as string | undefined;
+
+  const allCategories = await db
+    .select({
+      id: categories.id,
+      name: categories.name,
+      category_id: categories.category_id,
+    })
+    .from(categories);
+
+  const exists = allCategories.some((c) => c.id === category_id);
+  if (!exists) {
+    throw new NotFound("Category not found");
+  }
+
+  const childrenMap = new Map<string, typeof allCategories>();
+  for (const cat of allCategories) {
+    if (!cat.category_id) continue;
+    const list = childrenMap.get(cat.category_id) ?? [];
+    list.push(cat);
+    childrenMap.set(cat.category_id, list);
+  }
+
+  // Traverse descendants until reaching leaf categories (categories with no children)
+  const leafCategories: Array<{ id: string; name: string }> = [];
+  const visited = new Set<string>([category_id]);
+  const queue = [...(childrenMap.get(category_id) ?? [])];
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (visited.has(current.id)) continue;
+    visited.add(current.id);
+
+    const children = childrenMap.get(current.id) ?? [];
+    if (children.length === 0) {
+      leafCategories.push({
+        id: current.id,
+        name: getLocalizedText(current.name, lang),
+      });
+    } else {
+      queue.push(...children);
+    }
+  }
+
+  return SuccessResponse(res, { categories: leafCategories }, 200);
 }
 
 // 2.1 Selection List Endpoint for Products themselves
