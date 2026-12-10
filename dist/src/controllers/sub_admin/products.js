@@ -198,21 +198,10 @@ async function getProductLists(req, res) {
     // Categories
     const categoriesRaw = await db
         .select({ id: schema_1.categories.id, name: schema_1.categories.name })
-        .from(schema_1.categories)
-        .where((0, drizzle_orm_1.isNull)(schema_1.categories.category_id));
+        .from(schema_1.categories);
     const categoriesList = categoriesRaw.map((c) => ({
         id: c.id,
         name: (0, localization_1.getLocalizedText)(c.name, lang),
-    }));
-    // Sub Categories
-    const subCategoriesRaw = await db
-        .select({ id: schema_1.categories.id, name: schema_1.categories.name, category_id: schema_1.categories.category_id })
-        .from(schema_1.categories)
-        .where((0, drizzle_orm_1.sql) `${schema_1.categories.category_id} IS NOT NULL`);
-    const subCategoriesList = subCategoriesRaw.map((sc) => ({
-        id: sc.id,
-        name: (0, localization_1.getLocalizedText)(sc.name, lang),
-        category_id: sc.category_id,
     }));
     // Brands
     const brandsList = await db
@@ -260,7 +249,6 @@ async function getProductLists(req, res) {
         flash_discounts: flashDiscountsList,
         taxes: taxesList,
         warranties: warrantiesList,
-        sub_categories: subCategoriesList,
     }, 200);
 }
 // 2.1 Selection List Endpoint for Products themselves

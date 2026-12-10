@@ -180,7 +180,7 @@ async function getSectionByIdentifier(req, res) {
 // 3. Create or Update Section by Name (Upsert)
 async function upsertSection(req, res) {
     const db = req.db;
-    const { name, type, order, settings, data, status } = req.body;
+    const { name, theme_name, type, order, settings, data, status } = req.body;
     const rawDataArray = data !== undefined ? resolveSectionDataFiles(req, normalizeInputArray(data)) : undefined;
     const firstItem = rawDataArray?.[0] && typeof rawDataArray[0] === "object" ? rawDataArray[0] : {};
     const resolvedType = type !== undefined
@@ -196,6 +196,15 @@ async function upsertSection(req, res) {
     if (!trimmedName) {
         throw new Errors_1.BadRequest("Section name or type is required");
     }
+    // Get theme_name: use provided, or first theme from db, or error
+    let resolvedThemeName = theme_name ? String(theme_name).trim() : undefined;
+    if (!resolvedThemeName) {
+        const [firstTheme] = await db.select().from(schema_1.theme).limit(1);
+        if (!firstTheme) {
+            throw new Errors_1.BadRequest("No theme available. Please create a theme first.");
+        }
+        resolvedThemeName = firstTheme.name;
+    }
     const resolvedOrder = order !== undefined
         ? Number(order)
         : firstItem._order !== undefined
@@ -209,6 +218,9 @@ async function upsertSection(req, res) {
         .limit(1);
     if (existing) {
         const updateData = {};
+        if (theme_name !== undefined) {
+            updateData.theme_name = resolvedThemeName;
+        }
         if (resolvedType !== undefined) {
             updateData.type = resolvedType;
         }
@@ -245,6 +257,7 @@ async function upsertSection(req, res) {
         : true;
     await db.insert(schema_1.sections).values({
         name: trimmedName,
+        theme_name: resolvedThemeName,
         type: resolvedType ?? null,
         order: resolvedOrder !== undefined && !Number.isNaN(resolvedOrder) ? resolvedOrder : 1,
         settings: resolvedSettings ? JSON.stringify(resolvedSettings) : null,

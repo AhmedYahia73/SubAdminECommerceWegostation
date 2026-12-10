@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const refunds_1 = require("../../controllers/sub_admin/refunds");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const refunds_2 = require("../../validators/sub_admin/refunds");
+const router = (0, express_1.Router)();
+router.get("/", (0, checkpermission_1.checkPermission)("refunds", "view"), (0, validation_1.validate)(refunds_2.getRefundsQuerySchema), (0, catchAsync_1.catchAsync)(refunds_1.getAllRefunds));
+router.get("/lists", (0, checkpermission_1.checkPermission)("refunds", ["view", "edit"]), (0, catchAsync_1.catchAsync)(refunds_1.getRefundLists));
+router.get("/counts", (0, checkpermission_1.checkPermission)("refunds", "view"), (0, catchAsync_1.catchAsync)(refunds_1.getRefundStatusCounts));
+router.get("/:id", (0, checkpermission_1.checkPermission)("refunds", "view"), (0, validation_1.validate)(refunds_2.getRefundByIdSchema), (0, catchAsync_1.catchAsync)(refunds_1.getRefundById));
+router.patch("/:id/status", (0, checkpermission_1.checkPermission)("refunds", "edit"), (0, validation_1.validate)(refunds_2.updateRefundStatusSchema), (0, catchAsync_1.catchAsync)(refunds_1.updateRefundStatus));
+exports.default = router;

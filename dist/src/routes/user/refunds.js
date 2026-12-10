@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const refunds_1 = require("../../controllers/user/refunds");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const customerAuth_1 = require("../../middlewares/customerAuth");
+const optionalAuth_1 = require("../../middlewares/optionalAuth");
+const refunds_2 = require("../../validators/user/refunds");
+const router = (0, express_1.Router)();
+router.post("/", optionalAuth_1.optionalAuth, (0, validation_1.validate)(refunds_2.createUserRefundSchema), (0, catchAsync_1.catchAsync)(refunds_1.createUserRefund));
+router.use(customerAuth_1.customerAuth);
+router.get("/", (0, validation_1.validate)(refunds_2.getUserRefundsQuerySchema), (0, catchAsync_1.catchAsync)(refunds_1.getUserRefunds));
+router.get("/:id", (0, validation_1.validate)(refunds_2.getUserRefundByIdSchema), (0, catchAsync_1.catchAsync)(refunds_1.getUserRefundById));
+exports.default = router;

@@ -27,6 +27,7 @@ function parseActions(actions) {
 exports.SUB_ADMIN_PERMISSIONS = [
     { permission: "dashboard", actions: ["view", "all"] },
     { permission: "orders", actions: ["view", "edit", "all"] },
+    { permission: "refunds", actions: ["view", "edit", "all"] },
     { permission: "products", actions: ["view", "add", "edit", "delete", "all"] },
     { permission: "bundles", actions: ["view", "add", "edit", "delete", "all"] },
     { permission: "categories", actions: ["view", "add", "edit", "delete", "all"] },

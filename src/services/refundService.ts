@@ -1,4 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
+import type { MySql2Database } from "drizzle-orm/mysql2";
+import * as tenantSchema from "../models/schema";
 import {
   addresses,
   bundles,
@@ -11,8 +13,9 @@ import {
   values,
   zones,
 } from "../models/schema";
-import type { TenantDatabase } from "../models/tenantDb";
 import { getGoogleMapsUrl, getLocalizedText } from "../utils/localization";
+
+export type TenantDatabase = MySql2Database<typeof tenantSchema>;
 
 export const refundBaseSelect = {
   id: refunds.id,

@@ -44,6 +44,7 @@ async function getUserSections(req, res) {
         .select({
         id: schema_1.sections.id,
         name: schema_1.sections.name,
+        theme_name: schema_1.sections.theme_name,
         type: schema_1.sections.type,
         order: schema_1.sections.order,
         settings: schema_1.sections.settings,
@@ -65,6 +66,7 @@ async function getUserSections(req, res) {
         return {
             id: row.id,
             name: row.name,
+            theme_name: row.theme_name,
             type: row.type ?? firstItem._section_type ?? "custom",
             order: row.order ?? firstItem._order ?? 1,
             settings,
