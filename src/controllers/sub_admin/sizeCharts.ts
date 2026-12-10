@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { randomUUID } from "crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { attributes, measurementPoints, sizeCharts, values } from "../../models/schema";
 import { NotFound } from "../../Errors";
@@ -136,21 +137,19 @@ export async function createSizeChart(req: Request, res: Response) {
     ).filter(Boolean);
   }
 
-  const createdId = await db.transaction(async (tx) => {
-    const [inserted] = await tx
-      .insert(sizeCharts)
-      .values({
-        name,
-        description: description ?? null,
-        images: imageUrls,
-        fit_type: fit_type ?? null,
-        stretch_type: stretch_type ?? null,
-        has_inches: has_inches ?? false,
-        has_cm: has_cm ?? true,
-      })
-      .$returningId();
+  const sizeChartId = randomUUID();
 
-    const sizeChartId = inserted.id;
+  await db.transaction(async (tx) => {
+    await tx.insert(sizeCharts).values({
+      id: sizeChartId,
+      name,
+      description: description ?? null,
+      images: imageUrls,
+      fit_type: fit_type ?? null,
+      stretch_type: stretch_type ?? null,
+      has_inches: has_inches ?? false,
+      has_cm: has_cm ?? true,
+    });
 
     if (Array.isArray(combinations) && combinations.length > 0) {
       await syncSizeChartCombinations(
@@ -159,13 +158,11 @@ export async function createSizeChart(req: Request, res: Response) {
         combinations as SizeChartCombinationInput[]
       );
     }
-
-    return sizeChartId;
   });
 
   return SuccessResponse(
     res,
-    { message: "Size chart created successfully", id: createdId },
+    { message: "Size chart created successfully", id: sizeChartId },
     201
   );
 }
