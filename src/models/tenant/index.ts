@@ -6,6 +6,7 @@ export * from "./flashDiscounts";
 export * from "./popups";
 export * from "./warranties";
 export * from "./taxes";
+export * from "./customLabels";
 export * from "./roles";
 export * from "./permissions";
 export * from "./staff";

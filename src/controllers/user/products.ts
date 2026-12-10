@@ -11,6 +11,7 @@ import {
   discounts,
   flashDiscounts,
   taxes,
+  customLabels,
   warranties,
   productAttributes,
   attributes,
@@ -57,7 +58,25 @@ type ProductCardRow = {
   tax_id: string | null;
   discount_id: string | null;
   flash_discount_id: string | null;
+  custom_label_id: string | null;
 };
+
+async function loadCustomLabelsMap(
+  db: MySql2Database<typeof tenantSchema>,
+  rows: Array<{ custom_label_id: string | null }>
+): Promise<Map<string, { [key: string]: string }>> {
+  const customLabelIds = Array.from(
+    new Set(rows.map((r) => r.custom_label_id).filter((id): id is string => Boolean(id)))
+  );
+  if (customLabelIds.length === 0) return new Map();
+
+  const labelRows = await db
+    .select({ id: customLabels.id, name: customLabels.name })
+    .from(customLabels)
+    .where(inArray(customLabels.id, customLabelIds));
+
+  return new Map(labelRows.map((l) => [l.id, l.name]));
+}
 
 async function isReviewActive(db: MySql2Database<typeof tenantSchema>): Promise<boolean> {
   const [settingRow] = await db
@@ -134,9 +153,10 @@ async function formatProductCards(
   lang?: string,
   now: Date = new Date()
 ) {
-  const [{ taxMap, discountMap, flashDiscountMap }, reviewActive] = await Promise.all([
+  const [{ taxMap, discountMap, flashDiscountMap }, reviewActive, customLabelMap] = await Promise.all([
     loadPricingMapsForProducts(db, rows),
     isReviewActive(db),
+    loadCustomLabelsMap(db, rows),
   ]);
 
   const ratingMap = reviewActive
@@ -160,6 +180,10 @@ async function formatProductCards(
       id: p.id,
       name: getLocalizedText(p.name, lang),
       image: p.image,
+      custom_label:
+        p.custom_label_id && customLabelMap.has(p.custom_label_id)
+          ? getLocalizedText(customLabelMap.get(p.custom_label_id), lang)
+          : null,
       ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
       ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
       ...pricing,
@@ -178,6 +202,7 @@ const productCardSelectFields = {
   tax_id: products.tax_id,
   discount_id: products.discount_id,
   flash_discount_id: products.flash_discount_id,
+  custom_label_id: products.custom_label_id,
 };
 
 // 1. Products (optionally filtered by category_id, paginated)
@@ -273,6 +298,7 @@ async function fetchDiscountedProducts(
       tax_id: products.tax_id,
       discount_id: products.discount_id,
       flash_discount_id: products.flash_discount_id,
+      custom_label_id: products.custom_label_id,
     })
     .from(products)
     .innerJoin(discounts, eq(products.discount_id, discounts.id))
@@ -350,6 +376,7 @@ export async function getUserFlashDiscountProducts(req: Request, res: Response) 
       tax_id: products.tax_id,
       discount_id: products.discount_id,
       flash_discount_id: products.flash_discount_id,
+      custom_label_id: products.custom_label_id,
     })
     .from(products)
     .innerJoin(flashDiscounts, eq(products.flash_discount_id, flashDiscounts.id))
@@ -384,6 +411,7 @@ async function buildProductDetailsList(
     tax_id: string | null;
     discount_id: string | null;
     flash_discount_id: string | null;
+    custom_label_id?: string | null;
   }>,
   lang?: string,
   customerId?: string
@@ -391,7 +419,7 @@ async function buildProductDetailsList(
   if (productRows.length === 0) return [];
 
   const productIds = productRows.map((p) => p.id);
-  const [{ taxMap, discountMap, flashDiscountMap }, joinedRows, reviewActive] = await Promise.all([
+  const [{ taxMap, discountMap, flashDiscountMap }, joinedRows, reviewActive, customLabelMap] = await Promise.all([
     loadPricingMapsForProducts(db, productRows),
     db
       .select({
@@ -407,6 +435,10 @@ async function buildProductDetailsList(
       .leftJoin(values, eq(values.attribute_id, attributes.id))
       .where(inArray(productAttributes.product_id, productIds)),
     isReviewActive(db),
+    loadCustomLabelsMap(
+      db,
+      productRows.map((r) => ({ custom_label_id: r.custom_label_id ?? null }))
+    ),
   ]);
 
   const ratingMap = reviewActive ? await loadProductRatingsMap(db, productIds) : null;
@@ -460,6 +492,10 @@ async function buildProductDetailsList(
         id: p.id,
         name: getLocalizedText(p.name, lang),
         image: p.image,
+        custom_label:
+          p.custom_label_id && customLabelMap.has(p.custom_label_id)
+            ? getLocalizedText(customLabelMap.get(p.custom_label_id), lang)
+            : null,
         gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
         ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
         ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
@@ -496,9 +532,11 @@ export async function getUserProductById(req: Request, res: Response) {
       warranty_text: warranties.text,
       warranty_period: warranties.period,
       warranty_logo: warranties.logo,
+      custom_label_name: customLabels.name,
     })
     .from(products)
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
+    .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .where(and(eq(products.id, id), eq(products.published, true)))
     .limit(1);
 
@@ -637,6 +675,7 @@ export async function getUserProductById(req: Request, res: Response) {
         id: p.id,
         name: getLocalizedText(p.name, lang),
         image: p.image,
+        custom_label: p.custom_label_name ? getLocalizedText(p.custom_label_name, lang) : null,
         gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
         ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
         ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
@@ -676,8 +715,10 @@ export async function getPublicProducts(req: Request, res: Response) {
       tax_id: products.tax_id,
       discount_id: products.discount_id,
       flash_discount_id: products.flash_discount_id,
+      custom_label_name: customLabels.name,
     })
     .from(products)
+    .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .where(and(eq(products.published, true), gte(products.stock, 1)))
     .orderBy(desc(products.createdAt));
 
@@ -783,6 +824,7 @@ export async function getPublicProducts(req: Request, res: Response) {
     return {
       id: p.id,
       name: getLocalizedText(p.name, lang),
+      custom_label: p.custom_label_name ? getLocalizedText(p.custom_label_name, lang) : null,
       ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
       ...pricing,
       attributes: attrs,
@@ -888,6 +930,7 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
       flash_discount_name: flashDiscounts.name,
       tax_id: products.tax_id,
       tax_name: taxes.name,
+      custom_label_name: customLabels.name,
       warrantly_id: products.warrantly_id,
       warranty_text: warranties.text,
       warrantly_note: products.warrantly_note,
@@ -910,6 +953,7 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
     .leftJoin(discounts, eq(products.discount_id, discounts.id))
     .leftJoin(flashDiscounts, eq(products.flash_discount_id, flashDiscounts.id))
     .leftJoin(taxes, eq(products.tax_id, taxes.id))
+    .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
     .where(whereClause)
     .limit(limit)
@@ -951,6 +995,7 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
         ? { id: p.flash_discount_id, name: getLocalizedText(p.flash_discount_name, lang) }
         : null,
       tax: p.tax_id ? { id: p.tax_id, name: getLocalizedText(p.tax_name, lang) } : null,
+      custom_label: p.custom_label_name ? getLocalizedText(p.custom_label_name, lang) : null,
       warranty: p.warrantly_id
         ? { id: p.warrantly_id, name: getLocalizedText(p.warranty_text, lang) }
         : null,

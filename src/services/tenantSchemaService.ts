@@ -486,6 +486,27 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     `,
   },
 
+  // Custom Labels (custom_label)
+  {
+    name: "custom_label",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "name", definition: "JSON NOT NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`custom_label\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` JSON NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
   // 19. Products (products)
   {
     name: "products",
@@ -499,6 +520,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "discount_id", definition: "CHAR(36) NULL" },
       { name: "flash_discount_id", definition: "CHAR(36) NULL" },
       { name: "tax_id", definition: "CHAR(36) NULL" },
+      { name: "custom_label_id", definition: "CHAR(36) NULL" },
       { name: "image", definition: "VARCHAR(500) NOT NULL" },
       { name: "warrantly_id", definition: "CHAR(36) NULL" },
       { name: "warrantly_note", definition: "TEXT NULL" },
@@ -529,6 +551,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`discount_id\` CHAR(36) NULL,
         \`flash_discount_id\` CHAR(36) NULL,
         \`tax_id\` CHAR(36) NULL,
+        \`custom_label_id\` CHAR(36) NULL,
         \`image\` VARCHAR(500) NOT NULL,
         \`warrantly_id\` CHAR(36) NULL,
         \`warrantly_note\` TEXT NULL,
@@ -553,6 +576,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         CONSTRAINT \`fk_product_discount_${db}\` FOREIGN KEY (\`discount_id\`) REFERENCES \`${db}\`.\`discount\` (\`id\`) ON DELETE SET NULL,
         CONSTRAINT \`fk_product_flash_discount_${db}\` FOREIGN KEY (\`flash_discount_id\`) REFERENCES \`${db}\`.\`flash_discount\` (\`id\`) ON DELETE SET NULL,
         CONSTRAINT \`fk_product_tax_${db}\` FOREIGN KEY (\`tax_id\`) REFERENCES \`${db}\`.\`tax\` (\`id\`) ON DELETE SET NULL,
+        CONSTRAINT \`fk_product_custom_label_${db}\` FOREIGN KEY (\`custom_label_id\`) REFERENCES \`${db}\`.\`custom_label\` (\`id\`) ON DELETE SET NULL,
         CONSTRAINT \`fk_product_warranty_${db}\` FOREIGN KEY (\`warrantly_id\`) REFERENCES \`${db}\`.\`warranty\` (\`id\`) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
@@ -1233,6 +1257,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT 0.00" },
       { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
       { name: "tax_id", definition: "CHAR(36) NULL" },
+      { name: "custom_label_id", definition: "CHAR(36) NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
     ],
@@ -1246,6 +1271,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`price\` DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
         \`status\` BOOLEAN NOT NULL DEFAULT 1,
         \`tax_id\` CHAR(36) NULL,
+        \`custom_label_id\` CHAR(36) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT \`fk_bundle_tax_${db}\` FOREIGN KEY (\`tax_id\`) REFERENCES \`${db}\`.\`tax\`(\`id\`) ON DELETE SET NULL

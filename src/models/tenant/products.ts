@@ -5,6 +5,7 @@ import { brands } from "./brands";
 import { discounts } from "./discounts";
 import { flashDiscounts } from "./flashDiscounts";
 import { taxes } from "./taxes";
+import { customLabels } from "./customLabels";
 import { warranties } from "./warranties";
 import { productAttributes } from "./productAttributes";
 import { productValues } from "./productValues";
@@ -29,6 +30,8 @@ export const products = mysqlTable("products", {
     .references(() => flashDiscounts.id, { onDelete: "set null" }),
   tax_id: char("tax_id", { length: 36 })
     .references(() => taxes.id, { onDelete: "set null" }),
+  custom_label_id: char("custom_label_id", { length: 36 })
+    .references(() => customLabels.id, { onDelete: "set null" }),
   image: varchar("image", { length: 500 }).notNull(),
   warrantly_id: char("warrantly_id", { length: 36 })
     .references(() => warranties.id, { onDelete: "set null" }),
@@ -74,6 +77,10 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   tax: one(taxes, {
     fields: [products.tax_id],
     references: [taxes.id],
+  }),
+  customLabel: one(customLabels, {
+    fields: [products.custom_label_id],
+    references: [customLabels.id],
   }),
   warranty: one(warranties, {
     fields: [products.warrantly_id],

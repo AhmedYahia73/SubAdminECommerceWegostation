@@ -35,6 +35,7 @@ export const SUB_ADMIN_PERMISSIONS: PermissionModuleDefinition[] = [
   { permission: "discounts", actions: ["view", "add", "edit", "delete", "apply", "all"] },
   { permission: "flash_discounts", actions: ["view", "add", "edit", "delete", "apply", "all"] },
   { permission: "taxes", actions: ["view", "add", "edit", "delete", "apply", "all"] },
+  { permission: "custom_labels", actions: ["view", "add", "edit", "delete", "all"] },
   { permission: "warranties", actions: ["view", "add", "edit", "delete", "all"] },
   { permission: "customers", actions: ["view", "add", "edit", "delete", "all"] },
   { permission: "addresses", actions: ["view", "add", "edit", "delete", "all"] },

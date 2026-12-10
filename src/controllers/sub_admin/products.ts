@@ -8,6 +8,7 @@ import {
   discounts,
   flashDiscounts,
   taxes,
+  customLabels,
   warranties,
   productAttributes,
   attributes,
@@ -143,6 +144,8 @@ export async function getAllProducts(req: Request, res: Response) {
       flash_discount_name: flashDiscounts.name,
       tax_id: products.tax_id,
       tax_name: taxes.name,
+      custom_label_id: products.custom_label_id,
+      custom_label_name: customLabels.name,
       warrantly_id: products.warrantly_id,
       warranty_text: warranties.text,
       warrantly_note: products.warrantly_note,
@@ -169,6 +172,7 @@ export async function getAllProducts(req: Request, res: Response) {
     .leftJoin(discounts, eq(products.discount_id, discounts.id))
     .leftJoin(flashDiscounts, eq(products.flash_discount_id, flashDiscounts.id))
     .leftJoin(taxes, eq(products.tax_id, taxes.id))
+    .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
     .limit(limit)
     .offset(offset);
@@ -309,6 +313,16 @@ export async function getProductLists(req: Request, res: Response) {
     name: getLocalizedText(w.text, lang),
   }));
 
+  // Custom Labels (status = true)
+  const customLabelsRaw = await db
+    .select({ id: customLabels.id, name: customLabels.name })
+    .from(customLabels)
+    .where(eq(customLabels.status, true));
+  const customLabelsList = customLabelsRaw.map((cl) => ({
+    id: cl.id,
+    name: getLocalizedText(cl.name, lang),
+  }));
+
   return SuccessResponse(
     res,
     {
@@ -317,7 +331,8 @@ export async function getProductLists(req: Request, res: Response) {
       discounts: discountsList,
       flash_discounts: flashDiscountsList,
       taxes: taxesList,
-      warranties: warrantiesList, 
+      warranties: warrantiesList,
+      custom_labels: customLabelsList,
     },
     200
   );
@@ -417,6 +432,8 @@ export async function getProductById(req: Request, res: Response) {
       flash_discount_name: flashDiscounts.name,
       tax_id: products.tax_id,
       tax_name: taxes.name,
+      custom_label_id: products.custom_label_id,
+      custom_label_name: customLabels.name,
       warrantly_id: products.warrantly_id,
       warranty_text: warranties.text,
       warrantly_note: products.warrantly_note,
@@ -443,6 +460,7 @@ export async function getProductById(req: Request, res: Response) {
     .leftJoin(discounts, eq(products.discount_id, discounts.id))
     .leftJoin(flashDiscounts, eq(products.flash_discount_id, flashDiscounts.id))
     .leftJoin(taxes, eq(products.tax_id, taxes.id))
+    .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
     .where(eq(products.id, id))
     .limit(1);
@@ -515,6 +533,9 @@ export async function getProductById(req: Request, res: Response) {
       ? { id: p.flash_discount_id, name: getLocalizedText(p.flash_discount_name, lang) }
       : null,
     tax: p.tax_id ? { id: p.tax_id, name: getLocalizedText(p.tax_name, lang) } : null,
+    custom_label: p.custom_label_id
+      ? { id: p.custom_label_id, name: getLocalizedText(p.custom_label_name, lang) }
+      : null,
     warranty: p.warrantly_id
       ? { id: p.warrantly_id, name: getLocalizedText(p.warranty_text, lang) }
       : null,
@@ -556,6 +577,7 @@ export async function createProduct(req: Request, res: Response) {
     discount_id,
     flash_discount_id,
     tax_id,
+    custom_label_id,
     warrantly_id,
     warrantly_note,
     today_deal,
@@ -609,6 +631,7 @@ export async function createProduct(req: Request, res: Response) {
     discount_id: discount_id ?? null,
     flash_discount_id: flash_discount_id ?? null,
     tax_id: tax_id ?? null,
+    custom_label_id: custom_label_id ?? null,
     warrantly_id: warrantly_id ?? null,
     warrantly_note: warrantly_note ?? null,
     today_deal: today_deal ?? false,
@@ -671,6 +694,7 @@ export async function updateProduct(req: Request, res: Response) {
     discount_id,
     flash_discount_id,
     tax_id,
+    custom_label_id,
     warrantly_id,
     warrantly_note,
     today_deal,
@@ -702,6 +726,7 @@ export async function updateProduct(req: Request, res: Response) {
   if (discount_id !== undefined) updateData.discount_id = discount_id;
   if (flash_discount_id !== undefined) updateData.flash_discount_id = flash_discount_id;
   if (tax_id !== undefined) updateData.tax_id = tax_id;
+  if (custom_label_id !== undefined) updateData.custom_label_id = custom_label_id;
   if (warrantly_id !== undefined) updateData.warrantly_id = warrantly_id;
   if (warrantly_note !== undefined) updateData.warrantly_note = warrantly_note;
   if (today_deal !== undefined) updateData.today_deal = today_deal;
