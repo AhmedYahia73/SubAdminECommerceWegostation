@@ -1371,6 +1371,69 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
+
+  // 46. Refunds (refunds)
+  {
+    name: "refunds",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "order_id", definition: "CHAR(36) NOT NULL" },
+      { name: "customer_id", definition: "CHAR(36) NULL" },
+      { name: "is_guest", definition: "BOOLEAN NOT NULL DEFAULT 0" },
+      { name: "final_price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT 0.00" },
+      { name: "reject_reason", definition: "TEXT NULL" },
+      { name: "reasons", definition: "TEXT NULL" },
+      { name: "status", definition: "ENUM('pending', 'approve', 'reject') NOT NULL DEFAULT 'pending'" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`refunds\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`order_id\` CHAR(36) NOT NULL,
+        \`customer_id\` CHAR(36) NULL,
+        \`is_guest\` BOOLEAN NOT NULL DEFAULT 0,
+        \`final_price\` DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        \`reject_reason\` TEXT NULL,
+        \`reasons\` TEXT NULL,
+        \`status\` ENUM('pending', 'approve', 'reject') NOT NULL DEFAULT 'pending',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_refunds_order_${db}\` FOREIGN KEY (\`order_id\`) REFERENCES \`${db}\`.\`orders\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_refunds_customer_${db}\` FOREIGN KEY (\`customer_id\`) REFERENCES \`${db}\`.\`customer\` (\`id\`) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 47. Refund Products (refund_products)
+  {
+    name: "refund_products",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "refund_id", definition: "CHAR(36) NOT NULL" },
+      { name: "product_id", definition: "CHAR(36) NULL" },
+      { name: "bundle_id", definition: "CHAR(36) NULL" },
+      { name: "values_ids", definition: "JSON NOT NULL" },
+      { name: "quantity", definition: "INT NOT NULL DEFAULT 1" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`refund_products\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`refund_id\` CHAR(36) NOT NULL,
+        \`product_id\` CHAR(36) NULL,
+        \`bundle_id\` CHAR(36) NULL,
+        \`values_ids\` JSON NOT NULL,
+        \`quantity\` INT NOT NULL DEFAULT 1,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_rp_refund_${db}\` FOREIGN KEY (\`refund_id\`) REFERENCES \`${db}\`.\`refunds\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_rp_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_rp_bundle_${db}\` FOREIGN KEY (\`bundle_id\`) REFERENCES \`${db}\`.\`bundles\` (\`id\`) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
 ];
 
 /**
