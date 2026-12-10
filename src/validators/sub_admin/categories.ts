@@ -11,6 +11,7 @@ export const createCategorySchema = z.object({
     featured: booleanSchema,
     banner: z.string().optional().nullable(),
     cover_image: z.string().optional().nullable(),
+    size_chart_id: z.string().uuid("Invalid size chart ID").optional().nullable(),
   }).refine(
     (data) => {
       // If category_id is provided, it must be a valid UUID (non-empty after trim)
@@ -37,6 +38,7 @@ export const updateCategorySchema = z.object({
     featured: booleanSchema,
     banner: z.string().optional().nullable(),
     cover_image: z.string().optional().nullable(),
+    size_chart_id: z.string().uuid("Invalid size chart ID").optional().nullable(),
   }),
 });
 

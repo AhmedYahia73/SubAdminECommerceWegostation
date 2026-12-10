@@ -32,6 +32,7 @@ import {
   loadPricingMapsForProducts,
   parseValueIds,
 } from "../../utils/pricing";
+import { resolveProductSizeChartId } from "../../services/sizeChartService";
 
 type StockStatus = "show" | "hide" | "specific";
 
@@ -518,6 +519,9 @@ export async function getUserProductById(req: Request, res: Response) {
       id: products.id,
       name: products.name,
       description: products.description,
+      category_id: products.category_id,
+      sub_category_id: products.sub_category_id,
+      size_chart_id: products.size_chart_id,
       image: products.image,
       price: products.price,
       stock: products.stock,
@@ -668,6 +672,12 @@ export async function getUserProductById(req: Request, res: Response) {
     canReview = !alreadyReviewed && hasDelivered;
   }
 
+  const effectiveSizeChartId = await resolveProductSizeChartId(db, {
+    size_chart_id: p.size_chart_id,
+    sub_category_id: p.sub_category_id,
+    category_id: p.category_id,
+  });
+
   return SuccessResponse(
     res,
     {
@@ -675,6 +685,8 @@ export async function getUserProductById(req: Request, res: Response) {
         id: p.id,
         name: getLocalizedText(p.name, lang),
         image: p.image,
+        has_size_chart: Boolean(effectiveSizeChartId),
+        size_chart_id: effectiveSizeChartId,
         custom_label: p.custom_label_name ? getLocalizedText(p.custom_label_name, lang) : null,
         gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
         ...(visibleStock !== undefined ? { stock: visibleStock } : {}),

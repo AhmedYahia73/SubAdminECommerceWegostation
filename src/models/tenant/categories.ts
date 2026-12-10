@@ -1,5 +1,6 @@
 import { mysqlTable, char, json, int, varchar, boolean, timestamp } from "drizzle-orm/mysql-core";
 import { sql, relations } from "drizzle-orm";
+import { sizeCharts } from "./sizeCharts";
 
 export const categories = mysqlTable("category", {
   id: char("id", { length: 36 })
@@ -11,6 +12,8 @@ export const categories = mysqlTable("category", {
   featured: boolean("featured").default(false).notNull(),
   banner: varchar("banner", { length: 500 }),
   cover_image: varchar("cover_image", { length: 500 }),
+  size_chart_id: char("size_chart_id", { length: 36 })
+    .references(() => sizeCharts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });
@@ -23,5 +26,9 @@ export const categoriesRelations = relations(categories, ({ one, many }) => ({
   }),
   subCategories: many(categories, {
     relationName: "sub_categories",
+  }),
+  sizeChart: one(sizeCharts, {
+    fields: [categories.size_chart_id],
+    references: [sizeCharts.id],
   }),
 }));

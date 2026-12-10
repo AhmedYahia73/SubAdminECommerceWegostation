@@ -10,6 +10,7 @@ import {
   taxes,
   customLabels,
   warranties,
+  sizeCharts,
   productAttributes,
   attributes,
   values,
@@ -149,6 +150,8 @@ export async function getAllProducts(req: Request, res: Response) {
       warrantly_id: products.warrantly_id,
       warranty_text: warranties.text,
       warrantly_note: products.warrantly_note,
+      size_chart_id: products.size_chart_id,
+      size_chart_name: sizeCharts.name,
       today_deal: products.today_deal,
       free_shipping: products.free_shipping,
       shipping_days: products.shipping_days,
@@ -174,6 +177,7 @@ export async function getAllProducts(req: Request, res: Response) {
     .leftJoin(taxes, eq(products.tax_id, taxes.id))
     .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
+    .leftJoin(sizeCharts, eq(products.size_chart_id, sizeCharts.id))
     .limit(limit)
     .offset(offset);
 
@@ -323,6 +327,15 @@ export async function getProductLists(req: Request, res: Response) {
     name: getLocalizedText(cl.name, lang),
   }));
 
+  // Size Charts
+  const sizeChartsRaw = await db
+    .select({ id: sizeCharts.id, name: sizeCharts.name })
+    .from(sizeCharts);
+  const sizeChartsList = sizeChartsRaw.map((sc) => ({
+    id: sc.id,
+    name: getLocalizedText(sc.name, lang),
+  }));
+
   return SuccessResponse(
     res,
     {
@@ -333,6 +346,7 @@ export async function getProductLists(req: Request, res: Response) {
       taxes: taxesList,
       warranties: warrantiesList,
       custom_labels: customLabelsList,
+      size_charts: sizeChartsList,
     },
     200
   );
@@ -437,6 +451,8 @@ export async function getProductById(req: Request, res: Response) {
       warrantly_id: products.warrantly_id,
       warranty_text: warranties.text,
       warrantly_note: products.warrantly_note,
+      size_chart_id: products.size_chart_id,
+      size_chart_name: sizeCharts.name,
       today_deal: products.today_deal,
       free_shipping: products.free_shipping,
       shipping_days: products.shipping_days,
@@ -462,6 +478,7 @@ export async function getProductById(req: Request, res: Response) {
     .leftJoin(taxes, eq(products.tax_id, taxes.id))
     .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
+    .leftJoin(sizeCharts, eq(products.size_chart_id, sizeCharts.id))
     .where(eq(products.id, id))
     .limit(1);
 
@@ -540,6 +557,9 @@ export async function getProductById(req: Request, res: Response) {
       ? { id: p.warrantly_id, name: getLocalizedText(p.warranty_text, lang) }
       : null,
     warrantly_note: p.warrantly_note,
+    size_chart: p.size_chart_id
+      ? { id: p.size_chart_id, name: getLocalizedText(p.size_chart_name, lang) }
+      : null,
     today_deal: p.today_deal,
     free_shipping: p.free_shipping,
     shipping_days: p.shipping_days,
@@ -580,6 +600,7 @@ export async function createProduct(req: Request, res: Response) {
     custom_label_id,
     warrantly_id,
     warrantly_note,
+    size_chart_id,
     today_deal,
     free_shipping,
     shipping_days,
@@ -634,6 +655,7 @@ export async function createProduct(req: Request, res: Response) {
     custom_label_id: custom_label_id ?? null,
     warrantly_id: warrantly_id ?? null,
     warrantly_note: warrantly_note ?? null,
+    size_chart_id: size_chart_id ?? null,
     today_deal: today_deal ?? false,
     free_shipping: free_shipping ?? false,
     shipping_days: shipping_days ?? 0,
@@ -697,6 +719,7 @@ export async function updateProduct(req: Request, res: Response) {
     custom_label_id,
     warrantly_id,
     warrantly_note,
+    size_chart_id,
     today_deal,
     free_shipping,
     shipping_days,
@@ -729,6 +752,7 @@ export async function updateProduct(req: Request, res: Response) {
   if (custom_label_id !== undefined) updateData.custom_label_id = custom_label_id;
   if (warrantly_id !== undefined) updateData.warrantly_id = warrantly_id;
   if (warrantly_note !== undefined) updateData.warrantly_note = warrantly_note;
+  if (size_chart_id !== undefined) updateData.size_chart_id = size_chart_id;
   if (today_deal !== undefined) updateData.today_deal = today_deal;
   if (free_shipping !== undefined) updateData.free_shipping = free_shipping;
   if (shipping_days !== undefined) updateData.shipping_days = shipping_days;

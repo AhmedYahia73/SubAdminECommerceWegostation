@@ -82,7 +82,7 @@ export async function getCategoryById(req: Request, res: Response) {
 
 export async function createCategory(req: Request, res: Response) {
   const db = req.db;
-  const { name, category_id, order_number, featured, banner, cover_image } = req.body;
+  const { name, category_id, order_number, featured, banner, cover_image, size_chart_id } = req.body;
 
   let bannerUrl: string | null = null;
   let coverImageUrl: string | null = null;
@@ -97,6 +97,7 @@ export async function createCategory(req: Request, res: Response) {
     featured,
     banner: bannerUrl,
     cover_image: coverImageUrl,
+    size_chart_id: size_chart_id ?? null,
   });
 
   return SuccessResponse(res, { message: "Category created successfully" }, 201);
@@ -105,7 +106,7 @@ export async function createCategory(req: Request, res: Response) {
 export async function updateCategory(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, category_id, order_number, featured, banner, cover_image } = req.body;
+  const { name, category_id, order_number, featured, banner, cover_image, size_chart_id } = req.body;
 
   const existing = await db.select().from(categories).where(eq(categories.id, id)).limit(1);
   if (!existing[0]) throw new NotFound("Category not found");
@@ -115,6 +116,7 @@ export async function updateCategory(req: Request, res: Response) {
   if (category_id !== undefined) updateData.category_id = category_id;
   if (order_number !== undefined) updateData.order_number = order_number;
   if (featured !== undefined) updateData.featured = featured;
+  if (size_chart_id !== undefined) updateData.size_chart_id = size_chart_id;
 
   if (banner !== undefined && banner !== existing[0].banner) {
     if (banner) {

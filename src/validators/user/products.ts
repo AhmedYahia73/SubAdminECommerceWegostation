@@ -78,3 +78,13 @@ export const userProductReviewSchema = z.object({
       .max(5, "rate must be between 1 and 5"),
   }),
 });
+
+export const userProductSizeChartSchema = z.object({
+  params: z.object({
+    id: z.string({ required_error: "Product ID is required" }).uuid("Invalid product ID"),
+  }),
+  query: z.object({
+    lang: z.string().min(1).optional(),
+    only_available: z.enum(["true", "false"]).optional(),
+  }),
+});

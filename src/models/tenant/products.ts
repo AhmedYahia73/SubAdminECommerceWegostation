@@ -7,6 +7,7 @@ import { flashDiscounts } from "./flashDiscounts";
 import { taxes } from "./taxes";
 import { customLabels } from "./customLabels";
 import { warranties } from "./warranties";
+import { sizeCharts } from "./sizeCharts";
 import { productAttributes } from "./productAttributes";
 import { productValues } from "./productValues";
 import { productPriceTiers } from "./productPriceTiers";
@@ -36,6 +37,8 @@ export const products = mysqlTable("products", {
   warrantly_id: char("warrantly_id", { length: 36 })
     .references(() => warranties.id, { onDelete: "set null" }),
   warrantly_note: text("warrantly_note"),
+  size_chart_id: char("size_chart_id", { length: 36 })
+    .references(() => sizeCharts.id, { onDelete: "set null" }),
   today_deal: boolean("today_deal").default(false).notNull(),
   free_shipping: boolean("free_shipping").default(false).notNull(),
   shipping_days: int("shipping_days").default(0).notNull(),
@@ -85,6 +88,10 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   warranty: one(warranties, {
     fields: [products.warrantly_id],
     references: [warranties.id],
+  }),
+  sizeChart: one(sizeCharts, {
+    fields: [products.size_chart_id],
+    references: [sizeCharts.id],
   }),
   attributes: many(productAttributes),
   variants: many(productValues),

@@ -263,6 +263,56 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     `,
   },
 
+  // Measurement Points (measurement_points)
+  {
+    name: "measurement_points",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "name", definition: "JSON NOT NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`measurement_points\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` JSON NOT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // Size Charts (size_charts)
+  {
+    name: "size_charts",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "name", definition: "JSON NOT NULL" },
+      { name: "description", definition: "JSON NULL" },
+      { name: "images", definition: "JSON NULL" },
+      { name: "fit_type", definition: "ENUM('slim', 'regular', 'relaxed', 'oversized') NULL" },
+      { name: "stretch_type", definition: "ENUM('no_stretch', 'slight_stretch', 'medium_stretch', 'high_stretch') NULL" },
+      { name: "has_inches", definition: "BOOLEAN NOT NULL DEFAULT FALSE" },
+      { name: "has_cm", definition: "BOOLEAN NOT NULL DEFAULT TRUE" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`size_charts\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` JSON NOT NULL,
+        \`description\` JSON NULL,
+        \`images\` JSON NULL,
+        \`fit_type\` ENUM('slim', 'regular', 'relaxed', 'oversized') NULL,
+        \`stretch_type\` ENUM('no_stretch', 'slight_stretch', 'medium_stretch', 'high_stretch') NULL,
+        \`has_inches\` BOOLEAN NOT NULL DEFAULT FALSE,
+        \`has_cm\` BOOLEAN NOT NULL DEFAULT TRUE,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
   // 9. Categories (category)
   {
     name: "category",
@@ -274,6 +324,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "featured", definition: "BOOLEAN NOT NULL DEFAULT FALSE" },
       { name: "banner", definition: "VARCHAR(500) NULL" },
       { name: "cover_image", definition: "VARCHAR(500) NULL" },
+      { name: "size_chart_id", definition: "CHAR(36) NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
     ],
@@ -286,9 +337,11 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`featured\` BOOLEAN NOT NULL DEFAULT FALSE,
         \`banner\` VARCHAR(500) NULL,
         \`cover_image\` VARCHAR(500) NULL,
+        \`size_chart_id\` CHAR(36) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        CONSTRAINT \`fk_category_parent_${db}\` FOREIGN KEY (\`category_id\`) REFERENCES \`${db}\`.\`category\` (\`id\`) ON DELETE SET NULL
+        CONSTRAINT \`fk_category_parent_${db}\` FOREIGN KEY (\`category_id\`) REFERENCES \`${db}\`.\`category\` (\`id\`) ON DELETE SET NULL,
+        CONSTRAINT \`fk_category_size_chart_${db}\` FOREIGN KEY (\`size_chart_id\`) REFERENCES \`${db}\`.\`size_charts\` (\`id\`) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -524,6 +577,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "image", definition: "VARCHAR(500) NOT NULL" },
       { name: "warrantly_id", definition: "CHAR(36) NULL" },
       { name: "warrantly_note", definition: "TEXT NULL" },
+      { name: "size_chart_id", definition: "CHAR(36) NULL" },
       { name: "today_deal", definition: "BOOLEAN NOT NULL DEFAULT 0" },
       { name: "free_shipping", definition: "BOOLEAN NOT NULL DEFAULT 0" },
       { name: "shipping_days", definition: "INT NOT NULL DEFAULT 0" },
@@ -555,6 +609,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`image\` VARCHAR(500) NOT NULL,
         \`warrantly_id\` CHAR(36) NULL,
         \`warrantly_note\` TEXT NULL,
+        \`size_chart_id\` CHAR(36) NULL,
         \`today_deal\` BOOLEAN NOT NULL DEFAULT 0,
         \`free_shipping\` BOOLEAN NOT NULL DEFAULT 0,
         \`shipping_days\` INT NOT NULL DEFAULT 0,
@@ -577,7 +632,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         CONSTRAINT \`fk_product_flash_discount_${db}\` FOREIGN KEY (\`flash_discount_id\`) REFERENCES \`${db}\`.\`flash_discount\` (\`id\`) ON DELETE SET NULL,
         CONSTRAINT \`fk_product_tax_${db}\` FOREIGN KEY (\`tax_id\`) REFERENCES \`${db}\`.\`tax\` (\`id\`) ON DELETE SET NULL,
         CONSTRAINT \`fk_product_custom_label_${db}\` FOREIGN KEY (\`custom_label_id\`) REFERENCES \`${db}\`.\`custom_label\` (\`id\`) ON DELETE SET NULL,
-        CONSTRAINT \`fk_product_warranty_${db}\` FOREIGN KEY (\`warrantly_id\`) REFERENCES \`${db}\`.\`warranty\` (\`id\`) ON DELETE SET NULL
+        CONSTRAINT \`fk_product_warranty_${db}\` FOREIGN KEY (\`warrantly_id\`) REFERENCES \`${db}\`.\`warranty\` (\`id\`) ON DELETE SET NULL,
+        CONSTRAINT \`fk_product_size_chart_${db}\` FOREIGN KEY (\`size_chart_id\`) REFERENCES \`${db}\`.\`size_charts\` (\`id\`) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
@@ -1558,6 +1614,37 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`mail_from_name\` VARCHAR(255) NOT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 52. Size Chart Combinations (size_chart_combinations)
+  {
+    name: "size_chart_combinations",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "size_chart_id", definition: "CHAR(36) NOT NULL" },
+      { name: "size_value_id", definition: "CHAR(36) NOT NULL" },
+      { name: "measurement_point_id", definition: "CHAR(36) NOT NULL" },
+      { name: "cm_value", definition: "VARCHAR(50) NULL" },
+      { name: "inch_value", definition: "VARCHAR(50) NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`size_chart_combinations\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`size_chart_id\` CHAR(36) NOT NULL,
+        \`size_value_id\` CHAR(36) NOT NULL,
+        \`measurement_point_id\` CHAR(36) NOT NULL,
+        \`cm_value\` VARCHAR(50) NULL,
+        \`inch_value\` VARCHAR(50) NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY \`uq_size_chart_cell\` (\`size_chart_id\`, \`size_value_id\`, \`measurement_point_id\`),
+        CONSTRAINT \`fk_scc_size_chart_${db}\` FOREIGN KEY (\`size_chart_id\`) REFERENCES \`${db}\`.\`size_charts\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_scc_size_value_${db}\` FOREIGN KEY (\`size_value_id\`) REFERENCES \`${db}\`.\`value\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_scc_measurement_point_${db}\` FOREIGN KEY (\`measurement_point_id\`) REFERENCES \`${db}\`.\`measurement_points\` (\`id\`) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
