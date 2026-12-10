@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { and, desc, eq, gte, lte, notInArray, sql } from "drizzle-orm";
-import { customers, orderItems, orders, products } from "../../models/schema";
+import { brands, categories, customers, orderItems, orders, products } from "../../models/schema";
 import { BadRequest } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText } from "../../utils/localization";
@@ -172,10 +172,22 @@ export async function getDashboardStats(req: Request, res: Response) {
     total_spent: Number(Number(row.total_spent || 0).toFixed(2)),
   }));
 
+  // 5. Total counts for categories, products, and brands
+  const [[categoriesCountRow], [productsCountRow], [brandsCountRow]] = await Promise.all([
+    db.select({ total: sql<number>`COUNT(*)` }).from(categories),
+    db.select({ total: sql<number>`COUNT(*)` }).from(products),
+    db.select({ total: sql<number>`COUNT(*)` }).from(brands),
+  ]);
+
   return SuccessResponse(res, {
     filter: {
       from: fromDate.toISOString(),
       to: toDate.toISOString(),
+    },
+    counts: {
+      categories: Number(categoriesCountRow?.total || 0),
+      products: Number(productsCountRow?.total || 0),
+      brands: Number(brandsCountRow?.total || 0),
     },
     orders_by_status: ordersByStatus,
     monthly_revenue: monthlyRevenue,
