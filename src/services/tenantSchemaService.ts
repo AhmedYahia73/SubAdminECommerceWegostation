@@ -1437,6 +1437,73 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
+
+  // 48. Facebook Pixels (facebook_pixels)
+  {
+    name: "facebook_pixels",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "pixel_id", definition: "VARCHAR(255) NOT NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`facebook_pixels\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`pixel_id\` VARCHAR(255) NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 49. TikTok Pixels (tiktok_pixels)
+  {
+    name: "tiktok_pixels",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "pixel_id", definition: "VARCHAR(255) NOT NULL" },
+      { name: "access_token", definition: "VARCHAR(500) NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`tiktok_pixels\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`pixel_id\` VARCHAR(255) NOT NULL,
+        \`access_token\` VARCHAR(500) NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+
+  // 50. Google Analytics (google_analytics)
+  {
+    name: "google_analytics",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "tracking_id", definition: "VARCHAR(255) NOT NULL" },
+      { name: "analytics_property_id", definition: "VARCHAR(255) NOT NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 0" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`google_analytics\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`tracking_id\` VARCHAR(255) NOT NULL,
+        \`analytics_property_id\` VARCHAR(255) NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 0,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
 ];
 
 /**

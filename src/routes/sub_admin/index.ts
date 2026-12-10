@@ -43,6 +43,9 @@ import privacyPolicyRouter from "./privacyPolicy";
 import termsConditionsRouter from "./termsConditions";
 import reportsRouter from "./reports";
 import profileRouter from "./profile";
+import facebookPixelsRouter from "./facebookPixels";
+import tiktokPixelsRouter from "./tiktokPixels";
+import googleAnalyticsRouter from "./googleAnalytics";
 import uploadRouter from "../upload";
 
 const router = Router();
@@ -93,6 +96,9 @@ router.use("/privacy_policy", privacyPolicyRouter);
 router.use("/terms_conditions", termsConditionsRouter);
 router.use("/reports", reportsRouter);
 router.use("/profile", profileRouter);
+router.use("/facebook_pixels", facebookPixelsRouter);
+router.use("/tiktok_pixels", tiktokPixelsRouter);
+router.use("/google_analytics", googleAnalyticsRouter);
 router.use("/upload", uploadRouter);
 
 export default router;

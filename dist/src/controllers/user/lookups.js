@@ -4,6 +4,7 @@ exports.getUserCities = getUserCities;
 exports.getUserZones = getUserZones;
 exports.getUserPaymentMethods = getUserPaymentMethods;
 exports.getUserOAuthSettings = getUserOAuthSettings;
+exports.getUserTrackingPixels = getUserTrackingPixels;
 const drizzle_orm_1 = require("drizzle-orm");
 const schema_1 = require("../../models/schema");
 const response_1 = require("../../utils/response");
@@ -180,5 +181,48 @@ async function getUserOAuthSettings(req, res) {
         google_client_id,
         apple_status,
         apple_client_id,
+    }, 200);
+}
+// 5. Tracking & Analytics Pixels (Facebook, TikTok, Google Analytics) - Public without auth
+async function getUserTrackingPixels(req, res) {
+    const db = req.db;
+    const [[facebookRow], [tiktokRow], [googleRow]] = await Promise.all([
+        db
+            .select({
+            pixel_id: schema_1.facebookPixels.pixel_id,
+            status: schema_1.facebookPixels.status,
+        })
+            .from(schema_1.facebookPixels)
+            .limit(1),
+        db
+            .select({
+            pixel_id: schema_1.tiktokPixels.pixel_id,
+            status: schema_1.tiktokPixels.status,
+        })
+            .from(schema_1.tiktokPixels)
+            .limit(1),
+        db
+            .select({
+            tracking_id: schema_1.googleAnalytics.tracking_id,
+            analytics_property_id: schema_1.googleAnalytics.analytics_property_id,
+            status: schema_1.googleAnalytics.status,
+        })
+            .from(schema_1.googleAnalytics)
+            .limit(1),
+    ]);
+    return (0, response_1.SuccessResponse)(res, {
+        facebook_pixel: {
+            pixel_id: facebookRow?.pixel_id || null,
+            status: facebookRow ? facebookRow.status : false,
+        },
+        tiktok_pixel: {
+            pixel_id: tiktokRow?.pixel_id || null,
+            status: tiktokRow ? tiktokRow.status : false,
+        },
+        google_analytics: {
+            tracking_id: googleRow?.tracking_id || null,
+            analytics_property_id: googleRow?.analytics_property_id || null,
+            status: googleRow ? googleRow.status : false,
+        },
     }, 200);
 }

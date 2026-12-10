@@ -6,6 +6,7 @@ exports.upsertSection = upsertSection;
 const drizzle_orm_1 = require("drizzle-orm");
 const tenantDb_1 = require("../../models/tenantDb");
 const sections_1 = require("../../models/central/sections");
+const themeSections_1 = require("../../models/central/themeSections");
 const themes_1 = require("../../models/central/themes");
 const schema_1 = require("../../models/schema");
 const Errors_1 = require("../../Errors");
@@ -139,21 +140,23 @@ async function getAllSections(req, res) {
     const [countResult] = await tenantDb_1.centralDb
         .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
         .from(sections_1.centralSections)
-        .innerJoin(themes_1.centralThemes, (0, drizzle_orm_1.eq)(sections_1.centralSections.theme_id, themes_1.centralThemes.id))
+        .innerJoin(themeSections_1.centralThemeSections, (0, drizzle_orm_1.eq)(sections_1.centralSections.id, themeSections_1.centralThemeSections.section_id))
+        .innerJoin(themes_1.centralThemes, (0, drizzle_orm_1.eq)(themeSections_1.centralThemeSections.theme_id, themes_1.centralThemes.id))
         .where(whereClause);
     const total = Number(countResult?.total || 0);
     const rows = await tenantDb_1.centralDb
         .select({
         id: sections_1.centralSections.id,
         name: sections_1.centralSections.name,
-        theme_id: sections_1.centralSections.theme_id,
+        theme_id: themeSections_1.centralThemeSections.theme_id,
         theme_name: themes_1.centralThemes.name,
         status: sections_1.centralSections.status,
         createdAt: sections_1.centralSections.createdAt,
         updatedAt: sections_1.centralSections.updatedAt,
     })
         .from(sections_1.centralSections)
-        .innerJoin(themes_1.centralThemes, (0, drizzle_orm_1.eq)(sections_1.centralSections.theme_id, themes_1.centralThemes.id))
+        .innerJoin(themeSections_1.centralThemeSections, (0, drizzle_orm_1.eq)(sections_1.centralSections.id, themeSections_1.centralThemeSections.section_id))
+        .innerJoin(themes_1.centralThemes, (0, drizzle_orm_1.eq)(themeSections_1.centralThemeSections.theme_id, themes_1.centralThemes.id))
         .where(whereClause)
         .orderBy((0, drizzle_orm_1.asc)(sections_1.centralSections.createdAt))
         .limit(limit)

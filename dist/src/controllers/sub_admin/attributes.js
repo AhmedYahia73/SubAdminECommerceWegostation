@@ -11,6 +11,11 @@ exports.addValueToAttribute = addValueToAttribute;
 exports.updateValue = updateValue;
 exports.deleteValue = deleteValue;
 exports.bulkDeleteValues = bulkDeleteValues;
+exports.getColorAttribute = getColorAttribute;
+exports.addColorValue = addColorValue;
+exports.updateColorValue = updateColorValue;
+exports.deleteColorValue = deleteColorValue;
+exports.bulkDeleteColorValues = bulkDeleteColorValues;
 const schema_1 = require("../../models/schema");
 const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
@@ -49,6 +54,7 @@ async function getAllAttributes(req, res) {
                 id: v.id,
                 name: (0, localization_1.getLocalizedText)(v.name, lang),
                 names: (0, localization_1.parseJsonIfNeeded)(v.name),
+                value: v.value ?? null,
                 createdAt: v.createdAt,
                 updatedAt: v.updatedAt,
             })),
@@ -73,6 +79,7 @@ async function getAttributesSelection(req, res) {
         .select({
         id: schema_1.values.id,
         name: schema_1.values.name,
+        value: schema_1.values.value,
         attribute_id: schema_1.values.attribute_id,
     })
         .from(schema_1.values);
@@ -84,6 +91,7 @@ async function getAttributesSelection(req, res) {
         valuesByAttr.get(val.attribute_id).push({
             id: val.id,
             name: (0, localization_1.getLocalizedText)(val.name, lang),
+            value: val.value ?? null,
         });
     }
     const formatted = allAttributes.map((attr) => ({
@@ -112,6 +120,7 @@ async function getAttributeById(req, res) {
             id: v.id,
             name: (0, localization_1.getLocalizedText)(v.name, lang),
             names: (0, localization_1.parseJsonIfNeeded)(v.name),
+            value: v.value ?? null,
             createdAt: v.createdAt,
             updatedAt: v.updatedAt,
         })),
@@ -139,6 +148,7 @@ async function createAttribute(req, res) {
                 await db.insert(schema_1.values).values({
                     attribute_id: attributeId,
                     name: valItem.name,
+                    value: valItem.value ?? null,
                 });
             }
         }
@@ -165,9 +175,15 @@ async function updateAttribute(req, res) {
         for (const valItem of valuesList) {
             if (valItem.id && existingValIds.has(valItem.id)) {
                 // Update existing value
+                const updatePayload = {
+                    name: valItem.name,
+                };
+                if (valItem.value !== undefined) {
+                    updatePayload.value = valItem.value;
+                }
                 await db
                     .update(schema_1.values)
-                    .set({ name: valItem.name })
+                    .set(updatePayload)
                     .where((0, drizzle_orm_1.eq)(schema_1.values.id, valItem.id));
                 keepValIds.add(valItem.id);
             }
@@ -176,6 +192,7 @@ async function updateAttribute(req, res) {
                 await db.insert(schema_1.values).values({
                     attribute_id: id,
                     name: valItem.name,
+                    value: valItem.value ?? null,
                 });
             }
         }
@@ -218,13 +235,14 @@ async function bulkDeleteAttributes(req, res) {
 async function addValueToAttribute(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name } = req.body;
+    const { name, value } = req.body;
     const existingAttr = await db.select().from(schema_1.attributes).where((0, drizzle_orm_1.eq)(schema_1.attributes.id, id)).limit(1);
     if (!existingAttr[0])
         throw new Errors_1.NotFound("Attribute not found");
     await db.insert(schema_1.values).values({
         attribute_id: id,
         name,
+        value: value ?? null,
     });
     return (0, response_1.SuccessResponse)(res, { message: "Value added to attribute successfully" }, 201);
 }
@@ -232,11 +250,15 @@ async function addValueToAttribute(req, res) {
 async function updateValue(req, res) {
     const db = req.db;
     const { valueId } = req.params;
-    const { name } = req.body;
+    const { name, value } = req.body;
     const existingVal = await db.select().from(schema_1.values).where((0, drizzle_orm_1.eq)(schema_1.values.id, valueId)).limit(1);
     if (!existingVal[0])
         throw new Errors_1.NotFound("Value not found");
-    await db.update(schema_1.values).set({ name }).where((0, drizzle_orm_1.eq)(schema_1.values.id, valueId));
+    const updatePayload = { name };
+    if (value !== undefined) {
+        updatePayload.value = value;
+    }
+    await db.update(schema_1.values).set(updatePayload).where((0, drizzle_orm_1.eq)(schema_1.values.id, valueId));
     return (0, response_1.SuccessResponse)(res, { message: "Value updated successfully" }, 200);
 }
 // 10. Delete Single Value
@@ -260,6 +282,118 @@ async function bulkDeleteValues(req, res) {
     await db.delete(schema_1.values).where((0, drizzle_orm_1.inArray)(schema_1.values.id, ids));
     return (0, response_1.SuccessResponse)(res, {
         message: `${existing.length} value(s) deleted successfully`,
+        deletedCount: existing.length,
+    }, 200);
+}
+async function findColorAttribute(db) {
+    const rows = await db
+        .select()
+        .from(schema_1.attributes)
+        .where((0, drizzle_orm_1.sql) `LOWER(JSON_UNQUOTE(JSON_EXTRACT(${schema_1.attributes.name}, '$.en'))) = 'color' OR JSON_UNQUOTE(JSON_EXTRACT(${schema_1.attributes.name}, '$.ar')) IN ('Color', 'اللون')`)
+        .limit(1);
+    if (!rows[0])
+        throw new Errors_1.NotFound("Color attribute not found");
+    return rows[0];
+}
+// 12. Get Color Attribute & Its Values
+async function getColorAttribute(req, res) {
+    const db = req.db;
+    const lang = req.query.lang;
+    const colorAttr = await findColorAttribute(db);
+    const attrValues = await db
+        .select()
+        .from(schema_1.values)
+        .where((0, drizzle_orm_1.eq)(schema_1.values.attribute_id, colorAttr.id));
+    return (0, response_1.SuccessResponse)(res, {
+        attribute: {
+            id: colorAttr.id,
+            name: (0, localization_1.getLocalizedText)(colorAttr.name, lang),
+            names: (0, localization_1.parseJsonIfNeeded)(colorAttr.name),
+            createdAt: colorAttr.createdAt,
+            updatedAt: colorAttr.updatedAt,
+            values: attrValues.map((v) => ({
+                id: v.id,
+                name: (0, localization_1.getLocalizedText)(v.name, lang),
+                names: (0, localization_1.parseJsonIfNeeded)(v.name),
+                value: v.value ?? null,
+                createdAt: v.createdAt,
+                updatedAt: v.updatedAt,
+            })),
+        },
+    }, 200);
+}
+// 13. Add Value to Color Attribute
+async function addColorValue(req, res) {
+    const db = req.db;
+    const { name, value } = req.body;
+    const colorAttr = await findColorAttribute(db);
+    await db.insert(schema_1.values).values({
+        attribute_id: colorAttr.id,
+        name,
+        value: value ?? null,
+    });
+    return (0, response_1.SuccessResponse)(res, { message: "Color value added successfully" }, 201);
+}
+// 14. Update Value of Color Attribute
+async function updateColorValue(req, res) {
+    const db = req.db;
+    const { valueId } = req.params;
+    const { name, value } = req.body;
+    const colorAttr = await findColorAttribute(db);
+    const existingVal = await db
+        .select()
+        .from(schema_1.values)
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.values.id, valueId), (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, colorAttr.id)))
+        .limit(1);
+    if (!existingVal[0])
+        throw new Errors_1.NotFound("Color value not found");
+    const updatePayload = {};
+    if (name !== undefined) {
+        updatePayload.name = name;
+    }
+    if (value !== undefined) {
+        updatePayload.value = value;
+    }
+    await db
+        .update(schema_1.values)
+        .set(updatePayload)
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.values.id, valueId), (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, colorAttr.id)));
+    return (0, response_1.SuccessResponse)(res, { message: "Color value updated successfully" }, 200);
+}
+// 15. Delete Value of Color Attribute
+async function deleteColorValue(req, res) {
+    const db = req.db;
+    const { valueId } = req.params;
+    const colorAttr = await findColorAttribute(db);
+    const existingVal = await db
+        .select()
+        .from(schema_1.values)
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.values.id, valueId), (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, colorAttr.id)))
+        .limit(1);
+    if (!existingVal[0])
+        throw new Errors_1.NotFound("Color value not found");
+    await db
+        .delete(schema_1.values)
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.values.id, valueId), (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, colorAttr.id)));
+    return (0, response_1.SuccessResponse)(res, { message: "Color value deleted successfully" }, 200);
+}
+// 16. Bulk Delete Values of Color Attribute
+async function bulkDeleteColorValues(req, res) {
+    const db = req.db;
+    const { ids } = req.body;
+    const colorAttr = await findColorAttribute(db);
+    const existing = await db
+        .select()
+        .from(schema_1.values)
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.inArray)(schema_1.values.id, ids), (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, colorAttr.id)));
+    if (existing.length === 0) {
+        return (0, response_1.SuccessResponse)(res, { message: "No matching color values found", deletedCount: 0 }, 200);
+    }
+    await db
+        .delete(schema_1.values)
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.inArray)(schema_1.values.id, ids), (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, colorAttr.id)));
+    return (0, response_1.SuccessResponse)(res, {
+        message: `${existing.length} color value(s) deleted successfully`,
         deletedCount: existing.length,
     }, 200);
 }

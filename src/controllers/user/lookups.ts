@@ -11,6 +11,9 @@ import {
   cash,
   googleAuthSettings,
   appleAuthSettings,
+  facebookPixels,
+  tiktokPixels,
+  googleAnalytics,
 } from "../../models/schema";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText } from "../../utils/localization";
@@ -232,6 +235,56 @@ export async function getUserOAuthSettings(req: Request, res: Response) {
       google_client_id,
       apple_status,
       apple_client_id,
+    },
+    200
+  );
+}
+
+// 5. Tracking & Analytics Pixels (Facebook, TikTok, Google Analytics) - Public without auth
+export async function getUserTrackingPixels(req: Request, res: Response) {
+  const db = req.db;
+
+  const [[facebookRow], [tiktokRow], [googleRow]] = await Promise.all([
+    db
+      .select({
+        pixel_id: facebookPixels.pixel_id,
+        status: facebookPixels.status,
+      })
+      .from(facebookPixels)
+      .limit(1),
+    db
+      .select({
+        pixel_id: tiktokPixels.pixel_id,
+        status: tiktokPixels.status,
+      })
+      .from(tiktokPixels)
+      .limit(1),
+    db
+      .select({
+        tracking_id: googleAnalytics.tracking_id,
+        analytics_property_id: googleAnalytics.analytics_property_id,
+        status: googleAnalytics.status,
+      })
+      .from(googleAnalytics)
+      .limit(1),
+  ]);
+
+  return SuccessResponse(
+    res,
+    {
+      facebook_pixel: {
+        pixel_id: facebookRow?.pixel_id || null,
+        status: facebookRow ? facebookRow.status : false,
+      },
+      tiktok_pixel: {
+        pixel_id: tiktokRow?.pixel_id || null,
+        status: tiktokRow ? tiktokRow.status : false,
+      },
+      google_analytics: {
+        tracking_id: googleRow?.tracking_id || null,
+        analytics_property_id: googleRow?.analytics_property_id || null,
+        status: googleRow ? googleRow.status : false,
+      },
     },
     200
   );

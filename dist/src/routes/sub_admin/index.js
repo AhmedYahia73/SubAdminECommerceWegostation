@@ -47,6 +47,9 @@ const privacyPolicy_1 = __importDefault(require("./privacyPolicy"));
 const termsConditions_1 = __importDefault(require("./termsConditions"));
 const reports_1 = __importDefault(require("./reports"));
 const profile_1 = __importDefault(require("./profile"));
+const facebookPixels_1 = __importDefault(require("./facebookPixels"));
+const tiktokPixels_1 = __importDefault(require("./tiktokPixels"));
+const googleAnalytics_1 = __importDefault(require("./googleAnalytics"));
 const upload_1 = __importDefault(require("../upload"));
 const router = (0, express_1.Router)();
 // 1. Resolve tenant wildcard schema based on subdomain for all sub_admin endpoints
@@ -94,5 +97,8 @@ router.use("/privacy_policy", privacyPolicy_1.default);
 router.use("/terms_conditions", termsConditions_1.default);
 router.use("/reports", reports_1.default);
 router.use("/profile", profile_1.default);
+router.use("/facebook_pixels", facebookPixels_1.default);
+router.use("/tiktok_pixels", tiktokPixels_1.default);
+router.use("/google_analytics", googleAnalytics_1.default);
 router.use("/upload", upload_1.default);
 exports.default = router;
