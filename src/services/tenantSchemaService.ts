@@ -1504,6 +1504,37 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
+
+  // 51. SMTP Settings (smtp)
+  {
+    name: "smtp",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "mail_host", definition: "VARCHAR(255) NOT NULL" },
+      { name: "mail_port", definition: "INT NOT NULL" },
+      { name: "mail_username", definition: "VARCHAR(255) NOT NULL" },
+      { name: "mail_password", definition: "VARCHAR(255) NOT NULL" },
+      { name: "mail_encryption", definition: "VARCHAR(50) NOT NULL DEFAULT 'ssl'" },
+      { name: "mail_from_address", definition: "VARCHAR(255) NOT NULL" },
+      { name: "mail_from_name", definition: "VARCHAR(255) NOT NULL" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`smtp\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`mail_host\` VARCHAR(255) NOT NULL,
+        \`mail_port\` INT NOT NULL,
+        \`mail_username\` VARCHAR(255) NOT NULL,
+        \`mail_password\` VARCHAR(255) NOT NULL,
+        \`mail_encryption\` VARCHAR(50) NOT NULL DEFAULT 'ssl',
+        \`mail_from_address\` VARCHAR(255) NOT NULL,
+        \`mail_from_name\` VARCHAR(255) NOT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
 ];
 
 /**

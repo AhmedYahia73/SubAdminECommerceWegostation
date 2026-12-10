@@ -1,15 +1,21 @@
 import nodemailer from "nodemailer";
+import { smtp } from "../models/schema";
+import { getTenantDb } from "../models/tenantDb";
 
-// Transporter configuration
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-});
+export interface SmtpConfig {
+  mail_host: string;
+  mail_port: number;
+  mail_username: string;
+  mail_password: string;
+  mail_encryption: string;
+  mail_from_address: string;
+  mail_from_name: string;
+}
+
+export interface EmailTenantContext {
+  db?: any;
+  subdomain?: string;
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -20,13 +26,95 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-export const sendEmail = async (to: string, subject: string, text: string) => {
+function createTransporterFromConfig(config: SmtpConfig) {
+  const encryption = (config.mail_encryption || "ssl").trim().toLowerCase();
+  const port = Number(config.mail_port);
+  const secure = encryption === "ssl" || (encryption !== "tls" && encryption !== "none" && port === 465);
+
+  const transportOptions: any = {
+    host: config.mail_host,
+    port,
+    secure,
+    auth: {
+      user: config.mail_username,
+      pass: config.mail_password,
+    },
+  };
+
+  if (encryption === "tls") {
+    transportOptions.requireTLS = true;
+  } else if (encryption === "none") {
+    transportOptions.ignoreTLS = true;
+  }
+
+  const fromAddress = config.mail_from_address || config.mail_username;
+  const fromName = config.mail_from_name || "WegoStores";
+
+  return {
+    transporter: nodemailer.createTransport(transportOptions),
+    from: `"${fromName}" <${fromAddress}>`,
+  };
+}
+
+async function resolveSmtpTransport(context?: EmailTenantContext) {
+  let tenantDb = context?.db;
+  if (!tenantDb && context?.subdomain) {
+    tenantDb = await getTenantDb(context.subdomain);
+  }
+
+  if (tenantDb) {
+    const [row] = await tenantDb.select().from(smtp).limit(1);
+    if (row) {
+      return createTransporterFromConfig(row);
+    }
+  }
+
+  if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+    return createTransporterFromConfig({
+      mail_host: process.env.MAIL_HOST || "smtp.gmail.com",
+      mail_port: Number(process.env.MAIL_PORT || 465),
+      mail_username: process.env.EMAIL_USER,
+      mail_password: process.env.EMAIL_PASS,
+      mail_encryption: process.env.MAIL_ENCRYPTION || "ssl",
+      mail_from_address: process.env.MAIL_FROM_ADDRESS || process.env.EMAIL_USER,
+      mail_from_name: process.env.EMAIL_FROM_NAME || process.env.MAIL_FROM_NAME || "WegoStores",
+    });
+  }
+
+  throw new Error("SMTP settings are not configured for this store");
+}
+
+export const sendTestSmtpEmail = async (config: SmtpConfig, to: string) => {
+  const { transporter, from } = createTransporterFromConfig(config);
+  await transporter.verify();
+
+  return transporter.sendMail({
+    from,
+    to,
+    subject: "SMTP Configuration Test",
+    text: "This is a test email confirming your SMTP configuration is working properly.",
+    html: `<div style="font-family: Arial, sans-serif; padding: 20px; color: #111827;">
+      <h2 style="margin: 0 0 12px;">SMTP Configuration Test</h2>
+      <p style="margin: 0; font-size: 14px; color: #374151;">
+        This is a test email confirming your SMTP configuration is working properly.
+      </p>
+    </div>`,
+  });
+};
+
+export const sendEmail = async (
+  to: string,
+  subject: string,
+  text: string,
+  context?: EmailTenantContext
+) => {
   try {
+    const { transporter, from } = await resolveSmtpTransport(context);
     const info = await transporter.sendMail({
-      from: `"WegoStores" <${process.env.EMAIL_USER}>`,
-      to: to,
-      subject: subject,
-      text: text,
+      from,
+      to,
+      subject,
+      text,
       html: `<div style="font-family: Arial; direction: rtl; padding: 20px;">
         <h2>كود التحقق</h2>
         <p style="font-size: 24px; font-weight: bold;">${escapeHtml(text)}</p>
@@ -39,7 +127,7 @@ export const sendEmail = async (to: string, subject: string, text: string) => {
   }
 };
 
-export interface PackageUpgradeEmailParams {
+export interface PackageUpgradeEmailParams extends EmailTenantContext {
   to: string;
   userName: string;
   subdomain: string;
@@ -53,7 +141,9 @@ export const sendPackageUpgradeEmail = async ({
   subdomain,
   orders,
   ordersTo,
+  db,
 }: PackageUpgradeEmailParams) => {
+  const { transporter, from } = await resolveSmtpTransport({ db, subdomain });
   const safeName = escapeHtml(userName);
   const safeSubdomain = escapeHtml(subdomain);
   const subject = "تنبيه هام: وصلت إلى الحد الأقصى للطلبات — يرجى ترقية باقتك";
@@ -104,7 +194,7 @@ export const sendPackageUpgradeEmail = async ({
   </div>`;
 
   const info = await transporter.sendMail({
-    from: `"WegoStores" <${process.env.EMAIL_USER}>`,
+    from,
     to,
     subject,
     text,
@@ -113,7 +203,7 @@ export const sendPackageUpgradeEmail = async ({
   return info;
 };
 
-export interface PasswordResetCodeEmailParams {
+export interface PasswordResetCodeEmailParams extends EmailTenantContext {
   to: string;
   userName: string;
   code: string;
@@ -123,7 +213,10 @@ export const sendPasswordResetCodeEmail = async ({
   to,
   userName,
   code,
+  db,
+  subdomain,
 }: PasswordResetCodeEmailParams) => {
+  const { transporter, from } = await resolveSmtpTransport({ db, subdomain });
   const safeName = escapeHtml(userName);
   const safeCode = escapeHtml(code);
   const subject = "كود إعادة تعيين كلمة المرور — WegoStores | Password Reset Code";
@@ -173,7 +266,7 @@ export const sendPasswordResetCodeEmail = async ({
   </div>`;
 
   return transporter.sendMail({
-    from: `"${process.env.EMAIL_FROM_NAME || "WegoStores"}" <${process.env.EMAIL_USER}>`,
+    from,
     to,
     subject,
     text,

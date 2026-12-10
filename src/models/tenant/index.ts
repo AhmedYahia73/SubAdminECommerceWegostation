@@ -49,3 +49,4 @@ export * from "./refundProducts";
 export * from "./facebookPixels";
 export * from "./tiktokPixels";
 export * from "./googleAnalytics";
+export * from "./smtp";
