@@ -1,9 +1,18 @@
 import { Router } from "express";
-import { getUserOAuthSettings, getUserTrackingPixels } from "../../controllers/user/lookups";
+import {
+  getUserCities,
+  getUserOAuthSettings,
+  getUserTrackingPixels,
+  getUserZones,
+} from "../../controllers/user/lookups";
 import { catchAsync } from "../../utils/catchAsync";
+import { validate } from "../../middlewares/validation";
+import { userLangQuerySchema, userZonesQuerySchema } from "../../validators/user/lookups";
 
 const router = Router();
 
+router.get("/cities", validate(userLangQuerySchema), catchAsync(getUserCities));
+router.get("/zones", validate(userZonesQuerySchema), catchAsync(getUserZones));
 router.get("/oauth", catchAsync(getUserOAuthSettings));
 router.get("/tracking", catchAsync(getUserTrackingPixels));
 

@@ -54,6 +54,7 @@ export async function getUserZones(req: Request, res: Response) {
     .select({
       id: zones.id,
       name: zones.name,
+      city_id: zones.city_id,
     })
     .from(zones)
     .where(and(...conditions));
@@ -61,6 +62,7 @@ export async function getUserZones(req: Request, res: Response) {
   const formatted = list.map((z) => ({
     id: z.id,
     name: getLocalizedText(z.name, lang),
+    city_id: z.city_id,
   }));
 
   return SuccessResponse(res, { zones: formatted }, 200);
