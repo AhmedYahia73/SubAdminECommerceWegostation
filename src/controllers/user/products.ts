@@ -585,22 +585,26 @@ export async function getUserProductById(req: Request, res: Response) {
     variantTiersMap.set(t.product_value_id, list);
   }
 
-  // Load all value names for variants
+  // Load all value & attribute details strictly for values present in variants
   const allValueIds = Array.from(
     new Set(variantRows.flatMap((v: any) => parseValueIds(v.value_ids)))
   );
-  const valueNames = allValueIds.length > 0
+  const valueRows = allValueIds.length > 0
     ? await db
         .select({
           id: values.id,
           name: values.name,
+          value: values.value,
+          attribute_id: attributes.id,
+          attribute_name: attributes.name,
         })
         .from(values)
+        .innerJoin(attributes, eq(values.attribute_id, attributes.id))
         .where(inArray(values.id, allValueIds))
     : [];
 
   const valueMap = new Map<string, { id: string; name: string }>(
-    valueNames.map((v) => [
+    valueRows.map((v) => [
       v.id,
       {
         id: v.id,
@@ -621,40 +625,25 @@ export async function getUserProductById(req: Request, res: Response) {
     };
   });
 
-  // Join productAttributes -> attributes -> values
-  const joinedRows = await db
-    .select({
-      attribute_id: attributes.id,
-      attribute_name: attributes.name,
-      value_id: values.id,
-      value_name: values.name,
-      value_code: values.value,
-    })
-    .from(productAttributes)
-    .innerJoin(attributes, eq(productAttributes.attribute_id, attributes.id))
-    .leftJoin(values, eq(values.attribute_id, attributes.id))
-    .where(eq(productAttributes.product_id, id));
-
+  // Build unique attributes & values strictly from variant values
   const attrMap = new Map<
     string,
-    { id: string; name: string; values: Array<{ id: string; name: string; value: string | null }> }
+    { id: string; name: string; values: Map<string, { id: string; name: string; value: string | null }> }
   >();
 
-  for (const row of joinedRows) {
+  for (const row of valueRows) {
     if (!attrMap.has(row.attribute_id)) {
       attrMap.set(row.attribute_id, {
         id: row.attribute_id,
         name: getLocalizedText(row.attribute_name, lang),
-        values: [],
+        values: new Map(),
       });
     }
-    if (row.value_id) {
-      attrMap.get(row.attribute_id)!.values.push({
-        id: row.value_id,
-        name: getLocalizedText(row.value_name, lang),
-        value: row.value_code ?? null,
-      });
-    }
+    attrMap.get(row.attribute_id)!.values.set(row.id, {
+      id: row.id,
+      name: getLocalizedText(row.name, lang),
+      value: row.value ?? null,
+    });
   }
 
   const galleryRaw = parseJsonIfNeeded(p.gallery);
@@ -704,7 +693,11 @@ export async function getUserProductById(req: Request, res: Response) {
         ...pricing,
         price_tiers: productPriceTiersFormatted,
         variants: formattedVariants,
-        attributes: Array.from(attrMap.values()),
+        attributes: Array.from(attrMap.values()).map((a) => ({
+          id: a.id,
+          name: a.name,
+          values: Array.from(a.values.values()),
+        })),
       },
     },
     200
