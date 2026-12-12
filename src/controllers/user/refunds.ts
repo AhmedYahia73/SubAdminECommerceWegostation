@@ -60,6 +60,7 @@ export async function createUserRefund(req: Request, res: Response) {
     .select({
       id: orders.id,
       customer_id: orders.customer_id,
+      status: orders.status,
     })
     .from(orders)
     .where(eq(orders.id, order_id))
@@ -69,6 +70,10 @@ export async function createUserRefund(req: Request, res: Response) {
 
   if (customerId && order.customer_id !== customerId) {
     throw new ForbiddenError("You do not have permission to request a refund for this order");
+  }
+
+  if (order.status !== "delivered") {
+    throw new BadRequest("Refunds can only be requested for delivered orders");
   }
 
   const itemsInOrder = await db
