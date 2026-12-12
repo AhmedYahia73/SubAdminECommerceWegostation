@@ -177,7 +177,7 @@ export async function getUserPaymentMethods(req: Request, res: Response) {
   if (cashRow) {
     if (cashRow.status) {
       autoPaymentMethods.push({
-        name: cashRow.name,
+        name: getLocalizedText(cashRow.name, lang),
         logo: cashRow.logo ?? null,
         default_name: "cash",
       });

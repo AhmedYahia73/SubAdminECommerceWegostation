@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { SuccessResponse } from "../utils/response";
 import { BadRequest } from "../Errors";
 import { updateImage } from "../services/imageService";
+import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../utils/localization";
 
 /**
  * 1. Get Cash Settings
@@ -11,6 +12,7 @@ import { updateImage } from "../services/imageService";
  */
 export async function getCash(req: Request, res: Response) {
   const db = req.db;
+  const lang = extractLang(req);
   const [cashRecord] = await db
     .select()
     .from(cash)
@@ -31,7 +33,11 @@ export async function getCash(req: Request, res: Response) {
   return SuccessResponse(
     res,
     {
-      cash: cashRecord,
+      cash: {
+        ...cashRecord,
+        name: getLocalizedText(cashRecord.name, lang),
+        names: parseJsonIfNeeded(cashRecord.name),
+      },
     },
     200
   );
@@ -63,7 +69,7 @@ export async function createCash(req: Request, res: Response) {
 
   // Create new cash record
   await db.insert(cash).values({
-    name: name.trim(),
+    name,
     status: status !== undefined ? status : true,
     logo: logoUrl || null,
   });
@@ -95,7 +101,7 @@ export async function updateCash(req: Request, res: Response) {
   const updateData: any = {};
 
   if (name !== undefined && name !== null) {
-    updateData.name = name.trim();
+    updateData.name = name;
   }
 
   if (status !== undefined && status !== null) {
@@ -119,7 +125,7 @@ export async function updateCash(req: Request, res: Response) {
     }
 
     await db.insert(cash).values({
-      name: updateData.name || "Default Cash",
+      name: updateData.name || { ar: "الدفع نقدياً عند الاستلام (كاش)", en: "Cash on Delivery (COD)" },
       status: updateData.status !== undefined ? updateData.status : true,
       logo: updateData.logo || null,
     });

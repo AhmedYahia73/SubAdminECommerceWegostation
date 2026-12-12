@@ -1439,7 +1439,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "cash",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
-      { name: "name", definition: "VARCHAR(255) NOT NULL" },
+      { name: "name", definition: "JSON NOT NULL" },
       { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
       { name: "logo", definition: "VARCHAR(500) NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
@@ -1448,7 +1448,7 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`cash\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
-        \`name\` VARCHAR(255) NOT NULL,
+        \`name\` JSON NOT NULL,
         \`status\` BOOLEAN NOT NULL DEFAULT 1,
         \`logo\` VARCHAR(500) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
