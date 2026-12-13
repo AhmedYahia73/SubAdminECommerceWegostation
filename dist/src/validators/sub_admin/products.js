@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.productCategoryIdParamSchema = exports.productIdParamSchema = exports.updateProductSchema = exports.createProductSchema = exports.variantItemSchema = exports.priceTierItemSchema = void 0;
+exports.importProductsSchema = exports.productCategoryIdParamSchema = exports.productIdParamSchema = exports.updateProductSchema = exports.createProductSchema = exports.variantItemSchema = exports.priceTierItemSchema = void 0;
 const zod_1 = __importDefault(require("zod"));
 const common_1 = require("./common");
 const nonNegativeIntSchema = zod_1.default.preprocess((val) => (typeof val === "string" && val.trim() !== "" ? Number(val) : val), zod_1.default.number().int().min(0));
@@ -78,8 +78,10 @@ exports.createProductSchema = zod_1.default.object({
         discount_id: zod_1.default.string().uuid("Invalid discount ID").optional().nullable(),
         flash_discount_id: zod_1.default.string().uuid("Invalid flash discount ID").optional().nullable(),
         tax_id: zod_1.default.string().uuid("Invalid tax ID").optional().nullable(),
+        custom_label_id: zod_1.default.string().uuid("Invalid custom label ID").optional().nullable(),
         warrantly_id: zod_1.default.string().uuid("Invalid warranty ID").optional().nullable(),
         warrantly_note: zod_1.default.string().optional().nullable(),
+        size_chart_id: zod_1.default.string().uuid("Invalid size chart ID").optional().nullable(),
         today_deal: booleanSchema.optional(),
         free_shipping: booleanSchema.optional(),
         shipping_days: common_1.optionalIntSchema,
@@ -110,8 +112,10 @@ exports.updateProductSchema = zod_1.default.object({
         discount_id: zod_1.default.string().uuid("Invalid discount ID").optional().nullable(),
         flash_discount_id: zod_1.default.string().uuid("Invalid flash discount ID").optional().nullable(),
         tax_id: zod_1.default.string().uuid("Invalid tax ID").optional().nullable(),
+        custom_label_id: zod_1.default.string().uuid("Invalid custom label ID").optional().nullable(),
         warrantly_id: zod_1.default.string().uuid("Invalid warranty ID").optional().nullable(),
         warrantly_note: zod_1.default.string().optional().nullable(),
+        size_chart_id: zod_1.default.string().uuid("Invalid size chart ID").optional().nullable(),
         today_deal: booleanSchema.optional(),
         free_shipping: booleanSchema.optional(),
         shipping_days: common_1.optionalIntSchema,
@@ -137,5 +141,10 @@ exports.productIdParamSchema = zod_1.default.object({
 exports.productCategoryIdParamSchema = zod_1.default.object({
     params: zod_1.default.object({
         category_id: zod_1.default.string({ required_error: "Category ID is required" }).uuid("Invalid category ID"),
+    }),
+});
+exports.importProductsSchema = zod_1.default.object({
+    query: zod_1.default.object({
+        mode: zod_1.default.enum(["validate", "commit"]).optional(),
     }),
 });

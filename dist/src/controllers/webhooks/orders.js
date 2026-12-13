@@ -91,12 +91,15 @@ async function webhookConfirmOrder(req, res) {
     const db = req.db;
     const orderId = resolveWebhookOrderId(req);
     const [existing] = await db
-        .select({ id: schema_1.orders.id })
+        .select({ id: schema_1.orders.id, status: schema_1.orders.status })
         .from(schema_1.orders)
         .where((0, drizzle_orm_1.eq)(schema_1.orders.id, orderId))
         .limit(1);
     if (!existing)
         throw new Errors_1.NotFound("Order not found");
+    if (existing.status !== "pending") {
+        throw new Errors_1.BadRequest("Only pending orders can be changed to confirmed");
+    }
     await db
         .update(schema_1.orders)
         .set({ status: "confirmed", reject_reason: null })
@@ -114,12 +117,15 @@ async function webhookRejectOrder(req, res) {
         ? req.body.reject_reason.trim()
         : "Canceled by customer via WhatsApp";
     const [existing] = await db
-        .select({ id: schema_1.orders.id })
+        .select({ id: schema_1.orders.id, status: schema_1.orders.status })
         .from(schema_1.orders)
         .where((0, drizzle_orm_1.eq)(schema_1.orders.id, orderId))
         .limit(1);
     if (!existing)
         throw new Errors_1.NotFound("Order not found");
+    if (existing.status !== "pending") {
+        throw new Errors_1.BadRequest("Only pending orders can be changed to confirmed");
+    }
     await db
         .update(schema_1.orders)
         .set({ status: "canceled", reject_reason: reason })
@@ -139,12 +145,15 @@ async function webhookEditOrder(req, res) {
         ? req.body.items_snapshot
         : [];
     const [order] = await db
-        .select({ id: schema_1.orders.id, shiping_price: schema_1.orders.shiping_price })
+        .select({ id: schema_1.orders.id, status: schema_1.orders.status, shiping_price: schema_1.orders.shiping_price })
         .from(schema_1.orders)
         .where((0, drizzle_orm_1.eq)(schema_1.orders.id, orderId))
         .limit(1);
     if (!order)
         throw new Errors_1.NotFound("Order not found");
+    if (order.status !== "pending") {
+        throw new Errors_1.BadRequest("Only pending orders can be edited");
+    }
     const currentItems = await db
         .select()
         .from(schema_1.orderItems)

@@ -8,7 +8,9 @@ const brands_1 = require("./brands");
 const discounts_1 = require("./discounts");
 const flashDiscounts_1 = require("./flashDiscounts");
 const taxes_1 = require("./taxes");
+const customLabels_1 = require("./customLabels");
 const warranties_1 = require("./warranties");
+const sizeCharts_1 = require("./sizeCharts");
 const productAttributes_1 = require("./productAttributes");
 const productValues_1 = require("./productValues");
 const productPriceTiers_1 = require("./productPriceTiers");
@@ -31,10 +33,14 @@ exports.products = (0, mysql_core_1.mysqlTable)("products", {
         .references(() => flashDiscounts_1.flashDiscounts.id, { onDelete: "set null" }),
     tax_id: (0, mysql_core_1.char)("tax_id", { length: 36 })
         .references(() => taxes_1.taxes.id, { onDelete: "set null" }),
+    custom_label_id: (0, mysql_core_1.char)("custom_label_id", { length: 36 })
+        .references(() => customLabels_1.customLabels.id, { onDelete: "set null" }),
     image: (0, mysql_core_1.varchar)("image", { length: 500 }).notNull(),
     warrantly_id: (0, mysql_core_1.char)("warrantly_id", { length: 36 })
         .references(() => warranties_1.warranties.id, { onDelete: "set null" }),
     warrantly_note: (0, mysql_core_1.text)("warrantly_note"),
+    size_chart_id: (0, mysql_core_1.char)("size_chart_id", { length: 36 })
+        .references(() => sizeCharts_1.sizeCharts.id, { onDelete: "set null" }),
     today_deal: (0, mysql_core_1.boolean)("today_deal").default(false).notNull(),
     free_shipping: (0, mysql_core_1.boolean)("free_shipping").default(false).notNull(),
     shipping_days: (0, mysql_core_1.int)("shipping_days").default(0).notNull(),
@@ -76,9 +82,17 @@ exports.productsRelations = (0, drizzle_orm_1.relations)(exports.products, ({ on
         fields: [exports.products.tax_id],
         references: [taxes_1.taxes.id],
     }),
+    customLabel: one(customLabels_1.customLabels, {
+        fields: [exports.products.custom_label_id],
+        references: [customLabels_1.customLabels.id],
+    }),
     warranty: one(warranties_1.warranties, {
         fields: [exports.products.warrantly_id],
         references: [warranties_1.warranties.id],
+    }),
+    sizeChart: one(sizeCharts_1.sizeCharts, {
+        fields: [exports.products.size_chart_id],
+        references: [sizeCharts_1.sizeCharts.id],
     }),
     attributes: many(productAttributes_1.productAttributes),
     variants: many(productValues_1.productValues),

@@ -4,6 +4,8 @@ exports.getLocalizedValueNames = getLocalizedValueNames;
 exports.buildInsufficientStockError = buildInsufficientStockError;
 exports.validateAndPriceBundleOrder = validateAndPriceBundleOrder;
 exports.applyStockDeductions = applyStockDeductions;
+exports.restoreStockForOrderItems = restoreStockForOrderItems;
+exports.assertAggregatedStock = assertAggregatedStock;
 const drizzle_orm_1 = require("drizzle-orm");
 const schema_1 = require("../models/schema");
 const Errors_1 = require("../Errors");
@@ -168,5 +170,162 @@ async function applyStockDeductions(db, deductions) {
                 .set({ quantity: (0, drizzle_orm_1.sql) `GREATEST(0, ${schema_1.productValues.quantity} - ${d.quantity})` })
                 .where((0, drizzle_orm_1.eq)(schema_1.productValues.id, d.variantId));
         }
+    }
+}
+/**
+ * Restores previously deducted stock for existing order items (products & bundles)
+ * when a pending order is edited.
+ */
+async function restoreStockForOrderItems(db, items) {
+    if (items.length === 0)
+        return;
+    const bundleIds = Array.from(new Set(items.map((i) => i.bundle_id).filter((id) => Boolean(id))));
+    const bundleItemsRows = bundleIds.length > 0
+        ? await db
+            .select({
+            bundle_id: schema_1.bundleItems.bundle_id,
+            product_id: schema_1.bundleItems.product_id,
+            values_ids: schema_1.bundleItems.values_ids,
+        })
+            .from(schema_1.bundleItems)
+            .where((0, drizzle_orm_1.inArray)(schema_1.bundleItems.bundle_id, bundleIds))
+        : [];
+    const bundleItemsByBundle = new Map();
+    for (const bi of bundleItemsRows) {
+        const list = bundleItemsByBundle.get(bi.bundle_id) ?? [];
+        list.push({ product_id: bi.product_id, values_ids: bi.values_ids });
+        bundleItemsByBundle.set(bi.bundle_id, list);
+    }
+    const allProductIds = Array.from(new Set([
+        ...items.map((i) => i.product_id).filter((id) => Boolean(id)),
+        ...bundleItemsRows.map((bi) => bi.product_id),
+    ]));
+    if (allProductIds.length === 0)
+        return;
+    const [productRows, variantRows] = await Promise.all([
+        db
+            .select({ id: schema_1.products.id, related_stock: schema_1.products.related_stock })
+            .from(schema_1.products)
+            .where((0, drizzle_orm_1.inArray)(schema_1.products.id, allProductIds)),
+        db
+            .select({
+            id: schema_1.productValues.id,
+            product_id: schema_1.productValues.product_id,
+            value_ids: schema_1.productValues.value_ids,
+        })
+            .from(schema_1.productValues)
+            .where((0, drizzle_orm_1.inArray)(schema_1.productValues.product_id, allProductIds)),
+    ]);
+    const relatedStockMap = new Map(productRows.map((p) => [p.id, p.related_stock]));
+    const variantsByProduct = new Map();
+    for (const v of variantRows) {
+        const list = variantsByProduct.get(v.product_id) ?? [];
+        list.push({ id: v.id, value_ids: v.value_ids });
+        variantsByProduct.set(v.product_id, list);
+    }
+    const restoreOne = async (productId, rawValueIds, qty) => {
+        if (qty <= 0 || !relatedStockMap.get(productId))
+            return;
+        await db
+            .update(schema_1.products)
+            .set({ stock: (0, drizzle_orm_1.sql) `${schema_1.products.stock} + ${qty}` })
+            .where((0, drizzle_orm_1.eq)(schema_1.products.id, productId));
+        const parsedValueIds = (0, pricing_1.parseValueIds)(rawValueIds);
+        if (parsedValueIds.length > 0) {
+            const variants = variantsByProduct.get(productId) ?? [];
+            const variant = variants.find((v) => (0, pricing_1.areValueIdSetsEqual)(v.value_ids, parsedValueIds));
+            if (variant) {
+                await db
+                    .update(schema_1.productValues)
+                    .set({ quantity: (0, drizzle_orm_1.sql) `${schema_1.productValues.quantity} + ${qty}` })
+                    .where((0, drizzle_orm_1.eq)(schema_1.productValues.id, variant.id));
+            }
+        }
+    };
+    for (const item of items) {
+        const qty = Number(item.quantity) || 0;
+        if (qty <= 0)
+            continue;
+        if (item.product_id) {
+            await restoreOne(item.product_id, item.value_ids, qty);
+        }
+        else if (item.bundle_id) {
+            for (const bi of bundleItemsByBundle.get(item.bundle_id) ?? []) {
+                await restoreOne(bi.product_id, bi.values_ids, qty);
+            }
+        }
+    }
+}
+/**
+ * Validates that aggregated stock deductions across all items in an order
+ * (including duplicate lines or bundle + standalone overlaps) do not exceed available stock.
+ */
+async function assertAggregatedStock(db, deductions, lang) {
+    if (deductions.length === 0)
+        return;
+    const productQtyMap = new Map();
+    const variantQtyMap = new Map();
+    for (const d of deductions) {
+        productQtyMap.set(d.productId, (productQtyMap.get(d.productId) || 0) + d.quantity);
+        if (d.variantId) {
+            const prev = variantQtyMap.get(d.variantId);
+            variantQtyMap.set(d.variantId, {
+                productId: d.productId,
+                quantity: (prev?.quantity || 0) + d.quantity,
+            });
+        }
+    }
+    const productIds = Array.from(productQtyMap.keys());
+    const variantIds = Array.from(variantQtyMap.keys());
+    const [productRows, variantRows] = await Promise.all([
+        db
+            .select({
+            id: schema_1.products.id,
+            name: schema_1.products.name,
+            stock: schema_1.products.stock,
+            related_stock: schema_1.products.related_stock,
+        })
+            .from(schema_1.products)
+            .where((0, drizzle_orm_1.inArray)(schema_1.products.id, productIds)),
+        variantIds.length > 0
+            ? db
+                .select({
+                id: schema_1.productValues.id,
+                value_ids: schema_1.productValues.value_ids,
+                quantity: schema_1.productValues.quantity,
+            })
+                .from(schema_1.productValues)
+                .where((0, drizzle_orm_1.inArray)(schema_1.productValues.id, variantIds))
+            : Promise.resolve([]),
+    ]);
+    const productMap = new Map(productRows.map((p) => [p.id, p]));
+    const variantMap = new Map(variantRows.map((v) => [v.id, v]));
+    for (const [productId, totalQty] of productQtyMap.entries()) {
+        const product = productMap.get(productId);
+        if (!product)
+            throw new Errors_1.NotFound("Product not found");
+        (0, pricing_1.assertProductStock)({
+            productName: product.name,
+            productStock: product.stock,
+            relatedStock: product.related_stock,
+            requestedQuantity: totalQty,
+            lang,
+        });
+    }
+    for (const [variantId, info] of variantQtyMap.entries()) {
+        const product = productMap.get(info.productId);
+        const variant = variantMap.get(variantId);
+        if (!product || !variant)
+            throw new Errors_1.NotFound("Product variant not found");
+        const valueNames = await getLocalizedValueNames(db, (0, pricing_1.parseValueIds)(variant.value_ids), lang);
+        (0, pricing_1.assertProductStock)({
+            productName: product.name,
+            productStock: product.stock,
+            relatedStock: product.related_stock,
+            requestedQuantity: info.quantity,
+            variantQuantity: variant.quantity,
+            valueNames,
+            lang,
+        });
     }
 }

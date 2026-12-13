@@ -19,6 +19,8 @@ exports.settings = (0, mysql_core_1.mysqlTable)("settings", {
     review_active: (0, mysql_core_1.boolean)("review_active").default(false).notNull(),
     api_key: (0, mysql_core_1.varchar)("api_key", { length: 128 }),
     currency: (0, mysql_core_1.varchar)("currency", { length: 20 }).default("EGP").notNull(),
+    primaryColor: (0, mysql_core_1.varchar)("primary_color", { length: 50 }).notNull(),
+    secondaryColor: (0, mysql_core_1.varchar)("secondary_color", { length: 50 }),
     createdAt: (0, mysql_core_1.timestamp)("created_at").defaultNow().notNull(),
     updatedAt: (0, mysql_core_1.timestamp)("updated_at").defaultNow().onUpdateNow().notNull(),
 });

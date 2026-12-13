@@ -10,6 +10,8 @@ exports.updateProduct = updateProduct;
 exports.deleteProduct = deleteProduct;
 exports.bulkDeleteProducts = bulkDeleteProducts;
 exports.generateProductSku = generateProductSku;
+exports.downloadProductImportTemplate = downloadProductImportTemplate;
+exports.importProductsExcel = importProductsExcel;
 const schema_1 = require("../../models/schema");
 const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
@@ -20,6 +22,7 @@ const pagination_1 = require("../../utils/pagination");
 const pricing_1 = require("../../utils/pricing");
 const crypto_1 = require("crypto");
 const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
+const productImportService_1 = require("../../services/productImportService");
 function normalizeRecommendedIds(recommProductsIds) {
     const parsed = (0, localization_1.parseJsonIfNeeded)(recommProductsIds);
     if (!Array.isArray(parsed))
@@ -103,9 +106,13 @@ async function getAllProducts(req, res) {
         flash_discount_name: schema_1.flashDiscounts.name,
         tax_id: schema_1.products.tax_id,
         tax_name: schema_1.taxes.name,
+        custom_label_id: schema_1.products.custom_label_id,
+        custom_label_name: schema_1.customLabels.name,
         warrantly_id: schema_1.products.warrantly_id,
         warranty_text: schema_1.warranties.text,
         warrantly_note: schema_1.products.warrantly_note,
+        size_chart_id: schema_1.products.size_chart_id,
+        size_chart_name: schema_1.sizeCharts.name,
         today_deal: schema_1.products.today_deal,
         free_shipping: schema_1.products.free_shipping,
         shipping_days: schema_1.products.shipping_days,
@@ -129,7 +136,9 @@ async function getAllProducts(req, res) {
         .leftJoin(schema_1.discounts, (0, drizzle_orm_1.eq)(schema_1.products.discount_id, schema_1.discounts.id))
         .leftJoin(schema_1.flashDiscounts, (0, drizzle_orm_1.eq)(schema_1.products.flash_discount_id, schema_1.flashDiscounts.id))
         .leftJoin(schema_1.taxes, (0, drizzle_orm_1.eq)(schema_1.products.tax_id, schema_1.taxes.id))
+        .leftJoin(schema_1.customLabels, (0, drizzle_orm_1.eq)(schema_1.products.custom_label_id, schema_1.customLabels.id))
         .leftJoin(schema_1.warranties, (0, drizzle_orm_1.eq)(schema_1.products.warrantly_id, schema_1.warranties.id))
+        .leftJoin(schema_1.sizeCharts, (0, drizzle_orm_1.eq)(schema_1.products.size_chart_id, schema_1.sizeCharts.id))
         .limit(limit)
         .offset(offset);
     // Fetch all variants and recommended products for these products
@@ -252,6 +261,23 @@ async function getProductLists(req, res) {
         id: w.id,
         name: (0, localization_1.getLocalizedText)(w.text, lang),
     }));
+    // Custom Labels (status = true)
+    const customLabelsRaw = await db
+        .select({ id: schema_1.customLabels.id, name: schema_1.customLabels.name })
+        .from(schema_1.customLabels)
+        .where((0, drizzle_orm_1.eq)(schema_1.customLabels.status, true));
+    const customLabelsList = customLabelsRaw.map((cl) => ({
+        id: cl.id,
+        name: (0, localization_1.getLocalizedText)(cl.name, lang),
+    }));
+    // Size Charts
+    const sizeChartsRaw = await db
+        .select({ id: schema_1.sizeCharts.id, name: schema_1.sizeCharts.name })
+        .from(schema_1.sizeCharts);
+    const sizeChartsList = sizeChartsRaw.map((sc) => ({
+        id: sc.id,
+        name: (0, localization_1.getLocalizedText)(sc.name, lang),
+    }));
     return (0, response_1.SuccessResponse)(res, {
         categories: categoriesList,
         brands: brandsList,
@@ -259,6 +285,8 @@ async function getProductLists(req, res) {
         flash_discounts: flashDiscountsList,
         taxes: taxesList,
         warranties: warrantiesList,
+        custom_labels: customLabelsList,
+        size_charts: sizeChartsList,
     }, 200);
 }
 // 2.0.1 Leaf Child Categories by Category ID (for Product Create/Edit Cascading Select)
@@ -345,9 +373,13 @@ async function getProductById(req, res) {
         flash_discount_name: schema_1.flashDiscounts.name,
         tax_id: schema_1.products.tax_id,
         tax_name: schema_1.taxes.name,
+        custom_label_id: schema_1.products.custom_label_id,
+        custom_label_name: schema_1.customLabels.name,
         warrantly_id: schema_1.products.warrantly_id,
         warranty_text: schema_1.warranties.text,
         warrantly_note: schema_1.products.warrantly_note,
+        size_chart_id: schema_1.products.size_chart_id,
+        size_chart_name: schema_1.sizeCharts.name,
         today_deal: schema_1.products.today_deal,
         free_shipping: schema_1.products.free_shipping,
         shipping_days: schema_1.products.shipping_days,
@@ -371,7 +403,9 @@ async function getProductById(req, res) {
         .leftJoin(schema_1.discounts, (0, drizzle_orm_1.eq)(schema_1.products.discount_id, schema_1.discounts.id))
         .leftJoin(schema_1.flashDiscounts, (0, drizzle_orm_1.eq)(schema_1.products.flash_discount_id, schema_1.flashDiscounts.id))
         .leftJoin(schema_1.taxes, (0, drizzle_orm_1.eq)(schema_1.products.tax_id, schema_1.taxes.id))
+        .leftJoin(schema_1.customLabels, (0, drizzle_orm_1.eq)(schema_1.products.custom_label_id, schema_1.customLabels.id))
         .leftJoin(schema_1.warranties, (0, drizzle_orm_1.eq)(schema_1.products.warrantly_id, schema_1.warranties.id))
+        .leftJoin(schema_1.sizeCharts, (0, drizzle_orm_1.eq)(schema_1.products.size_chart_id, schema_1.sizeCharts.id))
         .where((0, drizzle_orm_1.eq)(schema_1.products.id, id))
         .limit(1);
     if (!row[0])
@@ -432,10 +466,16 @@ async function getProductById(req, res) {
             ? { id: p.flash_discount_id, name: (0, localization_1.getLocalizedText)(p.flash_discount_name, lang) }
             : null,
         tax: p.tax_id ? { id: p.tax_id, name: (0, localization_1.getLocalizedText)(p.tax_name, lang) } : null,
+        custom_label: p.custom_label_id
+            ? { id: p.custom_label_id, name: (0, localization_1.getLocalizedText)(p.custom_label_name, lang) }
+            : null,
         warranty: p.warrantly_id
             ? { id: p.warrantly_id, name: (0, localization_1.getLocalizedText)(p.warranty_text, lang) }
             : null,
         warrantly_note: p.warrantly_note,
+        size_chart: p.size_chart_id
+            ? { id: p.size_chart_id, name: (0, localization_1.getLocalizedText)(p.size_chart_name, lang) }
+            : null,
         today_deal: p.today_deal,
         free_shipping: p.free_shipping,
         shipping_days: p.shipping_days,
@@ -462,7 +502,7 @@ async function getProductById(req, res) {
 // 4. Create Product with Images, Gallery, and Variants
 async function createProduct(req, res) {
     const db = req.db;
-    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, image, gallery, price_tiers, product_values, } = req.body;
+    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, custom_label_id, warrantly_id, warrantly_note, size_chart_id, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, image, gallery, price_tiers, product_values, } = req.body;
     // Validate Category
     const catExists = await db.select({ id: schema_1.categories.id }).from(schema_1.categories).where((0, drizzle_orm_1.eq)(schema_1.categories.id, category_id)).limit(1);
     if (!catExists[0])
@@ -492,8 +532,10 @@ async function createProduct(req, res) {
         discount_id: discount_id ?? null,
         flash_discount_id: flash_discount_id ?? null,
         tax_id: tax_id ?? null,
+        custom_label_id: custom_label_id ?? null,
         warrantly_id: warrantly_id ?? null,
         warrantly_note: warrantly_note ?? null,
+        size_chart_id: size_chart_id ?? null,
         today_deal: today_deal ?? false,
         free_shipping: free_shipping ?? false,
         shipping_days: shipping_days ?? 0,
@@ -539,7 +581,7 @@ async function createProduct(req, res) {
 async function updateProduct(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, warrantly_id, warrantly_note, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, image, gallery, price_tiers, product_values, } = req.body;
+    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, custom_label_id, warrantly_id, warrantly_note, size_chart_id, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, image, gallery, price_tiers, product_values, } = req.body;
     const existing = await db.select().from(schema_1.products).where((0, drizzle_orm_1.eq)(schema_1.products.id, id)).limit(1);
     if (!existing[0])
         throw new Errors_1.NotFound("Product not found");
@@ -560,10 +602,14 @@ async function updateProduct(req, res) {
         updateData.flash_discount_id = flash_discount_id;
     if (tax_id !== undefined)
         updateData.tax_id = tax_id;
+    if (custom_label_id !== undefined)
+        updateData.custom_label_id = custom_label_id;
     if (warrantly_id !== undefined)
         updateData.warrantly_id = warrantly_id;
     if (warrantly_note !== undefined)
         updateData.warrantly_note = warrantly_note;
+    if (size_chart_id !== undefined)
+        updateData.size_chart_id = size_chart_id;
     if (today_deal !== undefined)
         updateData.today_deal = today_deal;
     if (free_shipping !== undefined)
@@ -709,4 +755,31 @@ async function generateProductSku(req, res) {
         sku = `${Date.now()}${(0, crypto_1.randomInt)(100, 1000)}`;
     }
     return (0, response_1.SuccessResponse)(res, { sku }, 200);
+}
+// 8. Download Excel Import Template (populated with live tenant Lookups)
+async function downloadProductImportTemplate(req, res) {
+    const db = req.db;
+    const lang = req.query.lang;
+    const buffer = await (0, productImportService_1.generateProductImportTemplateBuffer)(db, lang);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="products-import-template.xlsx"');
+    return res.status(200).send(buffer);
+}
+// 9. Bulk Import Products from Excel (.xlsx)
+async function importProductsExcel(req, res) {
+    const db = req.db;
+    if (!req.file || !req.file.buffer) {
+        throw new Errors_1.BadRequest("Excel file (.xlsx) is required in 'file' field");
+    }
+    const rawMode = String(req.query.mode || req.body?.mode || "commit").toLowerCase();
+    const mode = rawMode === "validate" ? "validate" : "commit";
+    const result = await (0, productImportService_1.importProductsFromExcel)(db, req.file.buffer, mode);
+    if (!result.valid && mode === "commit") {
+        return res.status(400).json({
+            success: false,
+            message: "Import failed due to validation errors. Nothing was saved.",
+            data: result,
+        });
+    }
+    return (0, response_1.SuccessResponse)(res, result, mode === "commit" ? 201 : 200);
 }

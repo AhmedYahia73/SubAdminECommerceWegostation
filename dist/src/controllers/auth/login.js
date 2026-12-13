@@ -208,6 +208,7 @@ async function handleForgotPassword(db, table, email, notFoundMessage) {
         to: account.email,
         userName: account.name,
         code,
+        db,
     });
     return {
         message: "Password reset code sent to your email",

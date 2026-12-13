@@ -433,6 +433,12 @@ async function updateOrderStatus(req, res) {
         .limit(1);
     if (!existing)
         throw new Errors_1.NotFound("Order not found");
+    if (status === "pending") {
+        throw new Errors_1.BadRequest("Cannot change order status to pending");
+    }
+    if (status === "confirmed" && existing.status !== "pending") {
+        throw new Errors_1.BadRequest("Only pending orders can be changed to confirmed");
+    }
     const resolvedRejectReason = status === "canceled" ? trimmedReason : null;
     await db
         .update(schema_1.orders)

@@ -10,6 +10,7 @@ exports.uploadSingleImage = uploadSingleImage;
 exports.uploadMultipleImages = uploadMultipleImages;
 exports.uploadFieldsImages = uploadFieldsImages;
 exports.uploadAnyImages = uploadAnyImages;
+exports.uploadExcelFile = uploadExcelFile;
 const multer_1 = __importDefault(require("multer"));
 const path_1 = __importDefault(require("path"));
 const fs_1 = __importDefault(require("fs"));
@@ -197,4 +198,32 @@ function uploadAnyImages(req, res, next) {
             return next(err);
         parseFormDataJson(req, res, next);
     });
+}
+const excelUpload = (0, multer_1.default)({
+    storage: multer_1.default.memoryStorage(),
+    limits: {
+        fileSize: 5 * 1024 * 1024, // 5MB limit for Excel imports
+    },
+    fileFilter: (_req, file, cb) => {
+        const ext = path_1.default.extname(file.originalname).toLowerCase();
+        if (ext === ".xlsx") {
+            cb(null, true);
+        }
+        else {
+            cb(new BadRequest_1.BadRequest("Only .xlsx Excel files are allowed"));
+        }
+    },
+});
+/**
+ * Middleware for single .xlsx Excel file upload in memory (req.file.buffer).
+ */
+function uploadExcelFile(fieldName = "file") {
+    const multerMiddleware = excelUpload.single(fieldName);
+    return (req, res, next) => {
+        multerMiddleware(req, res, (err) => {
+            if (err)
+                return next(err);
+            next();
+        });
+    };
 }

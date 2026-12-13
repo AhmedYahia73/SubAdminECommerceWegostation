@@ -8,12 +8,14 @@ const drizzle_orm_1 = require("drizzle-orm");
 const response_1 = require("../utils/response");
 const Errors_1 = require("../Errors");
 const imageService_1 = require("../services/imageService");
+const localization_1 = require("../utils/localization");
 /**
  * 1. Get Cash Settings
  * Fetch existing cash settings, or return empty if not exists
  */
 async function getCash(req, res) {
     const db = req.db;
+    const lang = (0, localization_1.extractLang)(req);
     const [cashRecord] = await db
         .select()
         .from(schema_1.cash)
@@ -26,7 +28,11 @@ async function getCash(req, res) {
         }, 200);
     }
     return (0, response_1.SuccessResponse)(res, {
-        cash: cashRecord,
+        cash: {
+            ...cashRecord,
+            name: (0, localization_1.getLocalizedText)(cashRecord.name, lang),
+            names: (0, localization_1.parseJsonIfNeeded)(cashRecord.name),
+        },
     }, 200);
 }
 /**
@@ -51,7 +57,7 @@ async function createCash(req, res) {
     }
     // Create new cash record
     await db.insert(schema_1.cash).values({
-        name: name.trim(),
+        name,
         status: status !== undefined ? status : true,
         logo: logoUrl || null,
     });
@@ -74,7 +80,7 @@ async function updateCash(req, res) {
     // Prepare update data
     const updateData = {};
     if (name !== undefined && name !== null) {
-        updateData.name = name.trim();
+        updateData.name = name;
     }
     if (status !== undefined && status !== null) {
         updateData.status = status;
@@ -89,7 +95,7 @@ async function updateCash(req, res) {
             throw new Errors_1.BadRequest("No data provided to create cash settings");
         }
         await db.insert(schema_1.cash).values({
-            name: updateData.name || "Default Cash",
+            name: updateData.name || { ar: "الدفع نقدياً عند الاستلام (كاش)", en: "Cash on Delivery (COD)" },
             status: updateData.status !== undefined ? updateData.status : true,
             logo: updateData.logo || null,
         });

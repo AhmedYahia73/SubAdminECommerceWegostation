@@ -20,6 +20,7 @@ const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
 const pricing_1 = require("../../utils/pricing");
+const sizeChartService_1 = require("../../services/sizeChartService");
 function resolveVisibleStock(stock, stockStatus, specificStock) {
     if (stockStatus === "hide")
         return undefined;
@@ -27,6 +28,16 @@ function resolveVisibleStock(stock, stockStatus, specificStock) {
         return specificStock !== null && specificStock <= stock ? specificStock : stock;
     }
     return stock;
+}
+async function loadCustomLabelsMap(db, rows) {
+    const customLabelIds = Array.from(new Set(rows.map((r) => r.custom_label_id).filter((id) => Boolean(id))));
+    if (customLabelIds.length === 0)
+        return new Map();
+    const labelRows = await db
+        .select({ id: schema_1.customLabels.id, name: schema_1.customLabels.name })
+        .from(schema_1.customLabels)
+        .where((0, drizzle_orm_1.inArray)(schema_1.customLabels.id, customLabelIds));
+    return new Map(labelRows.map((l) => [l.id, l.name]));
 }
 async function isReviewActive(db) {
     const [settingRow] = await db
@@ -73,9 +84,10 @@ async function hasDeliveredOrderWithProduct(db, customerId, productId) {
     return Boolean(deliveredOrder);
 }
 async function formatProductCards(db, rows, lang, now = new Date()) {
-    const [{ taxMap, discountMap, flashDiscountMap }, reviewActive] = await Promise.all([
+    const [{ taxMap, discountMap, flashDiscountMap }, reviewActive, customLabelMap] = await Promise.all([
         (0, pricing_1.loadPricingMapsForProducts)(db, rows),
         isReviewActive(db),
+        loadCustomLabelsMap(db, rows),
     ]);
     const ratingMap = reviewActive
         ? await loadProductRatingsMap(db, rows.map((r) => r.id))
@@ -87,6 +99,9 @@ async function formatProductCards(db, rows, lang, now = new Date()) {
             id: p.id,
             name: (0, localization_1.getLocalizedText)(p.name, lang),
             image: p.image,
+            custom_label: p.custom_label_id && customLabelMap.has(p.custom_label_id)
+                ? (0, localization_1.getLocalizedText)(customLabelMap.get(p.custom_label_id), lang)
+                : null,
             ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
             ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
             ...pricing,
@@ -104,6 +119,7 @@ const productCardSelectFields = {
     tax_id: schema_1.products.tax_id,
     discount_id: schema_1.products.discount_id,
     flash_discount_id: schema_1.products.flash_discount_id,
+    custom_label_id: schema_1.products.custom_label_id,
 };
 // 1. Products (optionally filtered by category_id, paginated)
 async function getUserProducts(req, res) {
@@ -166,6 +182,7 @@ async function fetchDiscountedProducts(db, options) {
         tax_id: schema_1.products.tax_id,
         discount_id: schema_1.products.discount_id,
         flash_discount_id: schema_1.products.flash_discount_id,
+        custom_label_id: schema_1.products.custom_label_id,
     })
         .from(schema_1.products)
         .innerJoin(schema_1.discounts, (0, drizzle_orm_1.eq)(schema_1.products.discount_id, schema_1.discounts.id))
@@ -227,6 +244,7 @@ async function getUserFlashDiscountProducts(req, res) {
         tax_id: schema_1.products.tax_id,
         discount_id: schema_1.products.discount_id,
         flash_discount_id: schema_1.products.flash_discount_id,
+        custom_label_id: schema_1.products.custom_label_id,
     })
         .from(schema_1.products)
         .innerJoin(schema_1.flashDiscounts, (0, drizzle_orm_1.eq)(schema_1.products.flash_discount_id, schema_1.flashDiscounts.id))
@@ -243,7 +261,7 @@ async function buildProductDetailsList(db, productRows, lang, customerId) {
     if (productRows.length === 0)
         return [];
     const productIds = productRows.map((p) => p.id);
-    const [{ taxMap, discountMap, flashDiscountMap }, joinedRows, reviewActive] = await Promise.all([
+    const [{ taxMap, discountMap, flashDiscountMap }, joinedRows, reviewActive, customLabelMap] = await Promise.all([
         (0, pricing_1.loadPricingMapsForProducts)(db, productRows),
         db
             .select({
@@ -259,6 +277,7 @@ async function buildProductDetailsList(db, productRows, lang, customerId) {
             .leftJoin(schema_1.values, (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, schema_1.attributes.id))
             .where((0, drizzle_orm_1.inArray)(schema_1.productAttributes.product_id, productIds)),
         isReviewActive(db),
+        loadCustomLabelsMap(db, productRows.map((r) => ({ custom_label_id: r.custom_label_id ?? null }))),
     ]);
     const ratingMap = reviewActive ? await loadProductRatingsMap(db, productIds) : null;
     const productAttrMap = new Map();
@@ -297,6 +316,9 @@ async function buildProductDetailsList(db, productRows, lang, customerId) {
             id: p.id,
             name: (0, localization_1.getLocalizedText)(p.name, lang),
             image: p.image,
+            custom_label: p.custom_label_id && customLabelMap.has(p.custom_label_id)
+                ? (0, localization_1.getLocalizedText)(customLabelMap.get(p.custom_label_id), lang)
+                : null,
             gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
             ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
             ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
@@ -316,6 +338,9 @@ async function getUserProductById(req, res) {
         id: schema_1.products.id,
         name: schema_1.products.name,
         description: schema_1.products.description,
+        category_id: schema_1.products.category_id,
+        sub_category_id: schema_1.products.sub_category_id,
+        size_chart_id: schema_1.products.size_chart_id,
         image: schema_1.products.image,
         price: schema_1.products.price,
         stock: schema_1.products.stock,
@@ -330,9 +355,11 @@ async function getUserProductById(req, res) {
         warranty_text: schema_1.warranties.text,
         warranty_period: schema_1.warranties.period,
         warranty_logo: schema_1.warranties.logo,
+        custom_label_name: schema_1.customLabels.name,
     })
         .from(schema_1.products)
         .leftJoin(schema_1.warranties, (0, drizzle_orm_1.eq)(schema_1.products.warrantly_id, schema_1.warranties.id))
+        .leftJoin(schema_1.customLabels, (0, drizzle_orm_1.eq)(schema_1.products.custom_label_id, schema_1.customLabels.id))
         .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, id), (0, drizzle_orm_1.eq)(schema_1.products.published, true)))
         .limit(1);
     if (!p)
@@ -369,18 +396,22 @@ async function getUserProductById(req, res) {
         });
         variantTiersMap.set(t.product_value_id, list);
     }
-    // Load all value names for variants
+    // Load all value & attribute details strictly for values present in variants
     const allValueIds = Array.from(new Set(variantRows.flatMap((v) => (0, pricing_1.parseValueIds)(v.value_ids))));
-    const valueNames = allValueIds.length > 0
+    const valueRows = allValueIds.length > 0
         ? await db
             .select({
             id: schema_1.values.id,
             name: schema_1.values.name,
+            value: schema_1.values.value,
+            attribute_id: schema_1.attributes.id,
+            attribute_name: schema_1.attributes.name,
         })
             .from(schema_1.values)
+            .innerJoin(schema_1.attributes, (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, schema_1.attributes.id))
             .where((0, drizzle_orm_1.inArray)(schema_1.values.id, allValueIds))
         : [];
-    const valueMap = new Map(valueNames.map((v) => [
+    const valueMap = new Map(valueRows.map((v) => [
         v.id,
         {
             id: v.id,
@@ -398,35 +429,21 @@ async function getUserProductById(req, res) {
             price_tiers: variantTiersMap.get(v.id) ?? [],
         };
     });
-    // Join productAttributes -> attributes -> values
-    const joinedRows = await db
-        .select({
-        attribute_id: schema_1.attributes.id,
-        attribute_name: schema_1.attributes.name,
-        value_id: schema_1.values.id,
-        value_name: schema_1.values.name,
-        value_code: schema_1.values.value,
-    })
-        .from(schema_1.productAttributes)
-        .innerJoin(schema_1.attributes, (0, drizzle_orm_1.eq)(schema_1.productAttributes.attribute_id, schema_1.attributes.id))
-        .leftJoin(schema_1.values, (0, drizzle_orm_1.eq)(schema_1.values.attribute_id, schema_1.attributes.id))
-        .where((0, drizzle_orm_1.eq)(schema_1.productAttributes.product_id, id));
+    // Build unique attributes & values strictly from variant values
     const attrMap = new Map();
-    for (const row of joinedRows) {
+    for (const row of valueRows) {
         if (!attrMap.has(row.attribute_id)) {
             attrMap.set(row.attribute_id, {
                 id: row.attribute_id,
                 name: (0, localization_1.getLocalizedText)(row.attribute_name, lang),
-                values: [],
+                values: new Map(),
             });
         }
-        if (row.value_id) {
-            attrMap.get(row.attribute_id).values.push({
-                id: row.value_id,
-                name: (0, localization_1.getLocalizedText)(row.value_name, lang),
-                value: row.value_code ?? null,
-            });
-        }
+        attrMap.get(row.attribute_id).values.set(row.id, {
+            id: row.id,
+            name: (0, localization_1.getLocalizedText)(row.name, lang),
+            value: row.value ?? null,
+        });
     }
     const galleryRaw = (0, localization_1.parseJsonIfNeeded)(p.gallery);
     const visibleStock = resolveVisibleStock(p.stock, p.stock_status, p.specific_stock);
@@ -441,11 +458,19 @@ async function getUserProductById(req, res) {
         ]);
         canReview = !alreadyReviewed && hasDelivered;
     }
+    const effectiveSizeChartId = await (0, sizeChartService_1.resolveProductSizeChartId)(db, {
+        size_chart_id: p.size_chart_id,
+        sub_category_id: p.sub_category_id,
+        category_id: p.category_id,
+    });
     return (0, response_1.SuccessResponse)(res, {
         product: {
             id: p.id,
             name: (0, localization_1.getLocalizedText)(p.name, lang),
             image: p.image,
+            has_size_chart: Boolean(effectiveSizeChartId),
+            size_chart_id: effectiveSizeChartId,
+            custom_label: p.custom_label_name ? (0, localization_1.getLocalizedText)(p.custom_label_name, lang) : null,
             gallery: Array.isArray(galleryRaw) ? galleryRaw : [],
             ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
             ...(reviewActive ? { rate: ratingMap?.get(p.id) ?? 0 } : {}),
@@ -462,7 +487,11 @@ async function getUserProductById(req, res) {
             ...pricing,
             price_tiers: productPriceTiersFormatted,
             variants: formattedVariants,
-            attributes: Array.from(attrMap.values()),
+            attributes: Array.from(attrMap.values()).map((a) => ({
+                id: a.id,
+                name: a.name,
+                values: Array.from(a.values.values()),
+            })),
         },
     }, 200);
 }
@@ -481,8 +510,10 @@ async function getPublicProducts(req, res) {
         tax_id: schema_1.products.tax_id,
         discount_id: schema_1.products.discount_id,
         flash_discount_id: schema_1.products.flash_discount_id,
+        custom_label_name: schema_1.customLabels.name,
     })
         .from(schema_1.products)
+        .leftJoin(schema_1.customLabels, (0, drizzle_orm_1.eq)(schema_1.products.custom_label_id, schema_1.customLabels.id))
         .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.gte)(schema_1.products.stock, 1)))
         .orderBy((0, drizzle_orm_1.desc)(schema_1.products.createdAt));
     const rows = rawRows.filter((p) => {
@@ -572,6 +603,7 @@ async function getPublicProducts(req, res) {
         return {
             id: p.id,
             name: (0, localization_1.getLocalizedText)(p.name, lang),
+            custom_label: p.custom_label_name ? (0, localization_1.getLocalizedText)(p.custom_label_name, lang) : null,
             ...(visibleStock !== undefined ? { stock: visibleStock } : {}),
             ...pricing,
             attributes: attrs,
@@ -661,6 +693,7 @@ async function getUserProductsByBrand(req, res) {
         flash_discount_name: schema_1.flashDiscounts.name,
         tax_id: schema_1.products.tax_id,
         tax_name: schema_1.taxes.name,
+        custom_label_name: schema_1.customLabels.name,
         warrantly_id: schema_1.products.warrantly_id,
         warranty_text: schema_1.warranties.text,
         warrantly_note: schema_1.products.warrantly_note,
@@ -683,6 +716,7 @@ async function getUserProductsByBrand(req, res) {
         .leftJoin(schema_1.discounts, (0, drizzle_orm_1.eq)(schema_1.products.discount_id, schema_1.discounts.id))
         .leftJoin(schema_1.flashDiscounts, (0, drizzle_orm_1.eq)(schema_1.products.flash_discount_id, schema_1.flashDiscounts.id))
         .leftJoin(schema_1.taxes, (0, drizzle_orm_1.eq)(schema_1.products.tax_id, schema_1.taxes.id))
+        .leftJoin(schema_1.customLabels, (0, drizzle_orm_1.eq)(schema_1.products.custom_label_id, schema_1.customLabels.id))
         .leftJoin(schema_1.warranties, (0, drizzle_orm_1.eq)(schema_1.products.warrantly_id, schema_1.warranties.id))
         .where(whereClause)
         .limit(limit)
@@ -722,6 +756,7 @@ async function getUserProductsByBrand(req, res) {
                 ? { id: p.flash_discount_id, name: (0, localization_1.getLocalizedText)(p.flash_discount_name, lang) }
                 : null,
             tax: p.tax_id ? { id: p.tax_id, name: (0, localization_1.getLocalizedText)(p.tax_name, lang) } : null,
+            custom_label: p.custom_label_name ? (0, localization_1.getLocalizedText)(p.custom_label_name, lang) : null,
             warranty: p.warrantly_id
                 ? { id: p.warrantly_id, name: (0, localization_1.getLocalizedText)(p.warranty_text, lang) }
                 : null,

@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const products_1 = require("../../controllers/user/products");
+const sizeCharts_1 = require("../../controllers/user/sizeCharts");
 const catchAsync_1 = require("../../utils/catchAsync");
 const validation_1 = require("../../middlewares/validation");
 const customerAuth_1 = require("../../middlewares/customerAuth");
@@ -20,5 +21,6 @@ router.post("/variant", (0, validation_1.validate)(products_2.userProductVariant
 router.post("/review", customerAuth_1.customerAuth, (0, validation_1.validate)(products_2.userProductReviewSchema), (0, catchAsync_1.catchAsync)(products_1.reviewUserProduct));
 router.get("/bundles", (0, validation_1.validate)(products_2.userPaginationQuerySchema), (0, catchAsync_1.catchAsync)(products_1.getUserBundles));
 router.get("/bundles/:id", (0, validation_1.validate)(products_2.userProductIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getUserBundleById));
+router.get("/:id/size-chart", (0, validation_1.validate)(products_2.userProductSizeChartSchema), (0, catchAsync_1.catchAsync)(sizeCharts_1.getUserProductSizeChart));
 router.get("/:id", optionalAuth_1.optionalAuth, (0, validation_1.validate)(products_2.userProductIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getUserProductById));
 exports.default = router;

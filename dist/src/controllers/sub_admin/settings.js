@@ -64,7 +64,7 @@ async function getSettings(req, res) {
 async function createOrUpdateSettings(req, res) {
     const db = req.db;
     const lang = (0, localization_1.extractLang)(req);
-    const { whatsapp, instagram, tiktok, facebook, brand_name, logo, lat, lng, address, review_active, currency, } = req.body;
+    const { whatsapp, instagram, tiktok, facebook, brand_name, logo, lat, lng, address, review_active, currency, primaryColor, secondaryColor, } = req.body;
     const existing = await db.select().from(schema_1.settings).limit(1);
     if (existing[0]) {
         const updateData = {};
@@ -88,6 +88,11 @@ async function createOrUpdateSettings(req, res) {
             updateData.review_active = Boolean(review_active);
         if (currency !== undefined)
             updateData.currency = normalizeCurrency(currency);
+        if (primaryColor !== undefined)
+            updateData.primaryColor = String(primaryColor).trim();
+        if (secondaryColor !== undefined) {
+            updateData.secondaryColor = normalizeNullableString(secondaryColor);
+        }
         if (req.file) {
             const uploadedUrl = await (0, imageService_1.updateImage)(req, req.file, "uploads", existing[0].logo);
             updateData.logo = uploadedUrl || null;
@@ -133,6 +138,8 @@ async function createOrUpdateSettings(req, res) {
         review_active: review_active !== undefined ? Boolean(review_active) : false,
         api_key: generateSettingsApiKey(),
         currency: normalizeCurrency(currency),
+        primaryColor: String(primaryColor).trim(),
+        secondaryColor: normalizeNullableString(secondaryColor),
     });
     const [created] = await db.select().from(schema_1.settings).limit(1);
     return (0, response_1.SuccessResponse)(res, {
