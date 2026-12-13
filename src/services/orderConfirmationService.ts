@@ -5,7 +5,7 @@ import * as tenantSchema from "../models/schema";
 import { addresses, bundleItems, customers, notifications, orderItems, orders, products, settings } from "../models/schema";
 import { createBostaDelivery, isBoostaShipping } from "./boostaService";
 import { recordTenantCheckoutOrder } from "./orderLimitService";
-import { emitNewNotification, emitNewOrder } from "../utils/socket";
+import { emitNewNotification, emitNewOrder, emitOrderUpdated } from "../utils/socket";
 import { getLocalizedText } from "../utils/localization";
 import { round2 } from "../utils/pricing";
 
@@ -146,6 +146,67 @@ export async function notifyOrderConfirmed(params: NotifyOrderParams): Promise<v
     order,
     customerName,
     customerPhone,
+  });
+}
+
+/**
+ * Inserts an admin notification and emits real-time socket events when a customer updates or cancels a pending order.
+ */
+export async function notifyOrderUpdated(params: {
+  db: MySql2Database<typeof tenantSchema>;
+  subdomain: string;
+  order: typeof orders.$inferSelect;
+  customerName: string;
+  action?: "updated" | "canceled";
+}): Promise<void> {
+  const { db, subdomain, order, customerName, action = "updated" } = params;
+  const finalPrice = Number(order.final_price) || 0;
+  const notificationId = randomUUID();
+  const orderNumberLabel = order.order_number ?? order.id;
+  const notificationBody =
+    action === "canceled"
+      ? `Customer ${customerName} canceled pending order (#${orderNumberLabel}) totaling ${finalPrice.toFixed(2)}.`
+      : `Customer ${customerName} updated pending order (#${orderNumberLabel}) totaling ${finalPrice.toFixed(2)}.`;
+
+  await db.insert(notifications).values({
+    id: notificationId,
+    body: notificationBody,
+    is_read: false,
+  });
+
+  const [createdNotification] = await db
+    .select()
+    .from(notifications)
+    .where(eq(notifications.id, notificationId))
+    .limit(1);
+
+  emitOrderUpdated(subdomain, {
+    id: order.id,
+    order_number: order.order_number ?? null,
+    price: Number(order.price) || 0,
+    discount: Number(order.discount) || 0,
+    tax: Number(order.tax) || 0,
+    final_price: finalPrice,
+    shiping_price: Number(order.shiping_price) || 0,
+    payment_method: order.payment_method,
+    payment_method_id: order.payment_method_id,
+    transaction_id: order.transaction_id,
+    receipt: order.receipt,
+    customer_name: customerName,
+    status: order.status,
+    reject_reason: order.reject_reason ?? null,
+    is_guest: order.is_guest,
+    shiping: order.shiping,
+    shiping_status: order.shiping_status ?? null,
+    shipping_tracking_number: order.shipping_tracking_number ?? null,
+    updatedAt: order.updatedAt || new Date(),
+  });
+
+  emitNewNotification(subdomain, {
+    id: notificationId,
+    body: notificationBody,
+    is_read: false,
+    createdAt: createdNotification?.createdAt || new Date(),
   });
 }
 

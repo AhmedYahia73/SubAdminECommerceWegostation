@@ -13,6 +13,7 @@ import { BadRequest, NotFound } from "../Errors";
 import { getLocalizedText } from "../utils/localization";
 import {
   areValueIdSetsEqual,
+  assertProductStock,
   calculateProductPricing,
   parseValueIds,
   PricingRule,
@@ -234,5 +235,194 @@ export async function applyStockDeductions(
         .set({ quantity: sql`GREATEST(0, ${productValues.quantity} - ${d.quantity})` })
         .where(eq(productValues.id, d.variantId));
     }
+  }
+}
+
+/**
+ * Restores previously deducted stock for existing order items (products & bundles)
+ * when a pending order is edited.
+ */
+export async function restoreStockForOrderItems(
+  db: MySql2Database<typeof tenantSchema>,
+  items: Array<{
+    product_id: string | null;
+    bundle_id: string | null;
+    value_ids: unknown;
+    quantity: number;
+  }>
+): Promise<void> {
+  if (items.length === 0) return;
+
+  const bundleIds = Array.from(
+    new Set(items.map((i) => i.bundle_id).filter((id): id is string => Boolean(id)))
+  );
+  const bundleItemsRows =
+    bundleIds.length > 0
+      ? await db
+          .select({
+            bundle_id: bundleItems.bundle_id,
+            product_id: bundleItems.product_id,
+            values_ids: bundleItems.values_ids,
+          })
+          .from(bundleItems)
+          .where(inArray(bundleItems.bundle_id, bundleIds))
+      : [];
+
+  const bundleItemsByBundle = new Map<
+    string,
+    Array<{ product_id: string; values_ids: unknown }>
+  >();
+  for (const bi of bundleItemsRows) {
+    const list = bundleItemsByBundle.get(bi.bundle_id) ?? [];
+    list.push({ product_id: bi.product_id, values_ids: bi.values_ids });
+    bundleItemsByBundle.set(bi.bundle_id, list);
+  }
+
+  const allProductIds = Array.from(
+    new Set([
+      ...items.map((i) => i.product_id).filter((id): id is string => Boolean(id)),
+      ...bundleItemsRows.map((bi) => bi.product_id),
+    ])
+  );
+
+  if (allProductIds.length === 0) return;
+
+  const [productRows, variantRows] = await Promise.all([
+    db
+      .select({ id: products.id, related_stock: products.related_stock })
+      .from(products)
+      .where(inArray(products.id, allProductIds)),
+    db
+      .select({
+        id: productValues.id,
+        product_id: productValues.product_id,
+        value_ids: productValues.value_ids,
+      })
+      .from(productValues)
+      .where(inArray(productValues.product_id, allProductIds)),
+  ]);
+
+  const relatedStockMap = new Map(productRows.map((p) => [p.id, p.related_stock]));
+  const variantsByProduct = new Map<string, Array<{ id: string; value_ids: unknown }>>();
+  for (const v of variantRows) {
+    const list = variantsByProduct.get(v.product_id) ?? [];
+    list.push({ id: v.id, value_ids: v.value_ids });
+    variantsByProduct.set(v.product_id, list);
+  }
+
+  const restoreOne = async (productId: string, rawValueIds: unknown, qty: number) => {
+    if (qty <= 0 || !relatedStockMap.get(productId)) return;
+
+    await db
+      .update(products)
+      .set({ stock: sql`${products.stock} + ${qty}` })
+      .where(eq(products.id, productId));
+
+    const parsedValueIds = parseValueIds(rawValueIds);
+    if (parsedValueIds.length > 0) {
+      const variants = variantsByProduct.get(productId) ?? [];
+      const variant = variants.find((v) => areValueIdSetsEqual(v.value_ids, parsedValueIds));
+      if (variant) {
+        await db
+          .update(productValues)
+          .set({ quantity: sql`${productValues.quantity} + ${qty}` })
+          .where(eq(productValues.id, variant.id));
+      }
+    }
+  };
+
+  for (const item of items) {
+    const qty = Number(item.quantity) || 0;
+    if (qty <= 0) continue;
+
+    if (item.product_id) {
+      await restoreOne(item.product_id, item.value_ids, qty);
+    } else if (item.bundle_id) {
+      for (const bi of bundleItemsByBundle.get(item.bundle_id) ?? []) {
+        await restoreOne(bi.product_id, bi.values_ids, qty);
+      }
+    }
+  }
+}
+
+/**
+ * Validates that aggregated stock deductions across all items in an order
+ * (including duplicate lines or bundle + standalone overlaps) do not exceed available stock.
+ */
+export async function assertAggregatedStock(
+  db: MySql2Database<typeof tenantSchema>,
+  deductions: StockDeduction[],
+  lang?: string
+): Promise<void> {
+  if (deductions.length === 0) return;
+
+  const productQtyMap = new Map<string, number>();
+  const variantQtyMap = new Map<string, { productId: string; quantity: number }>();
+
+  for (const d of deductions) {
+    productQtyMap.set(d.productId, (productQtyMap.get(d.productId) || 0) + d.quantity);
+    if (d.variantId) {
+      const prev = variantQtyMap.get(d.variantId);
+      variantQtyMap.set(d.variantId, {
+        productId: d.productId,
+        quantity: (prev?.quantity || 0) + d.quantity,
+      });
+    }
+  }
+
+  const productIds = Array.from(productQtyMap.keys());
+  const variantIds = Array.from(variantQtyMap.keys());
+
+  const [productRows, variantRows] = await Promise.all([
+    db
+      .select({
+        id: products.id,
+        name: products.name,
+        stock: products.stock,
+        related_stock: products.related_stock,
+      })
+      .from(products)
+      .where(inArray(products.id, productIds)),
+    variantIds.length > 0
+      ? db
+          .select({
+            id: productValues.id,
+            value_ids: productValues.value_ids,
+            quantity: productValues.quantity,
+          })
+          .from(productValues)
+          .where(inArray(productValues.id, variantIds))
+      : Promise.resolve([]),
+  ]);
+
+  const productMap = new Map(productRows.map((p) => [p.id, p]));
+  const variantMap = new Map(variantRows.map((v) => [v.id, v]));
+
+  for (const [productId, totalQty] of productQtyMap.entries()) {
+    const product = productMap.get(productId);
+    if (!product) throw new NotFound("Product not found");
+    assertProductStock({
+      productName: product.name,
+      productStock: product.stock,
+      relatedStock: product.related_stock,
+      requestedQuantity: totalQty,
+      lang,
+    });
+  }
+
+  for (const [variantId, info] of variantQtyMap.entries()) {
+    const product = productMap.get(info.productId);
+    const variant = variantMap.get(variantId);
+    if (!product || !variant) throw new NotFound("Product variant not found");
+    const valueNames = await getLocalizedValueNames(db, parseValueIds(variant.value_ids), lang);
+    assertProductStock({
+      productName: product.name,
+      productStock: product.stock,
+      relatedStock: product.related_stock,
+      requestedQuantity: info.quantity,
+      variantQuantity: variant.quantity,
+      valueNames,
+      lang,
+    });
   }
 }
