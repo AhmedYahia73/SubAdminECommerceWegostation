@@ -521,6 +521,14 @@ export async function updateOrderStatus(req: Request, res: Response) {
 
   if (!existing) throw new NotFound("Order not found");
 
+  if (status === "pending") {
+    throw new BadRequest("Cannot change order status to pending");
+  }
+
+  if (status === "confirmed" && existing.status !== "pending") {
+    throw new BadRequest("Only pending orders can be changed to confirmed");
+  }
+
   const resolvedRejectReason =
     status === "canceled" ? trimmedReason : null;
 
