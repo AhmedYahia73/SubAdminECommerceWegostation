@@ -253,7 +253,7 @@ export async function getAdminQr(req: Request, res: Response) {
     throw new NotFound("Subdomain not found");
   }
 
-  const baseUrl = `https://api-${subdomain}.wegostores.com`;
+  const baseUrl = `https://${subdomain}.wegostores.com`;
   const qrCode = await QRCode.toDataURL(baseUrl);
 
   return SuccessResponse(
