@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { admins, roles } from "../../models/schema";
 import { eq, and, ne, inArray, sql } from "drizzle-orm";
 import bcrypt from "bcrypt";
+import QRCode from "qrcode";
 import { ConflictError, NotFound, UnauthorizedError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { generateAdminToken } from "../../utils/auth";
@@ -245,7 +246,27 @@ export async function bulkDeleteAdmins(req: Request, res: Response) {
   );
 }
 
-// 9. Admin Login (verifies email or phone, password, and status = true strictly against admin table)
+// 9. Get Tenant Base URL as QR Code (Base64 PNG Data URL)
+export async function getAdminQr(req: Request, res: Response) {
+  const subdomain = req.subdomain;
+  if (!subdomain) {
+    throw new NotFound("Subdomain not found");
+  }
+
+  const baseUrl = `https://api-${subdomain}.wegostores.com`;
+  const qrCode = await QRCode.toDataURL(baseUrl);
+
+  return SuccessResponse(
+    res,
+    {
+      base_url: baseUrl,
+      qr_code: qrCode,
+    },
+    200
+  );
+}
+
+// 10. Admin Login (verifies email or phone, password, and status = true strictly against admin table)
 export {
   loginTenantAdmin,
   adminForgotPassword,
