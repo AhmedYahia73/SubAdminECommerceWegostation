@@ -252,6 +252,7 @@ async function buildProductDetailsList(db, productRows, lang, customerId) {
             attribute_name: schema_1.attributes.name,
             value_id: schema_1.values.id,
             value_name: schema_1.values.name,
+            value_code: schema_1.values.value,
         })
             .from(schema_1.productAttributes)
             .innerJoin(schema_1.attributes, (0, drizzle_orm_1.eq)(schema_1.productAttributes.attribute_id, schema_1.attributes.id))
@@ -404,6 +405,7 @@ async function getUserProductById(req, res) {
         attribute_name: schema_1.attributes.name,
         value_id: schema_1.values.id,
         value_name: schema_1.values.name,
+        value_code: schema_1.values.value,
     })
         .from(schema_1.productAttributes)
         .innerJoin(schema_1.attributes, (0, drizzle_orm_1.eq)(schema_1.productAttributes.attribute_id, schema_1.attributes.id))
@@ -422,6 +424,7 @@ async function getUserProductById(req, res) {
             attrMap.get(row.attribute_id).values.push({
                 id: row.value_id,
                 name: (0, localization_1.getLocalizedText)(row.value_name, lang),
+                value: row.value_code ?? null,
             });
         }
     }
@@ -501,6 +504,7 @@ async function getPublicProducts(req, res) {
             attribute_name: schema_1.attributes.name,
             value_id: schema_1.values.id,
             value_name: schema_1.values.name,
+            value_code: schema_1.values.value,
         })
             .from(schema_1.productAttributes)
             .innerJoin(schema_1.attributes, (0, drizzle_orm_1.eq)(schema_1.productAttributes.attribute_id, schema_1.attributes.id))
@@ -550,6 +554,7 @@ async function getPublicProducts(req, res) {
                 attrMap.get(row.attribute_id).values.set(row.value_id, {
                     id: row.value_id,
                     name: (0, localization_1.getLocalizedText)(row.value_name, lang),
+                    value: row.value_code ?? null,
                 });
             }
         }
@@ -609,7 +614,7 @@ async function getUserProductVariant(req, res) {
     const variantValueIds = (0, pricing_1.parseValueIds)(variant.value_ids);
     const valueRows = variantValueIds.length > 0
         ? await db
-            .select({ id: schema_1.values.id, name: schema_1.values.name })
+            .select({ id: schema_1.values.id, name: schema_1.values.name, value: schema_1.values.value })
             .from(schema_1.values)
             .where((0, drizzle_orm_1.inArray)(schema_1.values.id, variantValueIds))
         : [];
@@ -623,6 +628,7 @@ async function getUserProductVariant(req, res) {
             values: valueRows.map((v) => ({
                 id: v.id,
                 name: (0, localization_1.getLocalizedText)(v.name, lang),
+                value: v.value ?? null,
             })),
         },
     }, 200);

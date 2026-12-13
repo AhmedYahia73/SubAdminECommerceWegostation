@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   getAllProducts,
   getProductLists,
+  getProductCategoryChildren,
   getProductsSelection,
   getProductById,
   createProduct,
@@ -17,6 +18,7 @@ import {
   createProductSchema,
   updateProductSchema,
   productIdParamSchema,
+  productCategoryIdParamSchema,
 } from "../../validators/sub_admin/products";
 import { bulkDeleteSchema } from "../../validators/sub_admin/common";
 import { uploadFieldsImages } from "../../middlewares/upload";
@@ -33,6 +35,12 @@ router.delete("/bulk", checkPermission("products", "delete"), validate(bulkDelet
 
 router.get("/", checkPermission("products", "view"), catchAsync(getAllProducts));
 router.get("/lists", checkPermission("products", ["view", "add", "edit"]), catchAsync(getProductLists));
+router.get(
+  "/lists/categories/:category_id",
+  checkPermission("products", ["view", "add", "edit"]),
+  validate(productCategoryIdParamSchema),
+  catchAsync(getProductCategoryChildren)
+);
 router.get("/select", checkPermission("products", ["view", "add", "edit"]), catchAsync(getProductsSelection));
 router.get("/generate-sku", checkPermission("products", ["view", "add", "edit"]), catchAsync(generateProductSku));
 router.get("/:id", checkPermission("products", "view"), validate(productIdParamSchema), catchAsync(getProductById));

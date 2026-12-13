@@ -9,6 +9,7 @@ exports.values = (0, mysql_core_1.mysqlTable)("value", {
         .primaryKey()
         .default((0, drizzle_orm_1.sql) `(UUID())`),
     name: (0, mysql_core_1.json)("name").$type().notNull(),
+    value: (0, mysql_core_1.varchar)("value", { length: 255 }),
     attribute_id: (0, mysql_core_1.char)("attribute_id", { length: 36 })
         .notNull()
         .references(() => attributes_1.attributes.id, { onDelete: "cascade" }),

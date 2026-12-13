@@ -17,6 +17,13 @@ router.delete("/values/bulk", (0, checkpermission_1.checkPermission)("attributes
 // Individual Value operations
 router.put("/values/:valueId", (0, checkpermission_1.checkPermission)("attributes", "edit"), (0, validation_1.validate)(attributes_2.updateValueSchema), (0, catchAsync_1.catchAsync)(attributes_1.updateValue));
 router.delete("/values/:valueId", (0, checkpermission_1.checkPermission)("attributes", "delete"), (0, validation_1.validate)(attributes_2.valueIdParamSchema), (0, catchAsync_1.catchAsync)(attributes_1.deleteValue));
+// Color attribute & its values (MUST precede /:id)
+router.get("/color", (0, checkpermission_1.checkPermission)("attributes", "view"), (0, catchAsync_1.catchAsync)(attributes_1.getColorAttribute));
+router.post("/color/values/bulk-delete", (0, checkpermission_1.checkPermission)("attributes", "delete"), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(attributes_1.bulkDeleteColorValues));
+router.delete("/color/values/bulk", (0, checkpermission_1.checkPermission)("attributes", "delete"), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(attributes_1.bulkDeleteColorValues));
+router.post("/color/values", (0, checkpermission_1.checkPermission)("attributes", "edit"), (0, validation_1.validate)(attributes_2.createColorValueSchema), (0, catchAsync_1.catchAsync)(attributes_1.addColorValue));
+router.put("/color/values/:valueId", (0, checkpermission_1.checkPermission)("attributes", "edit"), (0, validation_1.validate)(attributes_2.updateColorValueSchema), (0, catchAsync_1.catchAsync)(attributes_1.updateColorValue));
+router.delete("/color/values/:valueId", (0, checkpermission_1.checkPermission)("attributes", "delete"), (0, validation_1.validate)(attributes_2.valueIdParamSchema), (0, catchAsync_1.catchAsync)(attributes_1.deleteColorValue));
 // Attribute list & selection
 router.get("/", (0, checkpermission_1.checkPermission)("attributes", "view"), (0, catchAsync_1.catchAsync)(attributes_1.getAllAttributes));
 router.get("/select", (0, checkpermission_1.checkPermission)("attributes", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(attributes_1.getAttributesSelection));

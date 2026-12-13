@@ -85,8 +85,10 @@ export const createProductSchema = z.object({
     discount_id: z.string().uuid("Invalid discount ID").optional().nullable(),
     flash_discount_id: z.string().uuid("Invalid flash discount ID").optional().nullable(),
     tax_id: z.string().uuid("Invalid tax ID").optional().nullable(),
+    custom_label_id: z.string().uuid("Invalid custom label ID").optional().nullable(),
     warrantly_id: z.string().uuid("Invalid warranty ID").optional().nullable(),
     warrantly_note: z.string().optional().nullable(),
+    size_chart_id: z.string().uuid("Invalid size chart ID").optional().nullable(),
     today_deal: booleanSchema.optional(),
     free_shipping: booleanSchema.optional(),
     shipping_days: optionalIntSchema,
@@ -118,8 +120,10 @@ export const updateProductSchema = z.object({
     discount_id: z.string().uuid("Invalid discount ID").optional().nullable(),
     flash_discount_id: z.string().uuid("Invalid flash discount ID").optional().nullable(),
     tax_id: z.string().uuid("Invalid tax ID").optional().nullable(),
+    custom_label_id: z.string().uuid("Invalid custom label ID").optional().nullable(),
     warrantly_id: z.string().uuid("Invalid warranty ID").optional().nullable(),
     warrantly_note: z.string().optional().nullable(),
+    size_chart_id: z.string().uuid("Invalid size chart ID").optional().nullable(),
     today_deal: booleanSchema.optional(),
     free_shipping: booleanSchema.optional(),
     shipping_days: optionalIntSchema,
@@ -141,5 +145,11 @@ export const updateProductSchema = z.object({
 export const productIdParamSchema = z.object({
   params: z.object({
     id: z.string({ required_error: "Product ID is required" }).uuid("Invalid product ID"),
+  }),
+});
+
+export const productCategoryIdParamSchema = z.object({
+  params: z.object({
+    category_id: z.string({ required_error: "Category ID is required" }).uuid("Invalid category ID"),
   }),
 });

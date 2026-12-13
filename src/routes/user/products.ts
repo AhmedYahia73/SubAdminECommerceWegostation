@@ -14,6 +14,7 @@ import {
   getUserBundles,
   getUserBundleById,
 } from "../../controllers/user/products";
+import { getUserProductSizeChart } from "../../controllers/user/sizeCharts";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import { customerAuth } from "../../middlewares/customerAuth";
@@ -28,6 +29,7 @@ import {
   userProductsByDiscountSchema,
   userProductUpsalingSchema,
   userProductReviewSchema,
+  userProductSizeChartSchema,
 } from "../../validators/user/products";
 
 const router = Router();
@@ -44,6 +46,7 @@ router.post("/variant", validate(userProductVariantSchema), catchAsync(getUserPr
 router.post("/review", customerAuth, validate(userProductReviewSchema), catchAsync(reviewUserProduct));
 router.get("/bundles", validate(userPaginationQuerySchema), catchAsync(getUserBundles));
 router.get("/bundles/:id", validate(userProductIdParamSchema), catchAsync(getUserBundleById));
+router.get("/:id/size-chart", validate(userProductSizeChartSchema), catchAsync(getUserProductSizeChart));
 router.get("/:id", optionalAuth, validate(userProductIdParamSchema), catchAsync(getUserProductById));
 
 export default router;

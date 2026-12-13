@@ -335,12 +335,12 @@ export async function trackOrder(req: Request, res: Response) {
 }
 
 /**
- * Fetch a single order by ID for the authenticated customer with address + map link and products/attributes.
+ * Fetch a single order by order_number (or UUID ID) for the authenticated customer with address + map link and products/attributes.
  */
 export async function getCustomerOrderById(req: Request, res: Response) {
   const db = req.db;
   const customerId = req.user!.id;
-  const { id } = req.params;
+  const identifier = String(req.params.id || "").trim();
   const lang = extractLang(req);
 
   const [row] = await db
@@ -390,12 +390,18 @@ export async function getCustomerOrderById(req: Request, res: Response) {
     .leftJoin(addresses, eq(orders.address_id, addresses.id))
     .leftJoin(cities, eq(addresses.city_id, cities.id))
     .leftJoin(zones, eq(addresses.zone_id, zones.id))
-    .where(and(eq(orders.id, id), eq(orders.customer_id, customerId), ne(orders.status, "faild")))
+    .where(
+      and(
+        or(eq(orders.order_number, identifier), eq(orders.id, identifier)),
+        eq(orders.customer_id, customerId),
+        ne(orders.status, "faild")
+      )
+    )
     .limit(1);
 
   if (!row) throw new NotFound("Order not found");
 
-  const formattedProducts = await fetchFormattedOrderProducts(db, id, lang);
+  const formattedProducts = await fetchFormattedOrderProducts(db, row.id, lang);
 
   return SuccessResponse(
     res,

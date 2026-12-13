@@ -8,7 +8,9 @@ import {
   discounts,
   flashDiscounts,
   taxes,
+  customLabels,
   warranties,
+  sizeCharts,
   productAttributes,
   attributes,
   values,
@@ -143,9 +145,13 @@ export async function getAllProducts(req: Request, res: Response) {
       flash_discount_name: flashDiscounts.name,
       tax_id: products.tax_id,
       tax_name: taxes.name,
+      custom_label_id: products.custom_label_id,
+      custom_label_name: customLabels.name,
       warrantly_id: products.warrantly_id,
       warranty_text: warranties.text,
       warrantly_note: products.warrantly_note,
+      size_chart_id: products.size_chart_id,
+      size_chart_name: sizeCharts.name,
       today_deal: products.today_deal,
       free_shipping: products.free_shipping,
       shipping_days: products.shipping_days,
@@ -169,7 +175,9 @@ export async function getAllProducts(req: Request, res: Response) {
     .leftJoin(discounts, eq(products.discount_id, discounts.id))
     .leftJoin(flashDiscounts, eq(products.flash_discount_id, flashDiscounts.id))
     .leftJoin(taxes, eq(products.tax_id, taxes.id))
+    .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
+    .leftJoin(sizeCharts, eq(products.size_chart_id, sizeCharts.id))
     .limit(limit)
     .offset(offset);
 
@@ -245,26 +253,25 @@ export async function getProductLists(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
 
-  // Categories
-  const categoriesRaw = await db
-    .select({ id: categories.id, name: categories.name })
-    .from(categories)
-    .where(isNull(categories.category_id));
-  const categoriesList = categoriesRaw.map((c) => ({
-    id: c.id,
-    name: getLocalizedText(c.name, lang),
-  }));
-  // Sub Categories
-  const subCategoriesRaw = await db
-    .select({ id: categories.id, name: categories.name, category_id: categories.category_id })
-    .from(categories)
-    .where(sql`${categories.category_id} IS NOT NULL`);
-  const subCategoriesList = subCategoriesRaw.map((sc) => ({
-    id: sc.id,
-    name: getLocalizedText(sc.name, lang),
-    category_id: sc.category_id,
-  }));
- 
+  // Categories (only categories that have at least one child category)
+  const allCategories = await db
+    .select({
+      id: categories.id,
+      name: categories.name,
+      category_id: categories.category_id,
+    })
+    .from(categories);
+  const parentCategoryIds = new Set(
+    allCategories
+      .map((c) => c.category_id)
+      .filter((id): id is string => Boolean(id))
+  );
+  const categoriesList = allCategories
+    .filter((c) => parentCategoryIds.has(c.id))
+    .map((c) => ({
+      id: c.id,
+      name: getLocalizedText(c.name, lang),
+    }));
 
   // Brands
   const brandsList = await db
@@ -310,6 +317,25 @@ export async function getProductLists(req: Request, res: Response) {
     name: getLocalizedText(w.text, lang),
   }));
 
+  // Custom Labels (status = true)
+  const customLabelsRaw = await db
+    .select({ id: customLabels.id, name: customLabels.name })
+    .from(customLabels)
+    .where(eq(customLabels.status, true));
+  const customLabelsList = customLabelsRaw.map((cl) => ({
+    id: cl.id,
+    name: getLocalizedText(cl.name, lang),
+  }));
+
+  // Size Charts
+  const sizeChartsRaw = await db
+    .select({ id: sizeCharts.id, name: sizeCharts.name })
+    .from(sizeCharts);
+  const sizeChartsList = sizeChartsRaw.map((sc) => ({
+    id: sc.id,
+    name: getLocalizedText(sc.name, lang),
+  }));
+
   return SuccessResponse(
     res,
     {
@@ -319,10 +345,62 @@ export async function getProductLists(req: Request, res: Response) {
       flash_discounts: flashDiscountsList,
       taxes: taxesList,
       warranties: warrantiesList,
-      sub_categories: subCategoriesList,
+      custom_labels: customLabelsList,
+      size_charts: sizeChartsList,
     },
     200
   );
+}
+
+// 2.0.1 Leaf Child Categories by Category ID (for Product Create/Edit Cascading Select)
+export async function getProductCategoryChildren(req: Request, res: Response) {
+  const db = req.db;
+  const { category_id } = req.params;
+  const lang = req.query.lang as string | undefined;
+
+  const allCategories = await db
+    .select({
+      id: categories.id,
+      name: categories.name,
+      category_id: categories.category_id,
+    })
+    .from(categories);
+
+  const exists = allCategories.some((c) => c.id === category_id);
+  if (!exists) {
+    throw new NotFound("Category not found");
+  }
+
+  const childrenMap = new Map<string, typeof allCategories>();
+  for (const cat of allCategories) {
+    if (!cat.category_id) continue;
+    const list = childrenMap.get(cat.category_id) ?? [];
+    list.push(cat);
+    childrenMap.set(cat.category_id, list);
+  }
+
+  // Traverse descendants until reaching leaf categories (categories with no children)
+  const leafCategories: Array<{ id: string; name: string }> = [];
+  const visited = new Set<string>([category_id]);
+  const queue = [...(childrenMap.get(category_id) ?? [])];
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (visited.has(current.id)) continue;
+    visited.add(current.id);
+
+    const children = childrenMap.get(current.id) ?? [];
+    if (children.length === 0) {
+      leafCategories.push({
+        id: current.id,
+        name: getLocalizedText(current.name, lang),
+      });
+    } else {
+      queue.push(...children);
+    }
+  }
+
+  return SuccessResponse(res, { categories: leafCategories }, 200);
 }
 
 // 2.1 Selection List Endpoint for Products themselves
@@ -368,9 +446,13 @@ export async function getProductById(req: Request, res: Response) {
       flash_discount_name: flashDiscounts.name,
       tax_id: products.tax_id,
       tax_name: taxes.name,
+      custom_label_id: products.custom_label_id,
+      custom_label_name: customLabels.name,
       warrantly_id: products.warrantly_id,
       warranty_text: warranties.text,
       warrantly_note: products.warrantly_note,
+      size_chart_id: products.size_chart_id,
+      size_chart_name: sizeCharts.name,
       today_deal: products.today_deal,
       free_shipping: products.free_shipping,
       shipping_days: products.shipping_days,
@@ -394,7 +476,9 @@ export async function getProductById(req: Request, res: Response) {
     .leftJoin(discounts, eq(products.discount_id, discounts.id))
     .leftJoin(flashDiscounts, eq(products.flash_discount_id, flashDiscounts.id))
     .leftJoin(taxes, eq(products.tax_id, taxes.id))
+    .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
+    .leftJoin(sizeCharts, eq(products.size_chart_id, sizeCharts.id))
     .where(eq(products.id, id))
     .limit(1);
 
@@ -466,10 +550,16 @@ export async function getProductById(req: Request, res: Response) {
       ? { id: p.flash_discount_id, name: getLocalizedText(p.flash_discount_name, lang) }
       : null,
     tax: p.tax_id ? { id: p.tax_id, name: getLocalizedText(p.tax_name, lang) } : null,
+    custom_label: p.custom_label_id
+      ? { id: p.custom_label_id, name: getLocalizedText(p.custom_label_name, lang) }
+      : null,
     warranty: p.warrantly_id
       ? { id: p.warrantly_id, name: getLocalizedText(p.warranty_text, lang) }
       : null,
     warrantly_note: p.warrantly_note,
+    size_chart: p.size_chart_id
+      ? { id: p.size_chart_id, name: getLocalizedText(p.size_chart_name, lang) }
+      : null,
     today_deal: p.today_deal,
     free_shipping: p.free_shipping,
     shipping_days: p.shipping_days,
@@ -507,8 +597,10 @@ export async function createProduct(req: Request, res: Response) {
     discount_id,
     flash_discount_id,
     tax_id,
+    custom_label_id,
     warrantly_id,
     warrantly_note,
+    size_chart_id,
     today_deal,
     free_shipping,
     shipping_days,
@@ -560,8 +652,10 @@ export async function createProduct(req: Request, res: Response) {
     discount_id: discount_id ?? null,
     flash_discount_id: flash_discount_id ?? null,
     tax_id: tax_id ?? null,
+    custom_label_id: custom_label_id ?? null,
     warrantly_id: warrantly_id ?? null,
     warrantly_note: warrantly_note ?? null,
+    size_chart_id: size_chart_id ?? null,
     today_deal: today_deal ?? false,
     free_shipping: free_shipping ?? false,
     shipping_days: shipping_days ?? 0,
@@ -622,8 +716,10 @@ export async function updateProduct(req: Request, res: Response) {
     discount_id,
     flash_discount_id,
     tax_id,
+    custom_label_id,
     warrantly_id,
     warrantly_note,
+    size_chart_id,
     today_deal,
     free_shipping,
     shipping_days,
@@ -653,8 +749,10 @@ export async function updateProduct(req: Request, res: Response) {
   if (discount_id !== undefined) updateData.discount_id = discount_id;
   if (flash_discount_id !== undefined) updateData.flash_discount_id = flash_discount_id;
   if (tax_id !== undefined) updateData.tax_id = tax_id;
+  if (custom_label_id !== undefined) updateData.custom_label_id = custom_label_id;
   if (warrantly_id !== undefined) updateData.warrantly_id = warrantly_id;
   if (warrantly_note !== undefined) updateData.warrantly_note = warrantly_note;
+  if (size_chart_id !== undefined) updateData.size_chart_id = size_chart_id;
   if (today_deal !== undefined) updateData.today_deal = today_deal;
   if (free_shipping !== undefined) updateData.free_shipping = free_shipping;
   if (shipping_days !== undefined) updateData.shipping_days = shipping_days;

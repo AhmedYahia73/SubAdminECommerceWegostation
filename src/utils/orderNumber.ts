@@ -5,13 +5,13 @@ import * as tenantSchema from "../models/schema";
 import { orders } from "../models/schema";
 
 /**
- * Generates a cryptographically random, non-incrementing, unique 10-digit order number.
+ * Generates a cryptographically random, non-incrementing, unique 12-digit order number.
  */
 export async function generateUniqueOrderNumber(
   db: MySql2Database<typeof tenantSchema>
 ): Promise<string> {
   for (let attempt = 0; attempt < 10; attempt++) {
-    const candidate = String(crypto.randomInt(1000000000, 9999999999));
+    const candidate = String(crypto.randomInt(100000000000, 1000000000000));
     const [existing] = await db
       .select({ id: orders.id })
       .from(orders)
@@ -23,6 +23,6 @@ export async function generateUniqueOrderNumber(
     }
   }
 
-  // Fallback with 12 random digits/hex chars if collisions occur
-  return crypto.randomBytes(6).toString("hex").toUpperCase();
+  // Numeric 12-digit fallback if collisions occur
+  return String(crypto.randomInt(100000000000, 1000000000000));
 }

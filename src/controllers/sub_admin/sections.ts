@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { and, asc, eq, or, sql, SQL } from "drizzle-orm";
 import { centralDb } from "../../models/tenantDb";
 import { centralSections } from "../../models/central/sections";
+import { centralThemeSections } from "../../models/central/themeSections";
 import { centralThemes } from "../../models/central/themes";
 import { sections, theme } from "../../models/schema";
 import { BadRequest, NotFound } from "../../Errors";
@@ -146,7 +147,8 @@ export async function getAllSections(req: Request, res: Response) {
   const [countResult] = await centralDb
     .select({ total: sql<number>`count(*)` })
     .from(centralSections)
-    .innerJoin(centralThemes, eq(centralSections.theme_id, centralThemes.id))
+    .innerJoin(centralThemeSections, eq(centralSections.id, centralThemeSections.section_id))
+    .innerJoin(centralThemes, eq(centralThemeSections.theme_id, centralThemes.id))
     .where(whereClause);
   const total = Number(countResult?.total || 0);
 
@@ -154,14 +156,15 @@ export async function getAllSections(req: Request, res: Response) {
     .select({
       id: centralSections.id,
       name: centralSections.name,
-      theme_id: centralSections.theme_id,
+      theme_id: centralThemeSections.theme_id,
       theme_name: centralThemes.name,
       status: centralSections.status,
       createdAt: centralSections.createdAt,
       updatedAt: centralSections.updatedAt,
     })
     .from(centralSections)
-    .innerJoin(centralThemes, eq(centralSections.theme_id, centralThemes.id))
+    .innerJoin(centralThemeSections, eq(centralSections.id, centralThemeSections.section_id))
+    .innerJoin(centralThemes, eq(centralThemeSections.theme_id, centralThemes.id))
     .where(whereClause)
     .orderBy(asc(centralSections.createdAt))
     .limit(limit)

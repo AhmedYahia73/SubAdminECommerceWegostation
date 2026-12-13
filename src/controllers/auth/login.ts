@@ -248,6 +248,7 @@ async function handleForgotPassword(
     to: account.email,
     userName: account.name,
     code,
+    db,
   });
 
   return {

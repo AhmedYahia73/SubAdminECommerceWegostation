@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const trackingPixels_1 = require("../../controllers/sub_admin/trackingPixels");
+const catchAsync_1 = require("../../utils/catchAsync");
+const validation_1 = require("../../middlewares/validation");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const trackingPixels_2 = require("../../validators/sub_admin/trackingPixels");
+const router = (0, express_1.Router)();
+router.get("/", (0, checkpermission_1.checkPermission)("settings", "view"), (0, catchAsync_1.catchAsync)(trackingPixels_1.getTiktokPixel));
+router.post("/", (0, checkpermission_1.checkPermission)("settings", "edit"), (0, validation_1.validate)(trackingPixels_2.upsertTiktokPixelSchema), (0, catchAsync_1.catchAsync)(trackingPixels_1.upsertTiktokPixel));
+router.put("/", (0, checkpermission_1.checkPermission)("settings", "edit"), (0, validation_1.validate)(trackingPixels_2.upsertTiktokPixelSchema), (0, catchAsync_1.catchAsync)(trackingPixels_1.upsertTiktokPixel));
+exports.default = router;

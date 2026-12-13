@@ -7,6 +7,7 @@ exports.migrateAllTenants = migrateAllTenants;
 exports.renameTenantSchema = renameTenantSchema;
 exports.deleteTenantSchema = deleteTenantSchema;
 const db_1 = require("../models/db");
+const defaultColorSeedService_1 = require("./defaultColorSeedService");
 /**
  * Canonical Table Definitions for All 21 Tenant Tables.
  * This is the SINGLE SOURCE OF TRUTH for both:
@@ -446,6 +447,7 @@ exports.TENANT_TABLE_DEFINITIONS = [
         columns: [
             { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
             { name: "name", definition: "JSON NOT NULL" },
+            { name: "value", definition: "VARCHAR(255) NULL" },
             { name: "attribute_id", definition: "CHAR(36) NOT NULL" },
             { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
             { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
@@ -454,6 +456,7 @@ exports.TENANT_TABLE_DEFINITIONS = [
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`value\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`name\` JSON NOT NULL,
+        \`value\` VARCHAR(255) NULL,
         \`attribute_id\` CHAR(36) NOT NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -806,6 +809,7 @@ exports.TENANT_TABLE_DEFINITIONS = [
         columns: [
             { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
             { name: "name", definition: "VARCHAR(255) NOT NULL UNIQUE" },
+            { name: "theme_name", definition: "VARCHAR(255) NOT NULL" },
             { name: "type", definition: "VARCHAR(100) NULL" },
             { name: "order", definition: "INT NOT NULL DEFAULT 1" },
             { name: "settings", definition: "LONGTEXT NULL" },
@@ -818,6 +822,7 @@ exports.TENANT_TABLE_DEFINITIONS = [
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`sections\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`name\` VARCHAR(255) NOT NULL UNIQUE,
+        \`theme_name\` VARCHAR(255) NOT NULL,
         \`type\` VARCHAR(100) NULL,
         \`order\` INT NOT NULL DEFAULT 1,
         \`settings\` LONGTEXT NULL,
@@ -1275,6 +1280,176 @@ exports.TENANT_TABLE_DEFINITIONS = [
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
     },
+    // 44. Section Themes (section_themes)
+    {
+        name: "section_themes",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "name", definition: "VARCHAR(255) NOT NULL" },
+            { name: "section_id", definition: "CHAR(36) NOT NULL" },
+            { name: "data", definition: "JSON NULL" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`section_themes\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL,
+        \`section_id\` CHAR(36) NOT NULL,
+        \`data\` JSON NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_st_section_${db}\` FOREIGN KEY (\`section_id\`) REFERENCES \`${db}\`.\`sections\`(\`id\`) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    // 45. Cash (cash)
+    {
+        name: "cash",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "name", definition: "VARCHAR(255) NOT NULL" },
+            { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+            { name: "logo", definition: "VARCHAR(500) NULL" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`cash\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
+        \`logo\` VARCHAR(500) NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    // 46. Refunds (refunds)
+    {
+        name: "refunds",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "order_id", definition: "CHAR(36) NOT NULL" },
+            { name: "customer_id", definition: "CHAR(36) NULL" },
+            { name: "is_guest", definition: "BOOLEAN NOT NULL DEFAULT 0" },
+            { name: "final_price", definition: "DECIMAL(10, 2) NOT NULL DEFAULT 0.00" },
+            { name: "reject_reason", definition: "TEXT NULL" },
+            { name: "reasons", definition: "TEXT NULL" },
+            { name: "status", definition: "ENUM('pending', 'approve', 'reject') NOT NULL DEFAULT 'pending'" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`refunds\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`order_id\` CHAR(36) NOT NULL,
+        \`customer_id\` CHAR(36) NULL,
+        \`is_guest\` BOOLEAN NOT NULL DEFAULT 0,
+        \`final_price\` DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+        \`reject_reason\` TEXT NULL,
+        \`reasons\` TEXT NULL,
+        \`status\` ENUM('pending', 'approve', 'reject') NOT NULL DEFAULT 'pending',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_refunds_order_${db}\` FOREIGN KEY (\`order_id\`) REFERENCES \`${db}\`.\`orders\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_refunds_customer_${db}\` FOREIGN KEY (\`customer_id\`) REFERENCES \`${db}\`.\`customer\` (\`id\`) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    // 47. Refund Products (refund_products)
+    {
+        name: "refund_products",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "refund_id", definition: "CHAR(36) NOT NULL" },
+            { name: "product_id", definition: "CHAR(36) NULL" },
+            { name: "bundle_id", definition: "CHAR(36) NULL" },
+            { name: "values_ids", definition: "JSON NOT NULL" },
+            { name: "quantity", definition: "INT NOT NULL DEFAULT 1" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`refund_products\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`refund_id\` CHAR(36) NOT NULL,
+        \`product_id\` CHAR(36) NULL,
+        \`bundle_id\` CHAR(36) NULL,
+        \`values_ids\` JSON NOT NULL,
+        \`quantity\` INT NOT NULL DEFAULT 1,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT \`fk_rp_refund_${db}\` FOREIGN KEY (\`refund_id\`) REFERENCES \`${db}\`.\`refunds\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_rp_product_${db}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\` (\`id\`) ON DELETE CASCADE,
+        CONSTRAINT \`fk_rp_bundle_${db}\` FOREIGN KEY (\`bundle_id\`) REFERENCES \`${db}\`.\`bundles\` (\`id\`) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    // 48. Facebook Pixels (facebook_pixels)
+    {
+        name: "facebook_pixels",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "pixel_id", definition: "VARCHAR(255) NOT NULL" },
+            { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`facebook_pixels\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`pixel_id\` VARCHAR(255) NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    // 49. TikTok Pixels (tiktok_pixels)
+    {
+        name: "tiktok_pixels",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "pixel_id", definition: "VARCHAR(255) NOT NULL" },
+            { name: "access_token", definition: "VARCHAR(500) NULL" },
+            { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 1" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`tiktok_pixels\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`pixel_id\` VARCHAR(255) NOT NULL,
+        \`access_token\` VARCHAR(500) NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 1,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    // 50. Google Analytics (google_analytics)
+    {
+        name: "google_analytics",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "tracking_id", definition: "VARCHAR(255) NOT NULL" },
+            { name: "analytics_property_id", definition: "VARCHAR(255) NOT NULL" },
+            { name: "status", definition: "BOOLEAN NOT NULL DEFAULT 0" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`google_analytics\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`tracking_id\` VARCHAR(255) NOT NULL,
+        \`analytics_property_id\` VARCHAR(255) NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT 0,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
 ];
 /**
  * 1. Create a new MySQL tenant database/schema and generate all 21 tables inside it.
@@ -1302,6 +1477,8 @@ async function createTenantSchema(subdomain) {
       INSERT INTO \`${subdomain}\`.\`role\` (\`id\`, \`name\`)
       VALUES (UUID(), 'admin');
     `);
+        // Default "Color" attribute and its color values
+        await (0, defaultColorSeedService_1.ensureDefaultColorAttribute)(connection, subdomain);
         await connection.query("SET FOREIGN_KEY_CHECKS = 1;");
     }
     catch (error) {
@@ -1483,6 +1660,8 @@ async function migrateTenantSchema(subdomain) {
         VALUES (UUID(), 'admin');
       `);
         }
+        // Ensure default "Color" attribute and its values exist for existing tenants
+        await (0, defaultColorSeedService_1.ensureDefaultColorAttribute)(connection, subdomain);
         await connection.query("SET FOREIGN_KEY_CHECKS = 1;");
     }
     catch (error) {

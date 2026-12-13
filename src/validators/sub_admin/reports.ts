@@ -61,3 +61,20 @@ export const getSalesReportQuerySchema = z.object({
     to: dateStringSchema.optional(),
   }),
 });
+
+export const getProductStockReportQuerySchema = z.object({
+  query: z.object({
+    lang: requiredLangSchema,
+    category_id: z.string().uuid("Invalid category_id").optional(),
+    product_id: z.string().uuid("Invalid product_id").optional(),
+    page: z.string().regex(/^\d+$/).optional(),
+    limit: z.string().regex(/^\d+$/).optional(),
+  }),
+});
+
+export const getProductStockListsQuerySchema = z.object({
+  query: z.object({
+    lang: requiredLangSchema,
+    category_id: z.string().uuid("Invalid category_id").optional(),
+  }),
+});

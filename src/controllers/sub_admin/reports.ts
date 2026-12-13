@@ -6,6 +6,8 @@ import {
   orders,
   paymentMethods,
   products,
+  productValues,
+  refunds,
   values,
 } from "../../models/schema";
 import { BadRequest, NotFound } from "../../Errors";
@@ -28,7 +30,10 @@ function parseDateBound(raw: string, bound: "start" | "end"): Date {
   return parsed;
 }
 
-function resolveOptionalDateConditions(req: Request): SQL[] {
+function resolveOptionalDateConditions(
+  req: Request,
+  dateColumn: typeof orders.createdAt | typeof refunds.createdAt = orders.createdAt
+): SQL[] {
   const rawFrom = typeof req.query.from === "string" ? req.query.from.trim() : "";
   const rawTo = typeof req.query.to === "string" ? req.query.to.trim() : "";
 
@@ -41,10 +46,10 @@ function resolveOptionalDateConditions(req: Request): SQL[] {
 
   const conditions: SQL[] = [];
   if (fromDate) {
-    conditions.push(gte(orders.createdAt, fromDate));
+    conditions.push(gte(dateColumn, fromDate));
   }
   if (toDate) {
-    conditions.push(lte(orders.createdAt, toDate));
+    conditions.push(lte(dateColumn, toDate));
   }
   return conditions;
 }
@@ -273,50 +278,73 @@ export async function getPaymentMethodSalesReport(req: Request, res: Response) {
     .where(and(...conditions))
     .groupBy(orders.payment_method_id, paymentMethods.name, orders.payment_method);
 
-  const totalsByMethodName = new Map<string, number>();
+  const totalsByMethodKey = new Map<
+    string,
+    { payment_method_name: string; total: number }
+  >();
 
   for (const row of rows) {
-    const methodName =
+    const rawName =
       row.payment_method_id && row.pm_name
         ? getLocalizedText(row.pm_name, lang)
         : row.payment_method;
 
+    const displayName = (rawName || "").trim();
+    if (!displayName) continue;
+
+    const normalizedKey = displayName.toLowerCase();
     const amount = Number(row.sum_final_price || 0);
-    totalsByMethodName.set(
-      methodName,
-      (totalsByMethodName.get(methodName) || 0) + amount
-    );
+    const existing = totalsByMethodKey.get(normalizedKey);
+
+    if (existing) {
+      existing.total += amount;
+    } else {
+      totalsByMethodKey.set(normalizedKey, {
+        payment_method_name: displayName,
+        total: amount,
+      });
+    }
   }
 
-  const paymentMethodSales = Array.from(totalsByMethodName.entries())
-    .map(([payment_method_name, total]) => ({
-      payment_method_name,
-      sum_final_price: Number(total.toFixed(2)),
+  const paymentMethodSales = Array.from(totalsByMethodKey.values())
+    .map((entry) => ({
+      payment_method_name: entry.payment_method_name,
+      sum_final_price: Number(entry.total.toFixed(2)),
     }))
     .sort((a, b) => b.sum_final_price - a.sum_final_price);
 
   return SuccessResponse(res, { payment_method_sales: paymentMethodSales });
 }
 
-// 5. Overall sales summary report (sum price, discount, tax, shiping_price, final_price)
+// 5. Overall sales summary report (sum price, discount, tax, shiping_price, final_price, total_refund)
 export async function getSalesReport(req: Request, res: Response) {
   const db = req.db;
 
-  const conditions: SQL[] = [
+  const orderConditions: SQL[] = [
     notInArray(orders.status, [...EXCLUDED_ORDER_STATUSES]),
-    ...resolveOptionalDateConditions(req),
+    ...resolveOptionalDateConditions(req, orders.createdAt),
   ];
 
-  const [row] = await db
-    .select({
-      sum_price: sql<string>`COALESCE(SUM(${orders.price}), 0)`,
-      sum_discount: sql<string>`COALESCE(SUM(${orders.discount}), 0)`,
-      sum_tax: sql<string>`COALESCE(SUM(${orders.tax}), 0)`,
-      sum_shiping_price: sql<string>`COALESCE(SUM(${orders.shiping_price}), 0)`,
-      sum_final_price: sql<string>`COALESCE(SUM(${orders.final_price}), 0)`,
-    })
-    .from(orders)
-    .where(and(...conditions));
+  const refundConditions: SQL[] = resolveOptionalDateConditions(req, refunds.createdAt);
+
+  const [[row], [refundRow]] = await Promise.all([
+    db
+      .select({
+        sum_price: sql<string>`COALESCE(SUM(${orders.price}), 0)`,
+        sum_discount: sql<string>`COALESCE(SUM(${orders.discount}), 0)`,
+        sum_tax: sql<string>`COALESCE(SUM(${orders.tax}), 0)`,
+        sum_shiping_price: sql<string>`COALESCE(SUM(${orders.shiping_price}), 0)`,
+        sum_final_price: sql<string>`COALESCE(SUM(${orders.final_price}), 0)`,
+      })
+      .from(orders)
+      .where(and(...orderConditions)),
+    db
+      .select({
+        total_refund: sql<string>`COALESCE(SUM(${refunds.final_price}), 0)`,
+      })
+      .from(refunds)
+      .where(refundConditions.length > 0 ? and(...refundConditions) : undefined),
+  ]);
 
   return SuccessResponse(res, {
     sales: {
@@ -325,6 +353,178 @@ export async function getSalesReport(req: Request, res: Response) {
       sum_tax: Number(Number(row?.sum_tax || 0).toFixed(2)),
       sum_shiping_price: Number(Number(row?.sum_shiping_price || 0).toFixed(2)),
       sum_final_price: Number(Number(row?.sum_final_price || 0).toFixed(2)),
+      total_refund: Number(Number(refundRow?.total_refund || 0).toFixed(2)),
     },
+  });
+}
+
+// 6. Product stock report (from low to high; uses product_values.quantity when variants exist, else products.stock)
+export async function getProductStockReport(req: Request, res: Response) {
+  const db = req.db;
+  const lang = String(req.query.lang).trim();
+  const categoryId =
+    typeof req.query.category_id === "string" ? req.query.category_id.trim() : "";
+  const productId =
+    typeof req.query.product_id === "string" ? req.query.product_id.trim() : "";
+  const { page, limit, offset } = getPaginationParams(req);
+
+  const conditions: SQL[] = [];
+  if (categoryId) {
+    conditions.push(eq(products.category_id, categoryId));
+  }
+  if (productId) {
+    conditions.push(eq(products.id, productId));
+  }
+
+  const productRows = await db
+    .select({
+      id: products.id,
+      name: products.name,
+      stock: products.stock,
+    })
+    .from(products)
+    .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+  if (productRows.length === 0) {
+    return SuccessResponse(res, {
+      products_stock: [],
+      pagination: buildPaginationMeta(0, page, limit),
+    });
+  }
+
+  const productIds = productRows.map((p) => p.id);
+  const variantRows = await db
+    .select({
+      id: productValues.id,
+      product_id: productValues.product_id,
+      value_ids: productValues.value_ids,
+      quantity: productValues.quantity,
+    })
+    .from(productValues)
+    .where(inArray(productValues.product_id, productIds));
+
+  const variantsByProduct = new Map<string, typeof variantRows>();
+  for (const variant of variantRows) {
+    const list = variantsByProduct.get(variant.product_id) ?? [];
+    list.push(variant);
+    variantsByProduct.set(variant.product_id, list);
+  }
+
+  type StockEntry = {
+    id: string;
+    product_id: string;
+    rawProductName: unknown;
+    valueIds: string[];
+    stock: number;
+  };
+
+  const entries: StockEntry[] = [];
+  for (const product of productRows) {
+    const productVariants = variantsByProduct.get(product.id);
+    if (productVariants && productVariants.length > 0) {
+      for (const variant of productVariants) {
+        const parsed = parseJsonIfNeeded(variant.value_ids);
+        const valueIds = Array.isArray(parsed) ? parsed.map(String) : [];
+        entries.push({
+          id: variant.id,
+          product_id: product.id,
+          rawProductName: product.name,
+          valueIds,
+          stock: Number(variant.quantity || 0),
+        });
+      }
+    } else {
+      entries.push({
+        id: product.id,
+        product_id: product.id,
+        rawProductName: product.name,
+        valueIds: [],
+        stock: Number(product.stock || 0),
+      });
+    }
+  }
+
+  entries.sort((a, b) => a.stock - b.stock);
+
+  const total = entries.length;
+  const pagedEntries = entries.slice(offset, offset + limit);
+
+  const pagedValueIdSet = new Set<string>();
+  for (const entry of pagedEntries) {
+    for (const vid of entry.valueIds) {
+      pagedValueIdSet.add(vid);
+    }
+  }
+
+  const valueNameMap = new Map<string, string>();
+  const allValueIds = Array.from(pagedValueIdSet);
+  if (allValueIds.length > 0) {
+    const valueRows = await db
+      .select({
+        id: values.id,
+        name: values.name,
+      })
+      .from(values)
+      .where(inArray(values.id, allValueIds));
+
+    for (const valRow of valueRows) {
+      valueNameMap.set(valRow.id, getLocalizedText(valRow.name, lang));
+    }
+  }
+
+  const productsStock = pagedEntries.map((entry) => {
+    const productName = getLocalizedText(entry.rawProductName, lang);
+    const valueNames = entry.valueIds
+      .map((vid) => valueNameMap.get(vid) ?? "")
+      .filter((valName) => valName.length > 0);
+    const name =
+      valueNames.length > 0 ? `${productName} - ${valueNames.join(" - ")}` : productName;
+
+    return {
+      id: entry.id,
+      product_id: entry.product_id,
+      name,
+      stock: entry.stock,
+    };
+  });
+
+  return SuccessResponse(res, {
+    products_stock: productsStock,
+    pagination: buildPaginationMeta(total, page, limit),
+  });
+}
+
+// 7. Lists for product stock report filters (localized categories & products)
+export async function getProductStockLists(req: Request, res: Response) {
+  const db = req.db;
+  const lang = String(req.query.lang).trim();
+  const categoryId =
+    typeof req.query.category_id === "string" ? req.query.category_id.trim() : "";
+
+  const [categoryRows, productRows] = await Promise.all([
+    db
+      .select({
+        id: categories.id,
+        name: categories.name,
+      })
+      .from(categories),
+    db
+      .select({
+        id: products.id,
+        name: products.name,
+      })
+      .from(products)
+      .where(categoryId ? eq(products.category_id, categoryId) : undefined),
+  ]);
+
+  return SuccessResponse(res, {
+    categories: categoryRows.map((row) => ({
+      id: row.id,
+      name: getLocalizedText(row.name, lang),
+    })),
+    products: productRows.map((row) => ({
+      id: row.id,
+      name: getLocalizedText(row.name, lang),
+    })),
   });
 }

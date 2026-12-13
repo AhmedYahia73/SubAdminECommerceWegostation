@@ -185,8 +185,8 @@ export async function checkout(req: Request, res: Response) {
         floor: string;
         address: string;
         street: string;
-        lat: number;
-        lng: number;
+        lat?: number | null;
+        lng?: number | null;
         additional_data?: string | null;
       } | null;
       customer_name?: string | null;
@@ -257,8 +257,8 @@ export async function checkout(req: Request, res: Response) {
       address: string;
       street: string;
       additional_data: string | null;
-      lat: string;
-      lng: string;
+      lat: string | null;
+      lng: string | null;
     } | null = null;
     const isGuest = !owner.isAuthenticated;
 
@@ -357,8 +357,8 @@ export async function checkout(req: Request, res: Response) {
         address: address.address,
         street: address.street,
         additional_data: address.additional_data ?? null,
-        lat: String(address.lat),
-        lng: String(address.lng),
+        lat: address.lat !== undefined && address.lat !== null ? String(address.lat) : null,
+        lng: address.lng !== undefined && address.lng !== null ? String(address.lng) : null,
       };
 
       resolvedAddressId = newAddressId;

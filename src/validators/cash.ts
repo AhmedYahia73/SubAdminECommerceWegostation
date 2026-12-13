@@ -20,12 +20,36 @@ const optionalLogoField = z.preprocess(
   z.string().min(1).optional()
 );
 
-export const createCashSchema = z.object({
-  body: z.object({
-    name: z
+const multilingualNameSchema = z.preprocess(
+  (val) => {
+    if (typeof val === "string") {
+      const trimmed = val.trim();
+      if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+        try {
+          return JSON.parse(trimmed);
+        } catch {
+          return val;
+        }
+      }
+    }
+    return val;
+  },
+  z.union([
+    z
       .string({ required_error: "Cash name is required" })
       .trim()
-      .min(1, "Cash name cannot be empty"),
+      .min(1, "Cash name cannot be empty")
+      .transform((val) => ({ en: val, ar: val })),
+    z.record(z.string(), z.string()).refine(
+      (obj) => Object.keys(obj).length > 0 && Object.values(obj).some((v) => v.trim().length > 0),
+      { message: "At least one language is required for cash name" }
+    ),
+  ])
+);
+
+export const createCashSchema = z.object({
+  body: z.object({
+    name: multilingualNameSchema,
     status: booleanField,
     logo: optionalLogoField,
   }),
@@ -33,11 +57,7 @@ export const createCashSchema = z.object({
 
 export const updateCashSchema = z.object({
   body: z.object({
-    name: z
-      .string()
-      .trim()
-      .min(1, "Cash name cannot be empty")
-      .optional(),
+    name: multilingualNameSchema.optional(),
     status: booleanField,
     logo: optionalLogoField,
   }),

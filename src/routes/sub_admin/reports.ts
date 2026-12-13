@@ -1,6 +1,8 @@
 import { Router } from "express";
 import {
   getPaymentMethodSalesReport,
+  getProductStockLists,
+  getProductStockReport,
   getReportCategoriesSelection,
   getSalesProductReport,
   getSalesProductVariantsReport,
@@ -11,6 +13,8 @@ import { validate } from "../../middlewares/validation";
 import { checkPermission } from "../../middlewares/checkpermission";
 import {
   getPaymentMethodSalesReportQuerySchema,
+  getProductStockListsQuerySchema,
+  getProductStockReportQuerySchema,
   getReportCategoriesSelectionQuerySchema,
   getSalesProductReportQuerySchema,
   getSalesProductVariantsReportQuerySchema,
@@ -52,6 +56,20 @@ router.get(
   checkPermission("reports", "view"),
   validate(getSalesReportQuerySchema),
   catchAsync(getSalesReport)
+);
+
+router.get(
+  "/product_stock",
+  checkPermission("reports", "view"),
+  validate(getProductStockReportQuerySchema),
+  catchAsync(getProductStockReport)
+);
+
+router.get(
+  "/product_stock/lists",
+  checkPermission("reports", "view"),
+  validate(getProductStockListsQuerySchema),
+  catchAsync(getProductStockLists)
 );
 
 export default router;

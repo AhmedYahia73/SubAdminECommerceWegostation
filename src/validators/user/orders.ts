@@ -26,7 +26,10 @@ export const userOrdersQuerySchema = z.object({
 
 export const userOrderByIdSchema = z.object({
   params: z.object({
-    id: z.string({ required_error: "Order ID is required" }).uuid("Invalid order ID"),
+    id: z
+      .string({ required_error: "Order number or ID is required" })
+      .trim()
+      .min(1, "Order number or ID is required"),
   }),
   query: z.object({
     lang: z.string().trim().min(1).optional(),
