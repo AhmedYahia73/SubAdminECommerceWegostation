@@ -21,6 +21,8 @@ export async function getUserSettings(req: Request, res: Response) {
       address: settings.address,
       review_active: settings.review_active,
       currency: settings.currency,
+      primaryColor: settings.primaryColor,
+      secondaryColor: settings.secondaryColor,
     })
     .from(settings)
     .limit(1);

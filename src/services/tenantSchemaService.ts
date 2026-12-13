@@ -1210,6 +1210,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       { name: "review_active", definition: "BOOLEAN NOT NULL DEFAULT FALSE" },
       { name: "api_key", definition: "VARCHAR(128) NULL" },
       { name: "currency", definition: "VARCHAR(20) NOT NULL DEFAULT 'EGP'" },
+      { name: "primary_color", definition: "VARCHAR(50) NOT NULL DEFAULT ''" },
+      { name: "secondary_color", definition: "VARCHAR(50) NULL" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
     ],
@@ -1228,6 +1230,8 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
         \`review_active\` BOOLEAN NOT NULL DEFAULT FALSE,
         \`api_key\` VARCHAR(128) NULL,
         \`currency\` VARCHAR(20) NOT NULL DEFAULT 'EGP',
+        \`primary_color\` VARCHAR(50) NOT NULL DEFAULT '',
+        \`secondary_color\` VARCHAR(50) NULL,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

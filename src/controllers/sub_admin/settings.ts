@@ -92,6 +92,8 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     address,
     review_active,
     currency,
+    primaryColor,
+    secondaryColor,
   } = req.body as {
     whatsapp?: string | null;
     instagram?: string | null;
@@ -104,6 +106,8 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     address?: string | null;
     review_active?: boolean;
     currency?: string | null;
+    primaryColor: string;
+    secondaryColor?: string | null;
   };
 
   const existing = await db.select().from(settings).limit(1);
@@ -121,6 +125,10 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     if (address !== undefined) updateData.address = normalizeNullableString(address);
     if (review_active !== undefined) updateData.review_active = Boolean(review_active);
     if (currency !== undefined) updateData.currency = normalizeCurrency(currency);
+    if (primaryColor !== undefined) updateData.primaryColor = String(primaryColor).trim();
+    if (secondaryColor !== undefined) {
+      updateData.secondaryColor = normalizeNullableString(secondaryColor);
+    }
 
     if (req.file) {
       const uploadedUrl = await updateImage(req, req.file, "uploads", existing[0].logo);
@@ -174,6 +182,8 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     review_active: review_active !== undefined ? Boolean(review_active) : false,
     api_key: generateSettingsApiKey(),
     currency: normalizeCurrency(currency),
+    primaryColor: String(primaryColor).trim(),
+    secondaryColor: normalizeNullableString(secondaryColor),
   });
 
   const [created] = await db.select().from(settings).limit(1);

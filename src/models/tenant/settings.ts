@@ -17,6 +17,8 @@ export const settings = mysqlTable("settings", {
   review_active: boolean("review_active").default(false).notNull(),
   api_key: varchar("api_key", { length: 128 }),
   currency: varchar("currency", { length: 20 }).default("EGP").notNull(),
+  primaryColor: varchar("primary_color", { length: 50 }).notNull(),
+  secondaryColor: varchar("secondary_color", { length: 50 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });
