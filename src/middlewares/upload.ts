@@ -224,3 +224,31 @@ export function uploadAnyImages(req: Request, res: Response, next: NextFunction)
     parseFormDataJson(req, res, next);
   });
 }
+
+const excelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5MB limit for Excel imports
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ext === ".xlsx") {
+      cb(null, true);
+    } else {
+      cb(new BadRequest("Only .xlsx Excel files are allowed"));
+    }
+  },
+});
+
+/**
+ * Middleware for single .xlsx Excel file upload in memory (req.file.buffer).
+ */
+export function uploadExcelFile(fieldName: string = "file") {
+  const multerMiddleware = excelUpload.single(fieldName);
+  return (req: Request, res: Response, next: NextFunction) => {
+    multerMiddleware(req, res, (err: any) => {
+      if (err) return next(err);
+      next();
+    });
+  };
+}

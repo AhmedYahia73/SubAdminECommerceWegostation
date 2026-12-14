@@ -30,6 +30,10 @@ import {
   deleteProductsWithDependencies,
   shouldDeleteChildren,
 } from "../../services/cascadeDeleteService";
+import {
+  generateProductImportTemplateBuffer,
+  importProductsFromExcel,
+} from "../../services/productImportService";
 
 function normalizeRecommendedIds(recommProductsIds: unknown): string[] {
   const parsed = parseJsonIfNeeded(recommProductsIds);
@@ -925,4 +929,48 @@ export async function generateProductSku(req: Request, res: Response) {
   }
 
   return SuccessResponse(res, { sku }, 200);
+}
+
+// 8. Download Excel Import Template (populated with live tenant Lookups)
+export async function downloadProductImportTemplate(req: Request, res: Response) {
+  const db = req.db;
+  const lang = req.query.lang as string | undefined;
+  const buffer = await generateProductImportTemplateBuffer(db, lang);
+
+  res.setHeader(
+    "Content-Type",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  );
+  res.setHeader(
+    "Content-Disposition",
+    'attachment; filename="products-import-template.xlsx"'
+  );
+  return res.status(200).send(buffer);
+}
+
+// 9. Bulk Import Products from Excel (.xlsx)
+export async function importProductsExcel(req: Request, res: Response) {
+  const db = req.db;
+  if (!req.file || !req.file.buffer) {
+    throw new BadRequest("Excel file (.xlsx) is required in 'file' field");
+  }
+
+  const rawMode = String(req.query.mode || req.body?.mode || "commit").toLowerCase();
+  const mode = rawMode === "validate" ? "validate" : "commit";
+
+  const result = await importProductsFromExcel(db, req.file.buffer, mode);
+
+  if (!result.valid && mode === "commit") {
+    return res.status(400).json({
+      success: false,
+      message: "Import failed due to validation errors. Nothing was saved.",
+      data: result,
+    });
+  }
+
+  return SuccessResponse(
+    res,
+    result,
+    mode === "commit" ? 201 : 200
+  );
 }

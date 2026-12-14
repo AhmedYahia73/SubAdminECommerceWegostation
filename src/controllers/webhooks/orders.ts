@@ -131,12 +131,16 @@ export async function webhookConfirmOrder(req: Request, res: Response) {
   const orderId = resolveWebhookOrderId(req);
 
   const [existing] = await db
-    .select({ id: orders.id })
+    .select({ id: orders.id, status: orders.status })
     .from(orders)
     .where(eq(orders.id, orderId))
     .limit(1);
 
   if (!existing) throw new NotFound("Order not found");
+
+  if (existing.status !== "pending") {
+    throw new BadRequest("Only pending orders can be changed to confirmed");
+  }
 
   await db
     .update(orders)
@@ -163,12 +167,16 @@ export async function webhookRejectOrder(req: Request, res: Response) {
       : "Canceled by customer via WhatsApp";
 
   const [existing] = await db
-    .select({ id: orders.id })
+    .select({ id: orders.id, status: orders.status })
     .from(orders)
     .where(eq(orders.id, orderId))
     .limit(1);
 
   if (!existing) throw new NotFound("Order not found");
+
+  if (existing.status !== "pending") {
+    throw new BadRequest("Only pending orders can be changed to confirmed");
+  }
 
   await db
     .update(orders)
@@ -196,12 +204,16 @@ export async function webhookEditOrder(req: Request, res: Response) {
     : [];
 
   const [order] = await db
-    .select({ id: orders.id, shiping_price: orders.shiping_price })
+    .select({ id: orders.id, status: orders.status, shiping_price: orders.shiping_price })
     .from(orders)
     .where(eq(orders.id, orderId))
     .limit(1);
 
   if (!order) throw new NotFound("Order not found");
+
+  if (order.status !== "pending") {
+    throw new BadRequest("Only pending orders can be edited");
+  }
 
   const currentItems = await db
     .select()

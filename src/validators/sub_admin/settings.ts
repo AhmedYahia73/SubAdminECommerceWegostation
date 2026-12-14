@@ -13,5 +13,7 @@ export const upsertSettingsSchema = z.object({
     address: z.string().trim().optional().nullable(),
     review_active: z.boolean().optional(),
     currency: z.string().trim().max(20).optional().nullable(),
+    primaryColor: z.string().trim().min(1, "primaryColor is required").max(50),
+    secondaryColor: z.string().trim().max(50).optional().nullable(),
   }),
 });

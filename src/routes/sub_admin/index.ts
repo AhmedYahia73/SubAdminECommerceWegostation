@@ -50,6 +50,7 @@ import facebookPixelsRouter from "./facebookPixels";
 import tiktokPixelsRouter from "./tiktokPixels";
 import googleAnalyticsRouter from "./googleAnalytics";
 import smtpRouter from "./smtp";
+import metaAdsRouter from "./metaAds";
 import uploadRouter from "../upload";
 
 const router = Router();
@@ -107,6 +108,7 @@ router.use("/facebook_pixels", facebookPixelsRouter);
 router.use("/tiktok_pixels", tiktokPixelsRouter);
 router.use("/google_analytics", googleAnalyticsRouter);
 router.use("/smtp", smtpRouter);
+router.use("/meta_ads", metaAdsRouter);
 router.use("/upload", uploadRouter);
 
 export default router;

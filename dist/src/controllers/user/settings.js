@@ -21,6 +21,8 @@ async function getUserSettings(req, res) {
         address: schema_1.settings.address,
         review_active: schema_1.settings.review_active,
         currency: schema_1.settings.currency,
+        primaryColor: schema_1.settings.primaryColor,
+        secondaryColor: schema_1.settings.secondaryColor,
     })
         .from(schema_1.settings)
         .limit(1);

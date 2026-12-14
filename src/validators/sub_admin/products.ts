@@ -163,3 +163,9 @@ export const productCategoryIdParamSchema = z.object({
     category_id: z.string({ required_error: "Category ID is required" }).uuid("Invalid category ID"),
   }),
 });
+
+export const importProductsSchema = z.object({
+  query: z.object({
+    mode: z.enum(["validate", "commit"]).optional(),
+  }),
+});

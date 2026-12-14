@@ -10,6 +10,8 @@ exports.updateProduct = updateProduct;
 exports.deleteProduct = deleteProduct;
 exports.bulkDeleteProducts = bulkDeleteProducts;
 exports.generateProductSku = generateProductSku;
+exports.downloadProductImportTemplate = downloadProductImportTemplate;
+exports.importProductsExcel = importProductsExcel;
 const schema_1 = require("../../models/schema");
 const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
@@ -20,6 +22,7 @@ const pagination_1 = require("../../utils/pagination");
 const pricing_1 = require("../../utils/pricing");
 const crypto_1 = require("crypto");
 const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
+const productImportService_1 = require("../../services/productImportService");
 function normalizeRecommendedIds(recommProductsIds) {
     const parsed = (0, localization_1.parseJsonIfNeeded)(recommProductsIds);
     if (!Array.isArray(parsed))
@@ -758,4 +761,31 @@ async function generateProductSku(req, res) {
         sku = `${Date.now()}${(0, crypto_1.randomInt)(100, 1000)}`;
     }
     return (0, response_1.SuccessResponse)(res, { sku }, 200);
+}
+// 8. Download Excel Import Template (populated with live tenant Lookups)
+async function downloadProductImportTemplate(req, res) {
+    const db = req.db;
+    const lang = req.query.lang;
+    const buffer = await (0, productImportService_1.generateProductImportTemplateBuffer)(db, lang);
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="products-import-template.xlsx"');
+    return res.status(200).send(buffer);
+}
+// 9. Bulk Import Products from Excel (.xlsx)
+async function importProductsExcel(req, res) {
+    const db = req.db;
+    if (!req.file || !req.file.buffer) {
+        throw new Errors_1.BadRequest("Excel file (.xlsx) is required in 'file' field");
+    }
+    const rawMode = String(req.query.mode || req.body?.mode || "commit").toLowerCase();
+    const mode = rawMode === "validate" ? "validate" : "commit";
+    const result = await (0, productImportService_1.importProductsFromExcel)(db, req.file.buffer, mode);
+    if (!result.valid && mode === "commit") {
+        return res.status(400).json({
+            success: false,
+            message: "Import failed due to validation errors. Nothing was saved.",
+            data: result,
+        });
+    }
+    return (0, response_1.SuccessResponse)(res, result, mode === "commit" ? 201 : 200);
 }

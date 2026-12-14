@@ -8,6 +8,7 @@ import {
   updateAdmin,
   deleteAdmin,
   bulkDeleteAdmins,
+  getAdminQr,
   loginTenantAdmin,
   adminForgotPassword,
   adminVerifyResetCode,
@@ -15,7 +16,7 @@ import {
 } from "../../controllers/sub_admin/admins";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
-import { checkPermission } from "../../middlewares/checkpermission";
+import { checkOnlyAdmin, checkPermission } from "../../middlewares/checkpermission";
 import {
   forgotPasswordRateLimiter,
   verifyCodeRateLimiter,
@@ -60,6 +61,7 @@ router.post("/bulk-delete", checkPermission("admins", "delete"), validate(bulkDe
 router.delete("/bulk", checkPermission("admins", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteAdmins));
 
 // Query operations
+router.get("/qr", checkOnlyAdmin(), catchAsync(getAdminQr));
 router.get("/", checkPermission("admins", "view"), catchAsync(getAllAdmins));
 router.get("/lists", checkPermission("admins", ["view", "add", "edit"]), catchAsync(getAdminsLists));
 router.get("/select", checkPermission("admins", ["view", "add", "edit"]), catchAsync(getAdminsSelection));

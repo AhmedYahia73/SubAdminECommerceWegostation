@@ -1,9 +1,14 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getCustomerOrders = getCustomerOrders;
 exports.trackOrder = trackOrder;
 exports.getCustomerOrderById = getCustomerOrderById;
 exports.rateCustomerOrder = rateCustomerOrder;
+exports.updateCustomerOrder = updateCustomerOrder;
+const promises_1 = __importDefault(require("fs/promises"));
 const drizzle_orm_1 = require("drizzle-orm");
 const schema_1 = require("../../models/schema");
 const Errors_1 = require("../../Errors");
@@ -11,6 +16,11 @@ const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
 const pricing_1 = require("../../utils/pricing");
+const cartSyncService_1 = require("../../services/cartSyncService");
+const bundleOrderService_1 = require("../../services/bundleOrderService");
+const orderConfirmationService_1 = require("../../services/orderConfirmationService");
+const paymentGatewayService_1 = require("../../services/paymentGatewayService");
+const handleImages_1 = require("../../utils/handleImages");
 function resolveReceiptLink(req, receipt) {
     if (!receipt)
         return null;
@@ -275,14 +285,19 @@ async function trackOrder(req, res) {
         },
     }, 200);
 }
-/**
- * Fetch a single order by order_number (or UUID ID) for the authenticated customer with address + map link and products/attributes.
- */
-async function getCustomerOrderById(req, res) {
-    const db = req.db;
-    const customerId = req.user.id;
-    const identifier = String(req.params.id || "").trim();
-    const lang = (0, localization_1.extractLang)(req);
+function hasShippingValue(shiping) {
+    if (shiping === undefined || shiping === null || shiping === false || shiping === 0) {
+        return false;
+    }
+    const normalized = String(shiping).trim().toLowerCase();
+    return normalized !== "" && normalized !== "false" && normalized !== "0";
+}
+async function cleanupUploadedFile(req) {
+    if (req.file?.path) {
+        await promises_1.default.unlink(req.file.path).catch(() => undefined);
+    }
+}
+async function fetchCustomerOrderDetails(req, db, customerId, identifier, lang) {
     const [row] = await db
         .select({
         id: schema_1.orders.id,
@@ -335,56 +350,65 @@ async function getCustomerOrderById(req, res) {
     if (!row)
         throw new Errors_1.NotFound("Order not found");
     const formattedProducts = await fetchFormattedOrderProducts(db, row.id, lang);
-    return (0, response_1.SuccessResponse)(res, {
-        order: {
-            id: row.id,
-            order_number: row.order_number,
-            price: Number(row.price),
-            discount: Number(row.discount),
-            tax: Number(row.tax),
-            final_price: Number(row.final_price),
-            shiping_price: Number(row.shiping_price),
-            payment_method: row.payment_method,
-            transaction_id: row.transaction_id ?? null,
-            payment_method_details: row.payment_method_id
-                ? {
-                    id: row.payment_method_id,
-                    name: (0, localization_1.getLocalizedText)(row.payment_method_name, lang),
-                }
+    return {
+        id: row.id,
+        order_number: row.order_number,
+        price: Number(row.price),
+        discount: Number(row.discount),
+        tax: Number(row.tax),
+        final_price: Number(row.final_price),
+        shiping_price: Number(row.shiping_price),
+        payment_method: row.payment_method,
+        transaction_id: row.transaction_id ?? null,
+        payment_method_details: row.payment_method_id
+            ? {
+                id: row.payment_method_id,
+                name: (0, localization_1.getLocalizedText)(row.payment_method_name, lang),
+            }
+            : null,
+        receipt: resolveReceiptLink(req, row.receipt),
+        customer_id: row.customer_id ?? null,
+        customer_name: row.is_guest ? row.order_customer_name : row.customer_name ?? null,
+        customer_phone: row.is_guest ? row.order_customer_phone : row.customer_phone ?? null,
+        address: {
+            city: row.city_id
+                ? { id: row.city_id, name: (0, localization_1.getLocalizedText)(row.city_name, lang) }
                 : null,
-            receipt: resolveReceiptLink(req, row.receipt),
-            customer_id: row.customer_id ?? null,
-            customer_name: row.is_guest ? row.order_customer_name : row.customer_name ?? null,
-            customer_phone: row.is_guest ? row.order_customer_phone : row.customer_phone ?? null,
-            address: {
-                city: row.city_id
-                    ? { id: row.city_id, name: (0, localization_1.getLocalizedText)(row.city_name, lang) }
-                    : null,
-                zone: row.zone_id
-                    ? { id: row.zone_id, name: (0, localization_1.getLocalizedText)(row.zone_name, lang) }
-                    : null,
-                building_num: row.building_num,
-                floor: row.floor,
-                address: row.address_text,
-                street: row.street,
-                lat: row.lat,
-                lng: row.lng,
-                additional_data: row.additional_data,
-                map_url: (0, localization_1.getGoogleMapsUrl)(row.lat, row.lng),
-            },
-            status: row.status,
-            reject_reason: row.reject_reason ?? null,
-            is_guest: row.is_guest,
-            shiping: row.shiping,
-            shiping_status: row.shiping_status ?? null,
-            shipping_tracking_number: row.shipping_tracking_number ?? null,
-            rate: row.rate !== null ? Number(row.rate) : null,
-            comment: row.comment ?? null,
-            createdAt: row.createdAt,
-            updatedAt: row.updatedAt,
-            products: formattedProducts,
+            zone: row.zone_id
+                ? { id: row.zone_id, name: (0, localization_1.getLocalizedText)(row.zone_name, lang) }
+                : null,
+            building_num: row.building_num,
+            floor: row.floor,
+            address: row.address_text,
+            street: row.street,
+            lat: row.lat,
+            lng: row.lng,
+            additional_data: row.additional_data,
+            map_url: (0, localization_1.getGoogleMapsUrl)(row.lat, row.lng),
         },
-    }, 200);
+        status: row.status,
+        reject_reason: row.reject_reason ?? null,
+        is_guest: row.is_guest,
+        shiping: row.shiping,
+        shiping_status: row.shiping_status ?? null,
+        shipping_tracking_number: row.shipping_tracking_number ?? null,
+        rate: row.rate !== null ? Number(row.rate) : null,
+        comment: row.comment ?? null,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        products: formattedProducts,
+    };
+}
+/**
+ * Fetch a single order by order_number (or UUID ID) for the authenticated customer with address + map link and products/attributes.
+ */
+async function getCustomerOrderById(req, res) {
+    const db = req.db;
+    const customerId = req.user.id;
+    const identifier = String(req.params.id || "").trim();
+    const lang = (0, localization_1.extractLang)(req);
+    const order = await fetchCustomerOrderDetails(req, db, customerId, identifier, lang);
+    return (0, response_1.SuccessResponse)(res, { order }, 200);
 }
 /**
  * Rate and optionally comment on a delivered order belonging to the authenticated customer.
@@ -424,4 +448,336 @@ async function rateCustomerOrder(req, res) {
             comment: nextComment ?? null,
         },
     }, 200);
+}
+/**
+ * Edit an order belonging to the authenticated customer while its status is still "pending".
+ * Preserves stock accounting, live pricing/taxes/discounts/tiers, shipping & totals, and sends a real-time admin notification.
+ */
+async function updateCustomerOrder(req, res) {
+    const db = req.db;
+    const customerId = req.user.id;
+    const identifier = String(req.params.id || "").trim();
+    const lang = (0, localization_1.extractLang)(req);
+    try {
+        const { status, reject_reason, items, address_id, payment_method, payment_method_id, receipt, shiping, shiping_price, } = req.body;
+        const hasOtherUpdates = items !== undefined ||
+            address_id !== undefined ||
+            payment_method !== undefined ||
+            payment_method_id !== undefined ||
+            receipt !== undefined ||
+            shiping !== undefined ||
+            shiping_price !== undefined ||
+            Boolean(req.file);
+        const hasAnyUpdate = status !== undefined || hasOtherUpdates;
+        if (!hasAnyUpdate) {
+            throw new Errors_1.BadRequest("At least one field must be provided to update the order");
+        }
+        const [existingOrder] = await db
+            .select()
+            .from(schema_1.orders)
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(schema_1.orders.order_number, identifier), (0, drizzle_orm_1.eq)(schema_1.orders.id, identifier)), (0, drizzle_orm_1.eq)(schema_1.orders.customer_id, customerId), (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild")))
+            .limit(1);
+        if (!existingOrder) {
+            throw new Errors_1.NotFound("Order not found");
+        }
+        if (existingOrder.status !== "pending") {
+            throw new Errors_1.BadRequest("Only pending orders can be edited or canceled");
+        }
+        if (existingOrder.transaction_id || (0, paymentGatewayService_1.resolveGatewayName)(existingOrder.payment_method)) {
+            throw new Errors_1.BadRequest("Orders paid via an online payment gateway cannot be edited");
+        }
+        // Handle customer cancellation of a pending order (restores stock + notifies admin)
+        if (status === "canceled") {
+            if (hasOtherUpdates) {
+                throw new Errors_1.BadRequest("Cannot modify order fields while canceling the order");
+            }
+            const trimmedReason = typeof reject_reason === "string" ? reject_reason.trim() : "";
+            const resolvedRejectReason = trimmedReason || null;
+            await db.transaction(async (tx) => {
+                const txDb = tx;
+                const existingItems = await txDb
+                    .select({
+                    product_id: schema_1.orderItems.product_id,
+                    bundle_id: schema_1.orderItems.bundle_id,
+                    value_ids: schema_1.orderItems.value_ids,
+                    quantity: schema_1.orderItems.quantity,
+                })
+                    .from(schema_1.orderItems)
+                    .where((0, drizzle_orm_1.eq)(schema_1.orderItems.order_id, existingOrder.id));
+                await (0, bundleOrderService_1.restoreStockForOrderItems)(txDb, existingItems);
+                await txDb
+                    .update(schema_1.orders)
+                    .set({
+                    status: "canceled",
+                    reject_reason: resolvedRejectReason,
+                })
+                    .where((0, drizzle_orm_1.eq)(schema_1.orders.id, existingOrder.id));
+            });
+            const [canceledOrderRow] = await db
+                .select()
+                .from(schema_1.orders)
+                .where((0, drizzle_orm_1.eq)(schema_1.orders.id, existingOrder.id))
+                .limit(1);
+            const [customerRow] = await db
+                .select({ name: schema_1.customers.name })
+                .from(schema_1.customers)
+                .where((0, drizzle_orm_1.eq)(schema_1.customers.id, customerId))
+                .limit(1);
+            if (canceledOrderRow) {
+                await (0, orderConfirmationService_1.notifyOrderUpdated)({
+                    db,
+                    subdomain: req.subdomain,
+                    order: canceledOrderRow,
+                    customerName: customerRow?.name || existingOrder.customer_name || "Customer",
+                    action: "canceled",
+                });
+            }
+            const canceledOrder = await fetchCustomerOrderDetails(req, db, customerId, existingOrder.id, lang);
+            return (0, response_1.SuccessResponse)(res, {
+                message: "Order canceled successfully",
+                order: canceledOrder,
+            }, 200);
+        }
+        // 1. Resolve address_id if updated
+        let resolvedAddressId = existingOrder.address_id;
+        if (address_id !== undefined) {
+            const [addr] = await db
+                .select({ id: schema_1.addresses.id })
+                .from(schema_1.addresses)
+                .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.addresses.id, address_id), (0, drizzle_orm_1.eq)(schema_1.addresses.customer_id, customerId)))
+                .limit(1);
+            if (!addr) {
+                throw new Errors_1.NotFound("Address not found");
+            }
+            resolvedAddressId = addr.id;
+        }
+        // 2. Resolve shipping & shiping_price
+        let resolvedShipping = existingOrder.shiping;
+        let resolvedShippingPrice = (0, pricing_1.round2)(Number(existingOrder.shiping_price) || 0);
+        if (shiping !== undefined) {
+            if (hasShippingValue(shiping)) {
+                resolvedShipping = typeof shiping === "boolean" ? "true" : String(shiping).trim();
+                if (shiping_price !== undefined && shiping_price !== null) {
+                    resolvedShippingPrice = (0, pricing_1.round2)(Number(shiping_price));
+                }
+                else if (shiping_price === null || !hasShippingValue(existingOrder.shiping)) {
+                    throw new Errors_1.BadRequest("shiping_price is required when shiping has a value");
+                }
+            }
+            else {
+                resolvedShipping = null;
+                resolvedShippingPrice = 0;
+            }
+        }
+        else if (shiping_price !== undefined) {
+            if (!hasShippingValue(existingOrder.shiping)) {
+                throw new Errors_1.BadRequest("shiping must be enabled to set shiping_price");
+            }
+            if (shiping_price === null) {
+                throw new Errors_1.BadRequest("shiping_price cannot be null while shiping is enabled");
+            }
+            resolvedShippingPrice = (0, pricing_1.round2)(Number(shiping_price));
+        }
+        // 3. Resolve payment_method, payment_method_id & receipt
+        let resolvedPaymentMethod = existingOrder.payment_method;
+        if (payment_method !== undefined) {
+            const trimmedPm = payment_method.trim();
+            if ((0, paymentGatewayService_1.resolveGatewayName)(trimmedPm)) {
+                throw new Errors_1.BadRequest("Cannot switch to an online payment gateway while editing an order");
+            }
+            resolvedPaymentMethod = trimmedPm;
+        }
+        let resolvedPaymentMethodId = existingOrder.payment_method_id;
+        if (payment_method_id !== undefined) {
+            resolvedPaymentMethodId = payment_method_id ? payment_method_id.trim() : null;
+        }
+        if (resolvedPaymentMethodId) {
+            const [pm] = await db
+                .select({ id: schema_1.paymentMethods.id })
+                .from(schema_1.paymentMethods)
+                .where((0, drizzle_orm_1.eq)(schema_1.paymentMethods.id, resolvedPaymentMethodId))
+                .limit(1);
+            if (!pm) {
+                throw new Errors_1.NotFound("Payment method not found");
+            }
+        }
+        let resolvedReceipt = existingOrder.receipt;
+        if (req.file) {
+            resolvedReceipt = await (0, handleImages_1.updateImage)(req, req.file, "uploads", existingOrder.receipt);
+        }
+        else if (receipt !== undefined) {
+            if (receipt && receipt.trim()) {
+                resolvedReceipt = await (0, handleImages_1.updateImage)(req, receipt.trim(), "uploads", existingOrder.receipt);
+            }
+            else {
+                if (existingOrder.receipt) {
+                    await (0, handleImages_1.deleteImage)(existingOrder.receipt);
+                }
+                resolvedReceipt = null;
+            }
+        }
+        else if (payment_method_id === null && existingOrder.receipt) {
+            await (0, handleImages_1.deleteImage)(existingOrder.receipt);
+            resolvedReceipt = null;
+        }
+        if (resolvedPaymentMethodId && !resolvedReceipt) {
+            throw new Errors_1.BadRequest("receipt file is required when payment_method_id is provided");
+        }
+        // 4. Recalculate items & stock inside a transaction so stock is never double-deducted or corrupted
+        await db.transaction(async (tx) => {
+            const txDb = tx;
+            let totalPrice = (0, pricing_1.round2)(Number(existingOrder.price) || 0);
+            let totalDiscount = (0, pricing_1.round2)(Number(existingOrder.discount) || 0);
+            let totalTax = (0, pricing_1.round2)(Number(existingOrder.tax) || 0);
+            let itemsFinalPrice = 0;
+            if (items !== undefined) {
+                const existingItems = await txDb
+                    .select({
+                    id: schema_1.orderItems.id,
+                    product_id: schema_1.orderItems.product_id,
+                    bundle_id: schema_1.orderItems.bundle_id,
+                    value_ids: schema_1.orderItems.value_ids,
+                    quantity: schema_1.orderItems.quantity,
+                })
+                    .from(schema_1.orderItems)
+                    .where((0, drizzle_orm_1.eq)(schema_1.orderItems.order_id, existingOrder.id));
+                // Restore previously deducted stock before validating & pricing the new items
+                await (0, bundleOrderService_1.restoreStockForOrderItems)(txDb, existingItems);
+                const preparedItems = [];
+                const stockDeductions = [];
+                for (const item of items) {
+                    if (item.bundle_id) {
+                        const bundlePricing = await (0, bundleOrderService_1.validateAndPriceBundleOrder)(txDb, item.bundle_id, item.quantity, lang);
+                        preparedItems.push({
+                            product_id: null,
+                            bundle_id: item.bundle_id,
+                            value_ids: [],
+                            quantity: item.quantity,
+                            price: bundlePricing.price,
+                            discount: bundlePricing.discount,
+                            tax: bundlePricing.tax,
+                            final_price: bundlePricing.final_price,
+                        });
+                        stockDeductions.push(...bundlePricing.deductions);
+                        continue;
+                    }
+                    if (!item.product_id) {
+                        throw new Errors_1.BadRequest("Provide either product_id or bundle_id for each item");
+                    }
+                    const totals = await (0, cartSyncService_1.computeOrderProductTotals)(txDb, item.product_id, item.value_ids ?? [], item.quantity, lang);
+                    const [productRow] = await txDb
+                        .select({ id: schema_1.products.id, related_stock: schema_1.products.related_stock })
+                        .from(schema_1.products)
+                        .where((0, drizzle_orm_1.eq)(schema_1.products.id, item.product_id))
+                        .limit(1);
+                    if (!productRow) {
+                        throw new Errors_1.NotFound("Product not found");
+                    }
+                    if (productRow.related_stock) {
+                        let variantId = null;
+                        if (totals.normalizedValueIds.length > 0) {
+                            const variant = await (0, pricing_1.findMatchingVariant)(txDb, item.product_id, totals.normalizedValueIds);
+                            if (!variant)
+                                throw new Errors_1.NotFound("Product variant not found");
+                            variantId = variant.id;
+                        }
+                        stockDeductions.push({
+                            productId: productRow.id,
+                            variantId,
+                            quantity: item.quantity,
+                        });
+                    }
+                    preparedItems.push({
+                        product_id: item.product_id,
+                        bundle_id: null,
+                        value_ids: totals.normalizedValueIds,
+                        quantity: item.quantity,
+                        price: totals.price,
+                        discount: totals.discount,
+                        tax: totals.tax,
+                        final_price: totals.final_price,
+                    });
+                }
+                // Verify aggregated stock across all lines (handles duplicate lines & bundle+standalone overlap)
+                await (0, bundleOrderService_1.assertAggregatedStock)(txDb, stockDeductions, lang);
+                await txDb.delete(schema_1.orderItems).where((0, drizzle_orm_1.eq)(schema_1.orderItems.order_id, existingOrder.id));
+                let sumPrice = 0;
+                let sumDiscount = 0;
+                let sumTax = 0;
+                let sumFinal = 0;
+                for (const prepared of preparedItems) {
+                    await txDb.insert(schema_1.orderItems).values({
+                        order_id: existingOrder.id,
+                        product_id: prepared.product_id,
+                        bundle_id: prepared.bundle_id,
+                        value_ids: prepared.value_ids,
+                        quantity: prepared.quantity,
+                        price: prepared.price,
+                        discount: prepared.discount,
+                        tax: prepared.tax,
+                        final_price: prepared.final_price,
+                    });
+                    sumPrice += Number(prepared.price) || 0;
+                    sumDiscount += Number(prepared.discount) || 0;
+                    sumTax += Number(prepared.tax) || 0;
+                    sumFinal += Number(prepared.final_price) || 0;
+                }
+                await (0, bundleOrderService_1.applyStockDeductions)(txDb, stockDeductions);
+                totalPrice = (0, pricing_1.round2)(sumPrice);
+                totalDiscount = (0, pricing_1.round2)(sumDiscount);
+                totalTax = (0, pricing_1.round2)(sumTax);
+                itemsFinalPrice = (0, pricing_1.round2)(sumFinal);
+            }
+            else {
+                const currentItems = await txDb
+                    .select({ final_price: schema_1.orderItems.final_price })
+                    .from(schema_1.orderItems)
+                    .where((0, drizzle_orm_1.eq)(schema_1.orderItems.order_id, existingOrder.id));
+                itemsFinalPrice = (0, pricing_1.round2)(currentItems.reduce((sum, i) => sum + (Number(i.final_price) || 0), 0));
+            }
+            const totalFinalPrice = (0, pricing_1.round2)(itemsFinalPrice + resolvedShippingPrice);
+            await txDb
+                .update(schema_1.orders)
+                .set({
+                address_id: resolvedAddressId,
+                payment_method: resolvedPaymentMethod,
+                payment_method_id: resolvedPaymentMethodId,
+                receipt: resolvedReceipt,
+                shiping: resolvedShipping,
+                shiping_price: resolvedShippingPrice.toFixed(2),
+                price: totalPrice.toFixed(2),
+                discount: totalDiscount.toFixed(2),
+                tax: totalTax.toFixed(2),
+                final_price: totalFinalPrice.toFixed(2),
+            })
+                .where((0, drizzle_orm_1.eq)(schema_1.orders.id, existingOrder.id));
+        });
+        const [updatedOrderRow] = await db
+            .select()
+            .from(schema_1.orders)
+            .where((0, drizzle_orm_1.eq)(schema_1.orders.id, existingOrder.id))
+            .limit(1);
+        const [customerRow] = await db
+            .select({ name: schema_1.customers.name })
+            .from(schema_1.customers)
+            .where((0, drizzle_orm_1.eq)(schema_1.customers.id, customerId))
+            .limit(1);
+        if (updatedOrderRow) {
+            await (0, orderConfirmationService_1.notifyOrderUpdated)({
+                db,
+                subdomain: req.subdomain,
+                order: updatedOrderRow,
+                customerName: customerRow?.name || existingOrder.customer_name || "Customer",
+            });
+        }
+        const updatedOrder = await fetchCustomerOrderDetails(req, db, customerId, existingOrder.id, lang);
+        return (0, response_1.SuccessResponse)(res, {
+            message: "Order updated successfully",
+            order: updatedOrder,
+        }, 200);
+    }
+    catch (error) {
+        await cleanupUploadedFile(req);
+        throw error;
+    }
 }

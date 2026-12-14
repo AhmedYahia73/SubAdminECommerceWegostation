@@ -17,13 +17,28 @@ const localization_1 = require("../../utils/localization");
 const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
 async function getAllZones(req, res) {
     const db = req.db;
+    const lang = (0, localization_1.extractLang)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
     const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.zones);
     const total = Number(countResult?.total || 0);
-    const list = await db.select().from(schema_1.zones).limit(limit).offset(offset);
+    const list = await db
+        .select({
+        id: schema_1.zones.id,
+        name: schema_1.zones.name,
+        city_id: schema_1.zones.city_id,
+        city_name: schema_1.cities.name,
+        status: schema_1.zones.status,
+        createdAt: schema_1.zones.createdAt,
+        updatedAt: schema_1.zones.updatedAt,
+    })
+        .from(schema_1.zones)
+        .leftJoin(schema_1.cities, (0, drizzle_orm_1.eq)(schema_1.zones.city_id, schema_1.cities.id))
+        .limit(limit)
+        .offset(offset);
     const formatted = list.map((item) => ({
         ...item,
         name: (0, localization_1.parseJsonIfNeeded)(item.name),
+        city_name: (0, localization_1.getLocalizedText)(item.city_name, lang),
     }));
     return (0, response_1.SuccessResponse)(res, {
         zones: formatted,
@@ -32,6 +47,7 @@ async function getAllZones(req, res) {
 }
 async function getZoneLists(req, res) {
     const db = req.db;
+    const lang = (0, localization_1.extractLang)(req);
     const citiesRaw = await db
         .select({
         id: schema_1.cities.id,
@@ -41,7 +57,7 @@ async function getZoneLists(req, res) {
         .where((0, drizzle_orm_1.eq)(schema_1.cities.status, true));
     const citiesList = citiesRaw.map((c) => ({
         id: c.id,
-        name: (0, localization_1.getSelectionName)(c.name),
+        name: (0, localization_1.getLocalizedText)(c.name, lang),
     }));
     return (0, response_1.SuccessResponse)(res, { cities: citiesList }, 200);
 }

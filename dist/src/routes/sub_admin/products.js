@@ -20,6 +20,8 @@ router.get("/lists", (0, checkpermission_1.checkPermission)("products", ["view",
 router.get("/lists/categories/:category_id", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, validation_1.validate)(products_2.productCategoryIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getProductCategoryChildren));
 router.get("/select", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.getProductsSelection));
 router.get("/generate-sku", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.generateProductSku));
+router.get("/import/template", (0, checkpermission_1.checkPermission)("products", ["view", "add"]), (0, catchAsync_1.catchAsync)(products_1.downloadProductImportTemplate));
+router.post("/import", (0, checkpermission_1.checkPermission)("products", "add"), (0, upload_1.uploadExcelFile)("file"), (0, validation_1.validate)(products_2.importProductsSchema), (0, catchAsync_1.catchAsync)(products_1.importProductsExcel));
 router.get("/:id", (0, checkpermission_1.checkPermission)("products", "view"), (0, validation_1.validate)(products_2.productIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getProductById));
 router.post("/", (0, checkpermission_1.checkPermission)("products", "add"), productUpload, (0, validation_1.validate)(products_2.createProductSchema), (0, catchAsync_1.catchAsync)(products_1.createProduct));
 router.put("/:id", (0, checkpermission_1.checkPermission)("products", "edit"), productUpload, (0, validation_1.validate)(products_2.updateProductSchema), (0, catchAsync_1.catchAsync)(products_1.updateProduct));

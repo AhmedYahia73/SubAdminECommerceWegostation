@@ -54,3 +54,4 @@ export * from "./smtp";
 export * from "./measurementPoints";
 export * from "./sizeCharts";
 export * from "./sizeChartCombinations";
+export * from "./metaAds";

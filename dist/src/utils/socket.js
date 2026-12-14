@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.getTenantAdminRoom = getTenantAdminRoom;
 exports.initSocket = initSocket;
 exports.emitNewOrder = emitNewOrder;
+exports.emitOrderUpdated = emitOrderUpdated;
 exports.emitNewNotification = emitNewNotification;
 const tenantDb_1 = require("../models/tenantDb");
 let ioInstance = null;
@@ -88,6 +89,11 @@ function emitNewOrder(subdomain, order) {
     if (!ioInstance || !subdomain)
         return;
     ioInstance.to(getTenantAdminRoom(subdomain)).emit("new_order", order);
+}
+function emitOrderUpdated(subdomain, order) {
+    if (!ioInstance || !subdomain)
+        return;
+    ioInstance.to(getTenantAdminRoom(subdomain)).emit("order_updated", order);
 }
 function emitNewNotification(subdomain, notification) {
     if (!ioInstance || !subdomain)

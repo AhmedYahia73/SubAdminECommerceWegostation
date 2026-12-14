@@ -4,7 +4,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
-import { getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
+import { extractLang, getLocalizedText, getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
 import {
   deleteZonesWithDependencies,
   shouldDeleteChildren,
@@ -12,15 +12,31 @@ import {
 
 export async function getAllZones(req: Request, res: Response) {
   const db = req.db;
+  const lang = extractLang(req);
   const { page, limit, offset } = getPaginationParams(req);
 
   const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(zones);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(zones).limit(limit).offset(offset);
+  const list = await db
+    .select({
+      id: zones.id,
+      name: zones.name,
+      city_id: zones.city_id,
+      city_name: cities.name,
+      status: zones.status,
+      createdAt: zones.createdAt,
+      updatedAt: zones.updatedAt,
+    })
+    .from(zones)
+    .leftJoin(cities, eq(zones.city_id, cities.id))
+    .limit(limit)
+    .offset(offset);
+
   const formatted = list.map((item) => ({
     ...item,
     name: parseJsonIfNeeded(item.name),
+    city_name: getLocalizedText(item.city_name, lang),
   }));
 
   return SuccessResponse(
@@ -35,6 +51,7 @@ export async function getAllZones(req: Request, res: Response) {
 
 export async function getZoneLists(req: Request, res: Response) {
   const db = req.db;
+  const lang = extractLang(req);
 
   const citiesRaw = await db
     .select({
@@ -46,7 +63,7 @@ export async function getZoneLists(req: Request, res: Response) {
 
   const citiesList = citiesRaw.map((c) => ({
     id: c.id,
-    name: getSelectionName(c.name),
+    name: getLocalizedText(c.name, lang),
   }));
 
   return SuccessResponse(res, { cities: citiesList }, 200);

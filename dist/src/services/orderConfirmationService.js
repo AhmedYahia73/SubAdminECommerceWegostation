@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sendOrderToMetaWebhook = sendOrderToMetaWebhook;
 exports.notifyOrderConfirmed = notifyOrderConfirmed;
+exports.notifyOrderUpdated = notifyOrderUpdated;
 exports.finalizeConfirmedGatewayOrder = finalizeConfirmedGatewayOrder;
 exports.incrementProductSellerCountForOrder = incrementProductSellerCountForOrder;
 const crypto_1 = require("crypto");
@@ -127,6 +128,55 @@ async function notifyOrderConfirmed(params) {
         order,
         customerName,
         customerPhone,
+    });
+}
+/**
+ * Inserts an admin notification and emits real-time socket events when a customer updates or cancels a pending order.
+ */
+async function notifyOrderUpdated(params) {
+    const { db, subdomain, order, customerName, action = "updated" } = params;
+    const finalPrice = Number(order.final_price) || 0;
+    const notificationId = (0, crypto_1.randomUUID)();
+    const orderNumberLabel = order.order_number ?? order.id;
+    const notificationBody = action === "canceled"
+        ? `Customer ${customerName} canceled pending order (#${orderNumberLabel}) totaling ${finalPrice.toFixed(2)}.`
+        : `Customer ${customerName} updated pending order (#${orderNumberLabel}) totaling ${finalPrice.toFixed(2)}.`;
+    await db.insert(schema_1.notifications).values({
+        id: notificationId,
+        body: notificationBody,
+        is_read: false,
+    });
+    const [createdNotification] = await db
+        .select()
+        .from(schema_1.notifications)
+        .where((0, drizzle_orm_1.eq)(schema_1.notifications.id, notificationId))
+        .limit(1);
+    (0, socket_1.emitOrderUpdated)(subdomain, {
+        id: order.id,
+        order_number: order.order_number ?? null,
+        price: Number(order.price) || 0,
+        discount: Number(order.discount) || 0,
+        tax: Number(order.tax) || 0,
+        final_price: finalPrice,
+        shiping_price: Number(order.shiping_price) || 0,
+        payment_method: order.payment_method,
+        payment_method_id: order.payment_method_id,
+        transaction_id: order.transaction_id,
+        receipt: order.receipt,
+        customer_name: customerName,
+        status: order.status,
+        reject_reason: order.reject_reason ?? null,
+        is_guest: order.is_guest,
+        shiping: order.shiping,
+        shiping_status: order.shiping_status ?? null,
+        shipping_tracking_number: order.shipping_tracking_number ?? null,
+        updatedAt: order.updatedAt || new Date(),
+    });
+    (0, socket_1.emitNewNotification)(subdomain, {
+        id: notificationId,
+        body: notificationBody,
+        is_read: false,
+        createdAt: createdNotification?.createdAt || new Date(),
     });
 }
 /**

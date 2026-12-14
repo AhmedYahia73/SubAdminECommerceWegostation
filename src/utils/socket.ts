@@ -92,6 +92,11 @@ export function emitNewOrder(subdomain: string, order: Record<string, unknown>):
   ioInstance.to(getTenantAdminRoom(subdomain)).emit("new_order", order);
 }
 
+export function emitOrderUpdated(subdomain: string, order: Record<string, unknown>): void {
+  if (!ioInstance || !subdomain) return;
+  ioInstance.to(getTenantAdminRoom(subdomain)).emit("order_updated", order);
+}
+
 export function emitNewNotification(
   subdomain: string,
   notification: Record<string, unknown>

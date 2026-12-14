@@ -12,9 +12,11 @@ exports.createAdmin = createAdmin;
 exports.updateAdmin = updateAdmin;
 exports.deleteAdmin = deleteAdmin;
 exports.bulkDeleteAdmins = bulkDeleteAdmins;
+exports.getAdminQr = getAdminQr;
 const schema_1 = require("../../models/schema");
 const drizzle_orm_1 = require("drizzle-orm");
 const bcrypt_1 = __importDefault(require("bcrypt"));
+const qrcode_1 = __importDefault(require("qrcode"));
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const pagination_1 = require("../../utils/pagination");
@@ -215,7 +217,20 @@ async function bulkDeleteAdmins(req, res) {
         deletedCount: existing.length,
     }, 200);
 }
-// 9. Admin Login (verifies email or phone, password, and status = true strictly against admin table)
+// 9. Get Tenant Base URL as QR Code (Base64 PNG Data URL)
+async function getAdminQr(req, res) {
+    const subdomain = req.subdomain;
+    if (!subdomain) {
+        throw new Errors_1.NotFound("Subdomain not found");
+    }
+    const baseUrl = `https://${subdomain}.wegostores.com`;
+    const qrCode = await qrcode_1.default.toDataURL(baseUrl);
+    return (0, response_1.SuccessResponse)(res, {
+        base_url: baseUrl,
+        qr_code: qrCode,
+    }, 200);
+}
+// 10. Admin Login (verifies email or phone, password, and status = true strictly against admin table)
 var login_1 = require("../auth/login");
 Object.defineProperty(exports, "loginTenantAdmin", { enumerable: true, get: function () { return login_1.loginTenantAdmin; } });
 Object.defineProperty(exports, "adminForgotPassword", { enumerable: true, get: function () { return login_1.adminForgotPassword; } });

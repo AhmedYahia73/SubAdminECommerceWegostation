@@ -19,6 +19,7 @@ router.post("/reset-password", (0, validation_1.validate)(auth_1.resetPasswordSc
 router.post("/bulk-delete", (0, checkpermission_1.checkPermission)("admins", "delete"), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(admins_1.bulkDeleteAdmins));
 router.delete("/bulk", (0, checkpermission_1.checkPermission)("admins", "delete"), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(admins_1.bulkDeleteAdmins));
 // Query operations
+router.get("/qr", (0, checkpermission_1.checkOnlyAdmin)(), (0, catchAsync_1.catchAsync)(admins_1.getAdminQr));
 router.get("/", (0, checkpermission_1.checkPermission)("admins", "view"), (0, catchAsync_1.catchAsync)(admins_1.getAllAdmins));
 router.get("/lists", (0, checkpermission_1.checkPermission)("admins", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(admins_1.getAdminsLists));
 router.get("/select", (0, checkpermission_1.checkPermission)("admins", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(admins_1.getAdminsSelection));

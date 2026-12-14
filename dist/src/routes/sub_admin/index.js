@@ -54,6 +54,7 @@ const facebookPixels_1 = __importDefault(require("./facebookPixels"));
 const tiktokPixels_1 = __importDefault(require("./tiktokPixels"));
 const googleAnalytics_1 = __importDefault(require("./googleAnalytics"));
 const smtp_1 = __importDefault(require("./smtp"));
+const metaAds_1 = __importDefault(require("./metaAds"));
 const upload_1 = __importDefault(require("../upload"));
 const router = (0, express_1.Router)();
 // 1. Resolve tenant wildcard schema based on subdomain for all sub_admin endpoints
@@ -108,5 +109,6 @@ router.use("/facebook_pixels", facebookPixels_1.default);
 router.use("/tiktok_pixels", tiktokPixels_1.default);
 router.use("/google_analytics", googleAnalytics_1.default);
 router.use("/smtp", smtp_1.default);
+router.use("/meta_ads", metaAds_1.default);
 router.use("/upload", upload_1.default);
 exports.default = router;
