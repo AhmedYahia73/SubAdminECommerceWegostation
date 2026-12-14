@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getSalesReportQuerySchema = exports.getPaymentMethodSalesReportQuerySchema = exports.getSalesProductVariantsReportQuerySchema = exports.getReportCategoriesSelectionQuerySchema = exports.getSalesProductReportQuerySchema = void 0;
+exports.getProductStockListsQuerySchema = exports.getProductStockReportQuerySchema = exports.getSalesReportQuerySchema = exports.getPaymentMethodSalesReportQuerySchema = exports.getSalesProductVariantsReportQuerySchema = exports.getReportCategoriesSelectionQuerySchema = exports.getSalesProductReportQuerySchema = void 0;
 const zod_1 = __importDefault(require("zod"));
 const dateStringSchema = zod_1.default
     .string()
@@ -57,5 +57,20 @@ exports.getSalesReportQuerySchema = zod_1.default.object({
         lang: zod_1.default.string().trim().min(1).optional(),
         from: dateStringSchema.optional(),
         to: dateStringSchema.optional(),
+    }),
+});
+exports.getProductStockReportQuerySchema = zod_1.default.object({
+    query: zod_1.default.object({
+        lang: requiredLangSchema,
+        category_id: zod_1.default.string().uuid("Invalid category_id").optional(),
+        product_id: zod_1.default.string().uuid("Invalid product_id").optional(),
+        page: zod_1.default.string().regex(/^\d+$/).optional(),
+        limit: zod_1.default.string().regex(/^\d+$/).optional(),
+    }),
+});
+exports.getProductStockListsQuerySchema = zod_1.default.object({
+    query: zod_1.default.object({
+        lang: requiredLangSchema,
+        category_id: zod_1.default.string().uuid("Invalid category_id").optional(),
     }),
 });

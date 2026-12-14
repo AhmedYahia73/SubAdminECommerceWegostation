@@ -59,11 +59,17 @@ const priceTiersArraySchema = zod_1.default
     .refine((tiers) => !hasDuplicateTierQuantities(tiers), {
     message: "Duplicate quantity found in price_tiers",
 });
+const valueIdItemSchema = zod_1.default.union([
+    zod_1.default.string().min(1, "Value ID cannot be empty"),
+    zod_1.default.object({ id: zod_1.default.string().min(1, "Value ID cannot be empty") }).passthrough(),
+]);
 exports.variantItemSchema = zod_1.default.object({
     id: zod_1.default.string().uuid().optional(),
-    value_ids: zod_1.default.array(zod_1.default.string()).min(1, "At least one value ID is required"),
+    value_ids: zod_1.default.array(valueIdItemSchema).min(1, "At least one value ID is required"),
     sku: zod_1.default.string().optional().nullable(),
-    quantity: zod_1.default.number().int().default(1),
+    quantity: zod_1.default
+        .preprocess((val) => (typeof val === "string" && val.trim() !== "" ? Number(val) : val), zod_1.default.number().int())
+        .default(1),
     price: zod_1.default.union([zod_1.default.number(), zod_1.default.string().regex(/^\d+(\.\d{1,2})?$/)]).default(0),
     image: zod_1.default.string().optional().nullable(),
     price_tiers: priceTiersArraySchema,
@@ -78,8 +84,10 @@ exports.createProductSchema = zod_1.default.object({
         discount_id: zod_1.default.string().uuid("Invalid discount ID").optional().nullable(),
         flash_discount_id: zod_1.default.string().uuid("Invalid flash discount ID").optional().nullable(),
         tax_id: zod_1.default.string().uuid("Invalid tax ID").optional().nullable(),
+        custom_label_id: zod_1.default.string().uuid("Invalid custom label ID").optional().nullable(),
         warrantly_id: zod_1.default.string().uuid("Invalid warranty ID").optional().nullable(),
         warrantly_note: zod_1.default.string().optional().nullable(),
+        size_chart_id: zod_1.default.string().uuid("Invalid size chart ID").optional().nullable(),
         today_deal: booleanSchema.optional(),
         free_shipping: booleanSchema.optional(),
         shipping_days: common_1.optionalIntSchema,
@@ -110,8 +118,10 @@ exports.updateProductSchema = zod_1.default.object({
         discount_id: zod_1.default.string().uuid("Invalid discount ID").optional().nullable(),
         flash_discount_id: zod_1.default.string().uuid("Invalid flash discount ID").optional().nullable(),
         tax_id: zod_1.default.string().uuid("Invalid tax ID").optional().nullable(),
+        custom_label_id: zod_1.default.string().uuid("Invalid custom label ID").optional().nullable(),
         warrantly_id: zod_1.default.string().uuid("Invalid warranty ID").optional().nullable(),
         warrantly_note: zod_1.default.string().optional().nullable(),
+        size_chart_id: zod_1.default.string().uuid("Invalid size chart ID").optional().nullable(),
         today_deal: booleanSchema.optional(),
         free_shipping: booleanSchema.optional(),
         shipping_days: common_1.optionalIntSchema,

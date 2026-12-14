@@ -142,10 +142,21 @@ async function getDashboardStats(req, res) {
         total_orders: Number(row.total_orders || 0),
         total_spent: Number(Number(row.total_spent || 0).toFixed(2)),
     }));
+    // 5. Total counts for categories, products, and brands
+    const [[categoriesCountRow], [productsCountRow], [brandsCountRow]] = await Promise.all([
+        db.select({ total: (0, drizzle_orm_1.sql) `COUNT(*)` }).from(schema_1.categories),
+        db.select({ total: (0, drizzle_orm_1.sql) `COUNT(*)` }).from(schema_1.products),
+        db.select({ total: (0, drizzle_orm_1.sql) `COUNT(*)` }).from(schema_1.brands),
+    ]);
     return (0, response_1.SuccessResponse)(res, {
         filter: {
             from: fromDate.toISOString(),
             to: toDate.toISOString(),
+        },
+        counts: {
+            categories: Number(categoriesCountRow?.total || 0),
+            products: Number(productsCountRow?.total || 0),
+            brands: Number(brandsCountRow?.total || 0),
         },
         orders_by_status: ordersByStatus,
         monthly_revenue: monthlyRevenue,

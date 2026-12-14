@@ -8,11 +8,11 @@ const crypto_1 = __importDefault(require("crypto"));
 const drizzle_orm_1 = require("drizzle-orm");
 const schema_1 = require("../models/schema");
 /**
- * Generates a cryptographically random, non-incrementing, unique 10-digit order number.
+ * Generates a cryptographically random, non-incrementing, unique 12-digit order number.
  */
 async function generateUniqueOrderNumber(db) {
     for (let attempt = 0; attempt < 10; attempt++) {
-        const candidate = String(crypto_1.default.randomInt(1000000000, 9999999999));
+        const candidate = String(crypto_1.default.randomInt(100000000000, 1000000000000));
         const [existing] = await db
             .select({ id: schema_1.orders.id })
             .from(schema_1.orders)
@@ -22,6 +22,6 @@ async function generateUniqueOrderNumber(db) {
             return candidate;
         }
     }
-    // Fallback with 12 random digits/hex chars if collisions occur
-    return crypto_1.default.randomBytes(6).toString("hex").toUpperCase();
+    // Numeric 12-digit fallback if collisions occur
+    return String(crypto_1.default.randomInt(100000000000, 1000000000000));
 }

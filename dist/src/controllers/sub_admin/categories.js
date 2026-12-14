@@ -70,7 +70,7 @@ async function getCategoryById(req, res) {
 }
 async function createCategory(req, res) {
     const db = req.db;
-    const { name, category_id, order_number, featured, banner, cover_image } = req.body;
+    const { name, category_id, order_number, featured, banner, cover_image, size_chart_id } = req.body;
     let bannerUrl = null;
     let coverImageUrl = null;
     if (banner)
@@ -84,13 +84,14 @@ async function createCategory(req, res) {
         featured,
         banner: bannerUrl,
         cover_image: coverImageUrl,
+        size_chart_id: size_chart_id ?? null,
     });
     return (0, response_1.SuccessResponse)(res, { message: "Category created successfully" }, 201);
 }
 async function updateCategory(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, category_id, order_number, featured, banner, cover_image } = req.body;
+    const { name, category_id, order_number, featured, banner, cover_image, size_chart_id } = req.body;
     const existing = await db.select().from(schema_1.categories).where((0, drizzle_orm_1.eq)(schema_1.categories.id, id)).limit(1);
     if (!existing[0])
         throw new Errors_1.NotFound("Category not found");
@@ -103,6 +104,8 @@ async function updateCategory(req, res) {
         updateData.order_number = order_number;
     if (featured !== undefined)
         updateData.featured = featured;
+    if (size_chart_id !== undefined)
+        updateData.size_chart_id = size_chart_id;
     if (banner !== undefined && banner !== existing[0].banner) {
         if (banner) {
             updateData.banner = await (0, imageService_1.updateImage)(req, banner, "uploads", existing[0].banner);

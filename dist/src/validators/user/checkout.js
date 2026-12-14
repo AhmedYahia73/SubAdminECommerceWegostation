@@ -12,6 +12,13 @@ const numericSchema = zod_1.default.preprocess((val) => {
         return Number(val);
     return val;
 }, zod_1.default.number({ invalid_type_error: "Must be a valid number" }));
+const optionalNumericSchema = zod_1.default.preprocess((val) => {
+    if (val === undefined || val === null || val === "")
+        return undefined;
+    if (typeof val === "string")
+        return Number(val);
+    return val;
+}, zod_1.default.number({ invalid_type_error: "Must be a valid number" }).optional().nullable());
 const guestAddressSchema = zod_1.default.object({
     city_id: zod_1.default.string({ required_error: "city_id is required" }).uuid("Invalid city_id"),
     zone_id: zod_1.default.string({ required_error: "zone_id is required" }).uuid("Invalid zone_id"),
@@ -22,10 +29,10 @@ const guestAddressSchema = zod_1.default.object({
     floor: zod_1.default.string({ required_error: "floor is required" }).trim().min(1, "floor is required"),
     address: zod_1.default.string({ required_error: "address is required" }).trim().min(1, "address is required"),
     street: zod_1.default.string({ required_error: "street is required" }).trim().min(1, "street is required"),
-    lat: numericSchema.refine((v) => typeof v === "number" && !Number.isNaN(v) && v >= -90 && v <= 90, {
+    lat: optionalNumericSchema.refine((v) => v === undefined || v === null || (!Number.isNaN(v) && v >= -90 && v <= 90), {
         message: "lat must be a valid latitude between -90 and 90",
     }),
-    lng: numericSchema.refine((v) => typeof v === "number" && !Number.isNaN(v) && v >= -180 && v <= 180, {
+    lng: optionalNumericSchema.refine((v) => v === undefined || v === null || (!Number.isNaN(v) && v >= -180 && v <= 180), {
         message: "lng must be a valid longitude between -180 and 180",
     }),
     additional_data: zod_1.default.string().optional().nullable(),

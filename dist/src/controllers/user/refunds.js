@@ -40,6 +40,7 @@ async function createUserRefund(req, res) {
         .select({
         id: schema_1.orders.id,
         customer_id: schema_1.orders.customer_id,
+        status: schema_1.orders.status,
     })
         .from(schema_1.orders)
         .where((0, drizzle_orm_1.eq)(schema_1.orders.id, order_id))
@@ -48,6 +49,9 @@ async function createUserRefund(req, res) {
         throw new Errors_1.NotFound("Order not found");
     if (customerId && order.customer_id !== customerId) {
         throw new Errors_1.ForbiddenError("You do not have permission to request a refund for this order");
+    }
+    if (order.status !== "delivered") {
+        throw new Errors_1.BadRequest("Refunds can only be requested for delivered orders");
     }
     const itemsInOrder = await db
         .select({

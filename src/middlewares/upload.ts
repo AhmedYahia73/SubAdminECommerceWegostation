@@ -64,6 +64,33 @@ export const upload = multer({
   },
 });
 
+function parseNestedJsonStrings(val: unknown): unknown {
+  if (Array.isArray(val)) {
+    return val.map(parseNestedJsonStrings);
+  }
+  if (val && typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    for (const k of Object.keys(obj)) {
+      obj[k] = parseNestedJsonStrings(obj[k]);
+    }
+    return obj;
+  }
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (
+      (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+      (trimmed.startsWith("[") && trimmed.endsWith("]"))
+    ) {
+      try {
+        return JSON.parse(trimmed);
+      } catch {
+        return val;
+      }
+    }
+  }
+  return val;
+}
+
 /**
  * Middleware to parse stringified JSON objects/arrays sent in multipart/form-data text fields.
  * Example: FormData sending name='{"ar":"سيارة","en":"Car"}' or gallery='["http://..."]'
@@ -73,27 +100,29 @@ export function parseFormDataJson(req: Request, _res: Response, next: NextFuncti
     req.body = {};
   }
   for (const key of Object.keys(req.body)) {
-      const val = req.body[key];
-      if (typeof val === "string") {
-        const trimmed = val.trim();
-        if (
-          (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
-          (trimmed.startsWith("[") && trimmed.endsWith("]"))
-        ) {
-          try {
-            req.body[key] = JSON.parse(trimmed);
-          } catch {
-            // Keep original string if not valid JSON
-          }
-        } else if (trimmed === "true") {
-          req.body[key] = true;
-        } else if (trimmed === "false") {
-          req.body[key] = false;
-        } else if (trimmed === "null") {
-          req.body[key] = null;
+    const val = req.body[key];
+    if (typeof val === "string") {
+      const trimmed = val.trim();
+      if (
+        (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+        (trimmed.startsWith("[") && trimmed.endsWith("]"))
+      ) {
+        try {
+          req.body[key] = JSON.parse(trimmed);
+        } catch {
+          // Keep original string if not valid JSON
         }
+      } else if (trimmed === "true") {
+        req.body[key] = true;
+      } else if (trimmed === "false") {
+        req.body[key] = false;
+      } else if (trimmed === "null") {
+        req.body[key] = null;
       }
+    } else if (val && typeof val === "object") {
+      req.body[key] = parseNestedJsonStrings(val);
     }
+  }
   next();
 }
 

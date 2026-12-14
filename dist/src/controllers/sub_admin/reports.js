@@ -5,6 +5,8 @@ exports.getReportCategoriesSelection = getReportCategoriesSelection;
 exports.getSalesProductVariantsReport = getSalesProductVariantsReport;
 exports.getPaymentMethodSalesReport = getPaymentMethodSalesReport;
 exports.getSalesReport = getSalesReport;
+exports.getProductStockReport = getProductStockReport;
+exports.getProductStockLists = getProductStockLists;
 const drizzle_orm_1 = require("drizzle-orm");
 const schema_1 = require("../../models/schema");
 const Errors_1 = require("../../Errors");
@@ -25,7 +27,7 @@ function parseDateBound(raw, bound) {
     }
     return parsed;
 }
-function resolveOptionalDateConditions(req) {
+function resolveOptionalDateConditions(req, dateColumn = schema_1.orders.createdAt) {
     const rawFrom = typeof req.query.from === "string" ? req.query.from.trim() : "";
     const rawTo = typeof req.query.to === "string" ? req.query.to.trim() : "";
     const fromDate = rawFrom ? parseDateBound(rawFrom, "start") : undefined;
@@ -35,10 +37,10 @@ function resolveOptionalDateConditions(req) {
     }
     const conditions = [];
     if (fromDate) {
-        conditions.push((0, drizzle_orm_1.gte)(schema_1.orders.createdAt, fromDate));
+        conditions.push((0, drizzle_orm_1.gte)(dateColumn, fromDate));
     }
     if (toDate) {
-        conditions.push((0, drizzle_orm_1.lte)(schema_1.orders.createdAt, toDate));
+        conditions.push((0, drizzle_orm_1.lte)(dateColumn, toDate));
     }
     return conditions;
 }
@@ -229,39 +231,61 @@ async function getPaymentMethodSalesReport(req, res) {
         .leftJoin(schema_1.paymentMethods, (0, drizzle_orm_1.eq)(schema_1.orders.payment_method_id, schema_1.paymentMethods.id))
         .where((0, drizzle_orm_1.and)(...conditions))
         .groupBy(schema_1.orders.payment_method_id, schema_1.paymentMethods.name, schema_1.orders.payment_method);
-    const totalsByMethodName = new Map();
+    const totalsByMethodKey = new Map();
     for (const row of rows) {
-        const methodName = row.payment_method_id && row.pm_name
+        const rawName = row.payment_method_id && row.pm_name
             ? (0, localization_1.getLocalizedText)(row.pm_name, lang)
             : row.payment_method;
+        const displayName = (rawName || "").trim();
+        if (!displayName)
+            continue;
+        const normalizedKey = displayName.toLowerCase();
         const amount = Number(row.sum_final_price || 0);
-        totalsByMethodName.set(methodName, (totalsByMethodName.get(methodName) || 0) + amount);
+        const existing = totalsByMethodKey.get(normalizedKey);
+        if (existing) {
+            existing.total += amount;
+        }
+        else {
+            totalsByMethodKey.set(normalizedKey, {
+                payment_method_name: displayName,
+                total: amount,
+            });
+        }
     }
-    const paymentMethodSales = Array.from(totalsByMethodName.entries())
-        .map(([payment_method_name, total]) => ({
-        payment_method_name,
-        sum_final_price: Number(total.toFixed(2)),
+    const paymentMethodSales = Array.from(totalsByMethodKey.values())
+        .map((entry) => ({
+        payment_method_name: entry.payment_method_name,
+        sum_final_price: Number(entry.total.toFixed(2)),
     }))
         .sort((a, b) => b.sum_final_price - a.sum_final_price);
     return (0, response_1.SuccessResponse)(res, { payment_method_sales: paymentMethodSales });
 }
-// 5. Overall sales summary report (sum price, discount, tax, shiping_price, final_price)
+// 5. Overall sales summary report (sum price, discount, tax, shiping_price, final_price, total_refund)
 async function getSalesReport(req, res) {
     const db = req.db;
-    const conditions = [
+    const orderConditions = [
         (0, drizzle_orm_1.notInArray)(schema_1.orders.status, [...EXCLUDED_ORDER_STATUSES]),
-        ...resolveOptionalDateConditions(req),
+        ...resolveOptionalDateConditions(req, schema_1.orders.createdAt),
     ];
-    const [row] = await db
-        .select({
-        sum_price: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.price}), 0)`,
-        sum_discount: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.discount}), 0)`,
-        sum_tax: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.tax}), 0)`,
-        sum_shiping_price: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.shiping_price}), 0)`,
-        sum_final_price: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.final_price}), 0)`,
-    })
-        .from(schema_1.orders)
-        .where((0, drizzle_orm_1.and)(...conditions));
+    const refundConditions = resolveOptionalDateConditions(req, schema_1.refunds.createdAt);
+    const [[row], [refundRow]] = await Promise.all([
+        db
+            .select({
+            sum_price: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.price}), 0)`,
+            sum_discount: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.discount}), 0)`,
+            sum_tax: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.tax}), 0)`,
+            sum_shiping_price: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.shiping_price}), 0)`,
+            sum_final_price: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.orders.final_price}), 0)`,
+        })
+            .from(schema_1.orders)
+            .where((0, drizzle_orm_1.and)(...orderConditions)),
+        db
+            .select({
+            total_refund: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.refunds.final_price}), 0)`,
+        })
+            .from(schema_1.refunds)
+            .where(refundConditions.length > 0 ? (0, drizzle_orm_1.and)(...refundConditions) : undefined),
+    ]);
     return (0, response_1.SuccessResponse)(res, {
         sales: {
             sum_price: Number(Number(row?.sum_price || 0).toFixed(2)),
@@ -269,6 +293,149 @@ async function getSalesReport(req, res) {
             sum_tax: Number(Number(row?.sum_tax || 0).toFixed(2)),
             sum_shiping_price: Number(Number(row?.sum_shiping_price || 0).toFixed(2)),
             sum_final_price: Number(Number(row?.sum_final_price || 0).toFixed(2)),
+            total_refund: Number(Number(refundRow?.total_refund || 0).toFixed(2)),
         },
+    });
+}
+// 6. Product stock report (from low to high; uses product_values.quantity when variants exist, else products.stock)
+async function getProductStockReport(req, res) {
+    const db = req.db;
+    const lang = String(req.query.lang).trim();
+    const categoryId = typeof req.query.category_id === "string" ? req.query.category_id.trim() : "";
+    const productId = typeof req.query.product_id === "string" ? req.query.product_id.trim() : "";
+    const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
+    const conditions = [];
+    if (categoryId) {
+        conditions.push((0, drizzle_orm_1.eq)(schema_1.products.category_id, categoryId));
+    }
+    if (productId) {
+        conditions.push((0, drizzle_orm_1.eq)(schema_1.products.id, productId));
+    }
+    const productRows = await db
+        .select({
+        id: schema_1.products.id,
+        name: schema_1.products.name,
+        stock: schema_1.products.stock,
+    })
+        .from(schema_1.products)
+        .where(conditions.length > 0 ? (0, drizzle_orm_1.and)(...conditions) : undefined);
+    if (productRows.length === 0) {
+        return (0, response_1.SuccessResponse)(res, {
+            products_stock: [],
+            pagination: (0, pagination_1.buildPaginationMeta)(0, page, limit),
+        });
+    }
+    const productIds = productRows.map((p) => p.id);
+    const variantRows = await db
+        .select({
+        id: schema_1.productValues.id,
+        product_id: schema_1.productValues.product_id,
+        value_ids: schema_1.productValues.value_ids,
+        quantity: schema_1.productValues.quantity,
+    })
+        .from(schema_1.productValues)
+        .where((0, drizzle_orm_1.inArray)(schema_1.productValues.product_id, productIds));
+    const variantsByProduct = new Map();
+    for (const variant of variantRows) {
+        const list = variantsByProduct.get(variant.product_id) ?? [];
+        list.push(variant);
+        variantsByProduct.set(variant.product_id, list);
+    }
+    const entries = [];
+    for (const product of productRows) {
+        const productVariants = variantsByProduct.get(product.id);
+        if (productVariants && productVariants.length > 0) {
+            for (const variant of productVariants) {
+                const parsed = (0, localization_1.parseJsonIfNeeded)(variant.value_ids);
+                const valueIds = Array.isArray(parsed) ? parsed.map(String) : [];
+                entries.push({
+                    id: variant.id,
+                    product_id: product.id,
+                    rawProductName: product.name,
+                    valueIds,
+                    stock: Number(variant.quantity || 0),
+                });
+            }
+        }
+        else {
+            entries.push({
+                id: product.id,
+                product_id: product.id,
+                rawProductName: product.name,
+                valueIds: [],
+                stock: Number(product.stock || 0),
+            });
+        }
+    }
+    entries.sort((a, b) => a.stock - b.stock);
+    const total = entries.length;
+    const pagedEntries = entries.slice(offset, offset + limit);
+    const pagedValueIdSet = new Set();
+    for (const entry of pagedEntries) {
+        for (const vid of entry.valueIds) {
+            pagedValueIdSet.add(vid);
+        }
+    }
+    const valueNameMap = new Map();
+    const allValueIds = Array.from(pagedValueIdSet);
+    if (allValueIds.length > 0) {
+        const valueRows = await db
+            .select({
+            id: schema_1.values.id,
+            name: schema_1.values.name,
+        })
+            .from(schema_1.values)
+            .where((0, drizzle_orm_1.inArray)(schema_1.values.id, allValueIds));
+        for (const valRow of valueRows) {
+            valueNameMap.set(valRow.id, (0, localization_1.getLocalizedText)(valRow.name, lang));
+        }
+    }
+    const productsStock = pagedEntries.map((entry) => {
+        const productName = (0, localization_1.getLocalizedText)(entry.rawProductName, lang);
+        const valueNames = entry.valueIds
+            .map((vid) => valueNameMap.get(vid) ?? "")
+            .filter((valName) => valName.length > 0);
+        const name = valueNames.length > 0 ? `${productName} - ${valueNames.join(" - ")}` : productName;
+        return {
+            id: entry.id,
+            product_id: entry.product_id,
+            name,
+            stock: entry.stock,
+        };
+    });
+    return (0, response_1.SuccessResponse)(res, {
+        products_stock: productsStock,
+        pagination: (0, pagination_1.buildPaginationMeta)(total, page, limit),
+    });
+}
+// 7. Lists for product stock report filters (localized categories & products)
+async function getProductStockLists(req, res) {
+    const db = req.db;
+    const lang = String(req.query.lang).trim();
+    const categoryId = typeof req.query.category_id === "string" ? req.query.category_id.trim() : "";
+    const [categoryRows, productRows] = await Promise.all([
+        db
+            .select({
+            id: schema_1.categories.id,
+            name: schema_1.categories.name,
+        })
+            .from(schema_1.categories),
+        db
+            .select({
+            id: schema_1.products.id,
+            name: schema_1.products.name,
+        })
+            .from(schema_1.products)
+            .where(categoryId ? (0, drizzle_orm_1.eq)(schema_1.products.category_id, categoryId) : undefined),
+    ]);
+    return (0, response_1.SuccessResponse)(res, {
+        categories: categoryRows.map((row) => ({
+            id: row.id,
+            name: (0, localization_1.getLocalizedText)(row.name, lang),
+        })),
+        products: productRows.map((row) => ({
+            id: row.id,
+            name: (0, localization_1.getLocalizedText)(row.name, lang),
+        })),
     });
 }

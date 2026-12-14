@@ -29,7 +29,10 @@ exports.userOrdersQuerySchema = zod_1.default.object({
 });
 exports.userOrderByIdSchema = zod_1.default.object({
     params: zod_1.default.object({
-        id: zod_1.default.string({ required_error: "Order ID is required" }).uuid("Invalid order ID"),
+        id: zod_1.default
+            .string({ required_error: "Order number or ID is required" })
+            .trim()
+            .min(1, "Order number or ID is required"),
     }),
     query: zod_1.default.object({
         lang: zod_1.default.string().trim().min(1).optional(),

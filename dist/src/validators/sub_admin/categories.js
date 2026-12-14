@@ -16,6 +16,7 @@ exports.createCategorySchema = zod_1.default.object({
         featured: common_1.booleanSchema,
         banner: zod_1.default.string().optional().nullable(),
         cover_image: zod_1.default.string().optional().nullable(),
+        size_chart_id: zod_1.default.string().uuid("Invalid size chart ID").optional().nullable(),
     }).refine((data) => {
         // If category_id is provided, it must be a valid UUID (non-empty after trim)
         if (data.category_id !== null && data.category_id !== undefined) {
@@ -38,6 +39,7 @@ exports.updateCategorySchema = zod_1.default.object({
         featured: common_1.booleanSchema,
         banner: zod_1.default.string().optional().nullable(),
         cover_image: zod_1.default.string().optional().nullable(),
+        size_chart_id: zod_1.default.string().uuid("Invalid size chart ID").optional().nullable(),
     }),
 });
 exports.categoryIdParamSchema = zod_1.default.object({

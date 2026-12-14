@@ -12,4 +12,6 @@ router.get("/categories", (0, checkpermission_1.checkPermission)("reports", "vie
 router.get("/sales_product/variants", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getSalesProductVariantsReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getSalesProductVariantsReport));
 router.get("/payment_method_sales", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getPaymentMethodSalesReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getPaymentMethodSalesReport));
 router.get("/sales", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getSalesReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getSalesReport));
+router.get("/product_stock", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getProductStockReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getProductStockReport));
+router.get("/product_stock/lists", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getProductStockListsQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getProductStockLists));
 exports.default = router;

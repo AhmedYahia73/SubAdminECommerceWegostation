@@ -10,6 +10,7 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const pricing_1 = require("../../utils/pricing");
 function resolveReceiptLink(req, receipt) {
     if (!receipt)
         return null;
@@ -163,7 +164,7 @@ async function fetchFormattedOrderProducts(db, orderId, lang) {
         .from(schema_1.orderItems)
         .innerJoin(schema_1.products, (0, drizzle_orm_1.eq)(schema_1.orderItems.product_id, schema_1.products.id))
         .where((0, drizzle_orm_1.eq)(schema_1.orderItems.order_id, orderId));
-    const allValueIds = Array.from(new Set(items.flatMap((item) => (Array.isArray(item.value_ids) ? item.value_ids : []))));
+    const allValueIds = Array.from(new Set(items.flatMap((item) => (0, pricing_1.parseValueIds)(item.value_ids))));
     const valueAttrRows = allValueIds.length > 0
         ? await db
             .select({
@@ -178,7 +179,7 @@ async function fetchFormattedOrderProducts(db, orderId, lang) {
         : [];
     const valueAttrMap = new Map(valueAttrRows.map((v) => [v.value_id, v]));
     return items.map((item) => {
-        const valIds = Array.isArray(item.value_ids) ? item.value_ids : [];
+        const valIds = (0, pricing_1.parseValueIds)(item.value_ids);
         return {
             id: item.product_id,
             name: (0, localization_1.getLocalizedText)(item.product_name, lang),
@@ -275,12 +276,12 @@ async function trackOrder(req, res) {
     }, 200);
 }
 /**
- * Fetch a single order by ID for the authenticated customer with address + map link and products/attributes.
+ * Fetch a single order by order_number (or UUID ID) for the authenticated customer with address + map link and products/attributes.
  */
 async function getCustomerOrderById(req, res) {
     const db = req.db;
     const customerId = req.user.id;
-    const { id } = req.params;
+    const identifier = String(req.params.id || "").trim();
     const lang = (0, localization_1.extractLang)(req);
     const [row] = await db
         .select({
@@ -329,11 +330,11 @@ async function getCustomerOrderById(req, res) {
         .leftJoin(schema_1.addresses, (0, drizzle_orm_1.eq)(schema_1.orders.address_id, schema_1.addresses.id))
         .leftJoin(schema_1.cities, (0, drizzle_orm_1.eq)(schema_1.addresses.city_id, schema_1.cities.id))
         .leftJoin(schema_1.zones, (0, drizzle_orm_1.eq)(schema_1.addresses.zone_id, schema_1.zones.id))
-        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.orders.id, id), (0, drizzle_orm_1.eq)(schema_1.orders.customer_id, customerId), (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild")))
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(schema_1.orders.order_number, identifier), (0, drizzle_orm_1.eq)(schema_1.orders.id, identifier)), (0, drizzle_orm_1.eq)(schema_1.orders.customer_id, customerId), (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild")))
         .limit(1);
     if (!row)
         throw new Errors_1.NotFound("Order not found");
-    const formattedProducts = await fetchFormattedOrderProducts(db, id, lang);
+    const formattedProducts = await fetchFormattedOrderProducts(db, row.id, lang);
     return (0, response_1.SuccessResponse)(res, {
         order: {
             id: row.id,

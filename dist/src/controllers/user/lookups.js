@@ -39,12 +39,14 @@ async function getUserZones(req, res) {
         .select({
         id: schema_1.zones.id,
         name: schema_1.zones.name,
+        city_id: schema_1.zones.city_id,
     })
         .from(schema_1.zones)
         .where((0, drizzle_orm_1.and)(...conditions));
     const formatted = list.map((z) => ({
         id: z.id,
         name: (0, localization_1.getLocalizedText)(z.name, lang),
+        city_id: z.city_id,
     }));
     return (0, response_1.SuccessResponse)(res, { zones: formatted }, 200);
 }
@@ -132,7 +134,7 @@ async function getUserPaymentMethods(req, res) {
     if (cashRow) {
         if (cashRow.status) {
             autoPaymentMethods.push({
-                name: cashRow.name,
+                name: (0, localization_1.getLocalizedText)(cashRow.name, lang),
                 logo: cashRow.logo ?? null,
                 default_name: "cash",
             });

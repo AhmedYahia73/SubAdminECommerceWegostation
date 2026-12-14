@@ -64,6 +64,31 @@ exports.upload = (0, multer_1.default)({
         fileSize: 15 * 1024 * 1024, // 15MB limit per file
     },
 });
+function parseNestedJsonStrings(val) {
+    if (Array.isArray(val)) {
+        return val.map(parseNestedJsonStrings);
+    }
+    if (val && typeof val === "object") {
+        const obj = val;
+        for (const k of Object.keys(obj)) {
+            obj[k] = parseNestedJsonStrings(obj[k]);
+        }
+        return obj;
+    }
+    if (typeof val === "string") {
+        const trimmed = val.trim();
+        if ((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+            (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+            try {
+                return JSON.parse(trimmed);
+            }
+            catch {
+                return val;
+            }
+        }
+    }
+    return val;
+}
 /**
  * Middleware to parse stringified JSON objects/arrays sent in multipart/form-data text fields.
  * Example: FormData sending name='{"ar":"سيارة","en":"Car"}' or gallery='["http://..."]'
@@ -94,6 +119,9 @@ function parseFormDataJson(req, _res, next) {
             else if (trimmed === "null") {
                 req.body[key] = null;
             }
+        }
+        else if (val && typeof val === "object") {
+            req.body[key] = parseNestedJsonStrings(val);
         }
     }
     next();
