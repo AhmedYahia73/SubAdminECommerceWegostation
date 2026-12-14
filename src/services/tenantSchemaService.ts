@@ -1652,6 +1652,37 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
+
+  // 53. Meta Ads Integration Settings (meta_ads)
+  {
+    name: "meta_ads",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "ad_account_id", definition: "VARCHAR(255) NOT NULL" },
+      { name: "access_token", definition: "TEXT NOT NULL" },
+      { name: "app_id", definition: "VARCHAR(255) NULL" },
+      { name: "app_secret", definition: "TEXT NULL" },
+      { name: "pixel_id", definition: "VARCHAR(255) NULL" },
+      { name: "api_version", definition: "VARCHAR(20) NOT NULL DEFAULT 'v21.0'" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT TRUE" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`meta_ads\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`ad_account_id\` VARCHAR(255) NOT NULL,
+        \`access_token\` TEXT NOT NULL,
+        \`app_id\` VARCHAR(255) NULL,
+        \`app_secret\` TEXT NULL,
+        \`pixel_id\` VARCHAR(255) NULL,
+        \`api_version\` VARCHAR(20) NOT NULL DEFAULT 'v21.0',
+        \`status\` BOOLEAN NOT NULL DEFAULT TRUE,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
 ];
 
 /**
