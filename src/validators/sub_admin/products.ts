@@ -23,7 +23,7 @@ const nullableIntSchema = z.preprocess((val) => {
 const stockStatusEnum = z.enum(["show", "hide", "specific"]);
 
 function validateSpecificStock(
-  data: { stock_status: "show" | "hide" | "specific"; specific_stock?: number | null },
+  data: { stock_status?: "show" | "hide" | "specific"; specific_stock?: number | null },
   ctx: z.RefinementCtx
 ) {
   if (data.stock_status === "specific") {
@@ -95,10 +95,10 @@ export const createProductSchema = z.object({
     stock: nonNegativeIntSchema.default(0),
     price: z.union([z.number().min(0), z.string().regex(/^\d+(\.\d{1,2})?$/)]).default(0),
     published: booleanSchema.optional(),
-    is_featured: booleanSchema,
+    is_featured: booleanSchema.optional(),
     recomm_products_ids: z.array(z.string().uuid("Invalid recommended product ID")).optional().nullable(),
-    related_stock: booleanSchema,
-    stock_status: stockStatusEnum,
+    related_stock: booleanSchema.optional(),
+    stock_status: stockStatusEnum.optional(),
     specific_stock: nullableIntSchema,
     image: z.string({ required_error: "Main product image is required" }).min(1, "Main product image is required"),
     gallery: z.array(z.string()).optional().nullable(),
@@ -130,10 +130,10 @@ export const updateProductSchema = z.object({
     stock: nonNegativeIntSchema.optional(),
     price: z.union([z.number().min(0), z.string().regex(/^\d+(\.\d{1,2})?$/)]).optional(),
     published: booleanSchema.optional(),
-    is_featured: booleanSchema,
+    is_featured: booleanSchema.optional(),
     recomm_products_ids: z.array(z.string().uuid("Invalid recommended product ID")).optional().nullable(),
-    related_stock: booleanSchema,
-    stock_status: stockStatusEnum,
+    related_stock: booleanSchema.optional(),
+    stock_status: stockStatusEnum.optional(),
     specific_stock: nullableIntSchema,
     image: z.string().optional(),
     gallery: z.array(z.string()).optional().nullable(),
