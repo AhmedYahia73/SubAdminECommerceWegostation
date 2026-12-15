@@ -29,6 +29,12 @@ function normalizeRecommendedIds(recommProductsIds) {
         return [];
     return Array.from(new Set(parsed.map((id) => String(id).trim()).filter(Boolean)));
 }
+function normalizeVariantValueIds(valueIds) {
+    return valueIds
+        .map((item) => (typeof item === "string" ? item : item.id))
+        .map((id) => String(id).trim())
+        .filter(Boolean);
+}
 async function validateRecommendedProductIds(db, recommProductsIds, excludeProductId) {
     const uniqueIds = normalizeRecommendedIds(recommProductsIds);
     if (uniqueIds.length === 0)
@@ -566,7 +572,7 @@ async function createProduct(req, res) {
             await db.insert(schema_1.productValues).values({
                 id: variantId,
                 product_id: productId,
-                value_ids: v.value_ids,
+                value_ids: normalizeVariantValueIds(v.value_ids),
                 sku: v.sku ?? null,
                 quantity: v.quantity !== undefined ? Number(v.quantity) : 1,
                 price: v.price !== undefined ? String(v.price) : "0.00",
@@ -701,7 +707,7 @@ async function updateProduct(req, res) {
             await db.insert(schema_1.productValues).values({
                 id: variantId,
                 product_id: id,
-                value_ids: v.value_ids,
+                value_ids: normalizeVariantValueIds(v.value_ids),
                 sku: v.sku ?? null,
                 quantity: v.quantity !== undefined ? Number(v.quantity) : 1,
                 price: v.price !== undefined ? String(v.price) : "0.00",

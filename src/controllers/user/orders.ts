@@ -215,7 +215,7 @@ async function fetchFormattedOrderProducts(
     .where(eq(orderItems.order_id, orderId));
 
   const allValueIds = Array.from(
-    new Set(items.flatMap((item) => (Array.isArray(item.value_ids) ? item.value_ids : [])))
+    new Set(items.flatMap((item) => parseValueIds(item.value_ids)))
   );
 
   const valueAttrRows =
@@ -235,7 +235,7 @@ async function fetchFormattedOrderProducts(
   const valueAttrMap = new Map(valueAttrRows.map((v) => [v.value_id, v]));
 
   return items.map((item) => {
-    const valIds = Array.isArray(item.value_ids) ? item.value_ids : [];
+    const valIds = parseValueIds(item.value_ids);
     return {
       id: item.product_id,
       name: getLocalizedText(item.product_name, lang),

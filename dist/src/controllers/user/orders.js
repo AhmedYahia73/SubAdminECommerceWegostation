@@ -174,7 +174,7 @@ async function fetchFormattedOrderProducts(db, orderId, lang) {
         .from(schema_1.orderItems)
         .innerJoin(schema_1.products, (0, drizzle_orm_1.eq)(schema_1.orderItems.product_id, schema_1.products.id))
         .where((0, drizzle_orm_1.eq)(schema_1.orderItems.order_id, orderId));
-    const allValueIds = Array.from(new Set(items.flatMap((item) => (Array.isArray(item.value_ids) ? item.value_ids : []))));
+    const allValueIds = Array.from(new Set(items.flatMap((item) => (0, pricing_1.parseValueIds)(item.value_ids))));
     const valueAttrRows = allValueIds.length > 0
         ? await db
             .select({
@@ -189,7 +189,7 @@ async function fetchFormattedOrderProducts(db, orderId, lang) {
         : [];
     const valueAttrMap = new Map(valueAttrRows.map((v) => [v.value_id, v]));
     return items.map((item) => {
-        const valIds = Array.isArray(item.value_ids) ? item.value_ids : [];
+        const valIds = (0, pricing_1.parseValueIds)(item.value_ids);
         return {
             id: item.product_id,
             name: (0, localization_1.getLocalizedText)(item.product_name, lang),

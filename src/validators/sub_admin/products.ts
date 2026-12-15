@@ -62,11 +62,21 @@ const priceTiersArraySchema = z
     message: "Duplicate quantity found in price_tiers",
   });
 
+const valueIdItemSchema = z.union([
+  z.string().min(1, "Value ID cannot be empty"),
+  z.object({ id: z.string().min(1, "Value ID cannot be empty") }).passthrough(),
+]);
+
 export const variantItemSchema = z.object({
   id: z.string().uuid().optional(),
-  value_ids: z.array(z.string()).min(1, "At least one value ID is required"),
+  value_ids: z.array(valueIdItemSchema).min(1, "At least one value ID is required"),
   sku: z.string().optional().nullable(),
-  quantity: z.number().int().default(1),
+  quantity: z
+    .preprocess(
+      (val) => (typeof val === "string" && val.trim() !== "" ? Number(val) : val),
+      z.number().int()
+    )
+    .default(1),
   price: z.union([z.number(), z.string().regex(/^\d+(\.\d{1,2})?$/)]).default(0),
   image: z.string().optional().nullable(),
   price_tiers: priceTiersArraySchema,
