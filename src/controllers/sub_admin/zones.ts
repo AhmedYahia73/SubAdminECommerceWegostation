@@ -24,6 +24,7 @@ export async function getAllZones(req: Request, res: Response) {
       name: zones.name,
       city_id: zones.city_id,
       city_name: cities.name,
+      price: zones.price,
       status: zones.status,
       createdAt: zones.createdAt,
       updatedAt: zones.updatedAt,
@@ -35,6 +36,7 @@ export async function getAllZones(req: Request, res: Response) {
 
   const formatted = list.map((item) => ({
     ...item,
+    price: Number(item.price),
     name: parseJsonIfNeeded(item.name),
     city_name: getLocalizedText(item.city_name, lang),
   }));
@@ -76,6 +78,7 @@ export async function getZonesSelection(req: Request, res: Response) {
       id: zones.id,
       name: zones.name,
       city_id: zones.city_id,
+      price: zones.price,
     })
     .from(zones)
     .where(eq(zones.status, true));
@@ -84,6 +87,7 @@ export async function getZonesSelection(req: Request, res: Response) {
     id: item.id,
     name: getSelectionName(item.name),
     city_id: item.city_id,
+    price: Number(item.price),
   }));
 
   return SuccessResponse(res, { zones: formatted }, 200);
@@ -101,6 +105,7 @@ export async function getZoneById(req: Request, res: Response) {
     {
       zone: {
         ...row[0],
+        price: Number(row[0].price),
         name: parseJsonIfNeeded(row[0].name),
       },
     },
@@ -110,7 +115,7 @@ export async function getZoneById(req: Request, res: Response) {
 
 export async function createZone(req: Request, res: Response) {
   const db = req.db;
-  const { name, city_id, status } = req.body;
+  const { name, city_id, price, status } = req.body;
 
   const cityExists = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, city_id)).limit(1);
   if (!cityExists[0]) throw new NotFound("City not found");
@@ -118,6 +123,7 @@ export async function createZone(req: Request, res: Response) {
   await db.insert(zones).values({
     name,
     city_id,
+    price: Number(price).toFixed(2),
     status: status !== undefined ? status : true,
   });
 
@@ -127,7 +133,7 @@ export async function createZone(req: Request, res: Response) {
 export async function updateZone(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, city_id, status } = req.body;
+  const { name, city_id, price, status } = req.body;
 
   const existing = await db.select().from(zones).where(eq(zones.id, id)).limit(1);
   if (!existing[0]) throw new NotFound("Zone not found");
@@ -140,6 +146,7 @@ export async function updateZone(req: Request, res: Response) {
   const updateData: Partial<typeof zones.$inferInsert> = {};
   if (name !== undefined) updateData.name = name;
   if (city_id !== undefined) updateData.city_id = city_id;
+  if (price !== undefined) updateData.price = Number(price).toFixed(2);
   if (status !== undefined) updateData.status = status;
 
   if (Object.keys(updateData).length > 0) {

@@ -16,7 +16,7 @@ import {
   values,
   bundleItems,
 } from "../../models/schema";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../../models/schema";
 import { BadRequest, NotFound } from "../../Errors";
@@ -136,8 +136,16 @@ export async function getAllProducts(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
+  const categoryId = typeof req.query.category_id === "string" ? req.query.category_id.trim() : "";
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(products);
+  const whereCondition = categoryId
+    ? or(eq(products.category_id, categoryId), eq(products.sub_category_id, categoryId))
+    : undefined;
+
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(products)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
   const allProducts = await db
@@ -189,6 +197,7 @@ export async function getAllProducts(req: Request, res: Response) {
     .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
     .leftJoin(sizeCharts, eq(products.size_chart_id, sizeCharts.id))
+    .where(whereCondition)
     .limit(limit)
     .offset(offset);
 

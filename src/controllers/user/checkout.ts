@@ -36,6 +36,7 @@ import {
 } from "../../services/paymentGatewayService";
 import {
   BostaDeliveryResult,
+  calculateBostaShippingPrice,
   createBostaDelivery,
   isBoostaShipping,
 } from "../../services/boostaService";
@@ -164,7 +165,6 @@ export async function checkout(req: Request, res: Response) {
       payment_method_id,
       receipt,
       shiping,
-      shiping_price,
       address_id,
       address,
       customer_name,
@@ -176,7 +176,6 @@ export async function checkout(req: Request, res: Response) {
       payment_method_id?: string | null;
       receipt?: string | null;
       shiping?: boolean | string | number | null;
-      shiping_price?: number | null;
       address_id?: string | null;
       address?: {
         city_id: string;
@@ -195,18 +194,14 @@ export async function checkout(req: Request, res: Response) {
       wallet_phone?: string | null;
     };
 
-    // 1. Validate shipping & shiping_price
+    // 1. Validate shipping flag (price is always calculated server-side)
     const shippingEnabled = hasShippingValue(shiping);
-    let resolvedShipping: string | null = null;
+    const resolvedShipping: string | null = shippingEnabled
+      ? typeof shiping === "boolean"
+        ? "true"
+        : String(shiping).trim()
+      : null;
     let resolvedShippingPrice = 0;
-
-    if (shippingEnabled) {
-      if (shiping_price === undefined || shiping_price === null || Number.isNaN(Number(shiping_price))) {
-        throw new BadRequest("shiping_price is required when shiping has a value");
-      }
-      resolvedShipping = typeof shiping === "boolean" ? "true" : String(shiping).trim();
-      resolvedShippingPrice = round2(Number(shiping_price));
-    }
 
     // 2. Validate payment_method_id and receipt (required as file if payment_method_id has value)
     const normalizedPaymentMethodId = payment_method_id ? payment_method_id.trim() : null;
@@ -392,6 +387,30 @@ export async function checkout(req: Request, res: Response) {
       itemsFinalPrice += Number(item.final_price) || 0;
     }
 
+    const normalizedPaymentMethod = payment_method.trim();
+
+    if (shippingEnabled) {
+      if (isBoostaShipping(resolvedShipping)) {
+        const isCod = normalizedPaymentMethod.toLowerCase() === "cash";
+        resolvedShippingPrice = await calculateBostaShippingPrice({
+          db,
+          cityId: gatewayAddressInfo.city_id,
+          codAmount: isCod ? itemsFinalPrice : 0,
+        });
+      } else {
+        const [zoneRow] = await db
+          .select({ price: zones.price })
+          .from(zones)
+          .where(eq(zones.id, gatewayAddressInfo.zone_id))
+          .limit(1);
+
+        if (!zoneRow) {
+          throw new NotFound("Zone not found");
+        }
+        resolvedShippingPrice = round2(Number(zoneRow.price) || 0);
+      }
+    }
+
     const totalPrice = round2(itemsPrice);
     const totalDiscount = round2(itemsDiscount);
     const totalTax = round2(itemsTax);
@@ -399,7 +418,6 @@ export async function checkout(req: Request, res: Response) {
 
     // 5. Determine order status & initiate online payment gateway if applicable
     // Online gateway orders stay "faild" until payment is confirmed via callback.
-    const normalizedPaymentMethod = payment_method.trim();
     const gatewayName = resolveGatewayName(normalizedPaymentMethod);
     const orderStatus =
       normalizedPaymentMethodId || normalizedPaymentMethod.toLowerCase() === "cash"
