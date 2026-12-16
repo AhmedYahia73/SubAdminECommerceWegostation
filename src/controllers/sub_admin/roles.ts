@@ -5,6 +5,7 @@ import { randomUUID } from "crypto";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildTextSearchCondition, extractSearchTerm } from "../../utils/search";
 import { parseActions, SUB_ADMIN_PERMISSIONS } from "../../utils/permissions";
 import {
   deleteRolesWithDependencies,
@@ -15,11 +16,16 @@ import {
 export async function getAllRoles(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildTextSearchCondition([roles.name], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(roles);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(roles)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(roles).limit(limit).offset(offset);
+  const list = await db.select().from(roles).where(whereCondition).limit(limit).offset(offset);
 
   const roleIds = list.map((r) => r.id);
   const allPerms =

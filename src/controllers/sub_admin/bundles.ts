@@ -8,6 +8,7 @@ import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 import { randomUUID } from "crypto";
 
 interface BundleItemInput {
@@ -82,8 +83,13 @@ export async function getAllBundles(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req);
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildJsonSearchCondition([bundles.name, bundles.description], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(bundles);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(bundles)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
   const rows = await db
@@ -97,6 +103,7 @@ export async function getAllBundles(req: Request, res: Response) {
       tax_id: bundles.tax_id,
     })
     .from(bundles)
+    .where(whereCondition)
     .limit(limit)
     .offset(offset);
 

@@ -6,16 +6,27 @@ import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 
 export async function getAllWarranties(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildJsonSearchCondition([warranties.text], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(warranties);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(warranties)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(warranties).limit(limit).offset(offset);
+  const list = await db
+    .select()
+    .from(warranties)
+    .where(whereCondition)
+    .limit(limit)
+    .offset(offset);
   const formatted = list.map((item) => ({
     ...item,
     text: getLocalizedText(item.text, lang),

@@ -15,15 +15,23 @@ export async function getAllCategories(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+
+  const pattern = search ? `%${search.toLowerCase()}%` : null;
+  const whereCondition = pattern
+    ? sql`LOWER(COALESCE(CAST(JSON_EXTRACT(${categories.name}, '$.*') AS CHAR), CAST(${categories.name} AS CHAR))) LIKE ${pattern}`
+    : undefined;
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })
-    .from(categories);
+    .from(categories)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
   const list = await db
     .select()
     .from(categories)
+    .where(whereCondition)
     .limit(limit)
     .offset(offset);
   

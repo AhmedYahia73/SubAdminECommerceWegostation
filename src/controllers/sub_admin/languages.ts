@@ -4,15 +4,26 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildTextSearchCondition, extractSearchTerm } from "../../utils/search";
 
 export async function getAllLanguages(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildTextSearchCondition([languages.name], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(languages);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(languages)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(languages).limit(limit).offset(offset);
+  const list = await db
+    .select()
+    .from(languages)
+    .where(whereCondition)
+    .limit(limit)
+    .offset(offset);
   return SuccessResponse(
     res,
     {

@@ -4,6 +4,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 import { getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
 import {
   deleteCitiesWithDependencies,
@@ -13,11 +14,16 @@ import {
 export async function getAllCities(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildJsonSearchCondition([cities.name], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(cities);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(cities)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(cities).limit(limit).offset(offset);
+  const list = await db.select().from(cities).where(whereCondition).limit(limit).offset(offset);
   const formatted = list.map((item) => ({
     ...item,
     name: parseJsonIfNeeded(item.name),

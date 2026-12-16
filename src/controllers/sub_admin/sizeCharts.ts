@@ -7,6 +7,7 @@ import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 import {
   buildSizeChartMatrix,
   SizeChartCombinationInput,
@@ -20,11 +21,24 @@ export async function getAllSizeCharts(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildJsonSearchCondition(
+    [sizeCharts.name, sizeCharts.description],
+    search
+  );
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(sizeCharts);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(sizeCharts)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(sizeCharts).limit(limit).offset(offset);
+  const list = await db
+    .select()
+    .from(sizeCharts)
+    .where(whereCondition)
+    .limit(limit)
+    .offset(offset);
   const formatted = list.map((item) => {
     const parsedImages = parseJsonIfNeeded(item.images);
     return {

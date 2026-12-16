@@ -5,17 +5,28 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 import { assignTargetToCategories, assignTargetToProducts } from "../../services/productBulkAssignService";
 
 export async function getAllFlashDiscounts(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildJsonSearchCondition([flashDiscounts.name], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(flashDiscounts);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(flashDiscounts)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(flashDiscounts).limit(limit).offset(offset);
+  const list = await db
+    .select()
+    .from(flashDiscounts)
+    .where(whereCondition)
+    .limit(limit)
+    .offset(offset);
   const formatted = list.map((item) => ({
     ...item,
     name: getLocalizedText(item.name, lang),

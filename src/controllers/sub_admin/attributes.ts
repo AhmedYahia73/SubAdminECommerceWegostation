@@ -5,17 +5,28 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 
 // 1. Get All Attributes with their Values (Paginated)
 export async function getAllAttributes(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildJsonSearchCondition([attributes.name], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(attributes);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(attributes)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const pagedAttributes = await db.select().from(attributes).limit(limit).offset(offset);
+  const pagedAttributes = await db
+    .select()
+    .from(attributes)
+    .where(whereCondition)
+    .limit(limit)
+    .offset(offset);
 
   const attrIds = pagedAttributes.map((a) => a.id);
   const allValues =

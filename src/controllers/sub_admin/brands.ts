@@ -5,15 +5,21 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildTextSearchCondition, extractSearchTerm } from "../../utils/search";
 
 export async function getAllBrands(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildTextSearchCondition([brands.name], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(brands);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(brands)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(brands).limit(limit).offset(offset);
+  const list = await db.select().from(brands).where(whereCondition).limit(limit).offset(offset);
   return SuccessResponse(
     res,
     {

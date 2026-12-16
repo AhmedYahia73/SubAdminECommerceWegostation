@@ -5,16 +5,30 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 import { getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
 
 export async function getAllPaymentMethods(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildJsonSearchCondition(
+    [paymentMethods.name, paymentMethods.description],
+    search
+  );
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(paymentMethods);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(paymentMethods)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(paymentMethods).limit(limit).offset(offset);
+  const list = await db
+    .select()
+    .from(paymentMethods)
+    .where(whereCondition)
+    .limit(limit)
+    .offset(offset);
   const formatted = list.map((item) => ({
     ...item,
     name: parseJsonIfNeeded(item.name),

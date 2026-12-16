@@ -7,13 +7,23 @@ import { ConflictError, NotFound, UnauthorizedError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { generateAdminToken } from "../../utils/auth";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildTextSearchCondition, extractSearchTerm } from "../../utils/search";
 
 // 1. Get All Admins (Paginated, includes role_name, excludes password)
 export async function getAllAdmins(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildTextSearchCondition(
+    [admins.name, admins.email, admins.phone, roles.name],
+    search
+  );
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(admins);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(admins)
+    .leftJoin(roles, eq(admins.role_id, roles.id))
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
   const list = await db
@@ -30,6 +40,7 @@ export async function getAllAdmins(req: Request, res: Response) {
     })
     .from(admins)
     .leftJoin(roles, eq(admins.role_id, roles.id))
+    .where(whereCondition)
     .limit(limit)
     .offset(offset);
 

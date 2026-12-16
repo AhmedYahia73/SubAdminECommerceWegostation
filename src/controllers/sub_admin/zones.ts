@@ -4,6 +4,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 import { extractLang, getLocalizedText, getSelectionName, parseJsonIfNeeded } from "../../utils/localization";
 import {
   deleteZonesWithDependencies,
@@ -14,8 +15,14 @@ export async function getAllZones(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req);
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildJsonSearchCondition([zones.name, cities.name], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(zones);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(zones)
+    .leftJoin(cities, eq(zones.city_id, cities.id))
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
   const list = await db
@@ -31,6 +38,7 @@ export async function getAllZones(req: Request, res: Response) {
     })
     .from(zones)
     .leftJoin(cities, eq(zones.city_id, cities.id))
+    .where(whereCondition)
     .limit(limit)
     .offset(offset);
 

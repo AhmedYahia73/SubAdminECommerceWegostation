@@ -137,10 +137,23 @@ export async function getAllProducts(req: Request, res: Response) {
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
   const categoryId = typeof req.query.category_id === "string" ? req.query.category_id.trim() : "";
+  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
 
-  const whereCondition = categoryId
-    ? or(eq(products.category_id, categoryId), eq(products.sub_category_id, categoryId))
-    : undefined;
+  const conditions = [];
+  if (categoryId) {
+    conditions.push(or(eq(products.category_id, categoryId), eq(products.sub_category_id, categoryId)));
+  }
+  if (search) {
+    const pattern = `%${search.toLowerCase()}%`;
+    conditions.push(
+      or(
+        sql`LOWER(COALESCE(CAST(JSON_EXTRACT(${products.name}, '$.*') AS CHAR), CAST(${products.name} AS CHAR))) LIKE ${pattern}`,
+        sql`LOWER(COALESCE(CAST(JSON_EXTRACT(${products.description}, '$.*') AS CHAR), CAST(${products.description} AS CHAR))) LIKE ${pattern}`
+      )
+    );
+  }
+
+  const whereCondition = conditions.length > 0 ? and(...conditions) : undefined;
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })

@@ -5,16 +5,27 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 
 export async function getAllCustomLabels(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildJsonSearchCondition([customLabels.name], search);
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(customLabels);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(customLabels)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db.select().from(customLabels).limit(limit).offset(offset);
+  const list = await db
+    .select()
+    .from(customLabels)
+    .where(whereCondition)
+    .limit(limit)
+    .offset(offset);
   const formatted = list.map((item) => ({
     ...item,
     name: getLocalizedText(item.name, lang),

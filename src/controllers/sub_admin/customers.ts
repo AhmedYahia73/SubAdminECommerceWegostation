@@ -6,12 +6,21 @@ import { ConflictError, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildTextSearchCondition, extractSearchTerm } from "../../utils/search";
 
 export async function getAllCustomers(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const search = extractSearchTerm(req);
+  const whereCondition = buildTextSearchCondition(
+    [customers.name, customers.phone, customers.whats_app, customers.email],
+    search
+  );
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(customers);
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(customers)
+    .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
   const list = await db
@@ -28,6 +37,7 @@ export async function getAllCustomers(req: Request, res: Response) {
       updatedAt: customers.updatedAt,
     })
     .from(customers)
+    .where(whereCondition)
     .limit(limit)
     .offset(offset);
 
