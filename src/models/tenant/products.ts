@@ -8,6 +8,7 @@ import { taxes } from "./taxes";
 import { customLabels } from "./customLabels";
 import { warranties } from "./warranties";
 import { sizeCharts } from "./sizeCharts";
+import { units } from "./units";
 import { productAttributes } from "./productAttributes";
 import { productValues } from "./productValues";
 import { productPriceTiers } from "./productPriceTiers";
@@ -52,6 +53,13 @@ export const products = mysqlTable("products", {
   related_stock: boolean("related_stock").default(true).notNull(),
   stock_status: mysqlEnum("stock_status", ["show", "hide", "specific"]).default("show").notNull(),
   specific_stock: int("specific_stock"),
+  code: varchar("code", { length: 100 }).unique(),
+  scan_code: varchar("scan_code", { length: 100 }).unique(),
+  unit_id: char("unit_id", { length: 36 }).references(() => units.id, { onDelete: "restrict" }),
+  has_serial: boolean("has_serial").default(false).notNull(),
+  alert_stock: decimal("alert_stock", { precision: 14, scale: 3 }).default("0.000").notNull(),
+  alert_expiry_date_by_days: int("alert_expiry_date_by_days"),
+  visibility: mysqlEnum("visibility", ["all", "pos", "online"]).default("all").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });

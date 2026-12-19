@@ -12,6 +12,7 @@ export const productValues = mysqlTable("product_values", {
     .references(() => products.id, { onDelete: "cascade" }),
   value_ids: json("value_ids").$type<string[]>().notNull(),
   sku: varchar("sku", { length: 100 }),
+  scan_code: varchar("scan_code", { length: 100 }),
   quantity: int("quantity").default(1).notNull(),
   image: varchar("image", { length: 500 }),
   price: decimal("price", { precision: 10, scale: 2 }).default("0.00").notNull(),

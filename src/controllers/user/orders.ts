@@ -81,8 +81,12 @@ export async function getCustomerOrders(req: Request, res: Response) {
 
   const { page, limit, offset } = getPaginationParams(req);
 
-  // Scope strictly to the logged-in customer and exclude "faild" orders
-  const conditions: SQL[] = [eq(orders.customer_id, customerId), ne(orders.status, "faild")];
+  // Scope strictly to the logged-in customer, online orders only, and exclude "faild" orders
+  const conditions: SQL[] = [
+    eq(orders.customer_id, customerId),
+    eq(orders.type, "online"),
+    ne(orders.status, "faild"),
+  ];
 
   if (statusFilter) {
     conditions.push(eq(orders.status, statusFilter));
@@ -307,7 +311,7 @@ export async function trackOrder(req: Request, res: Response) {
     })
     .from(orders)
     .leftJoin(paymentMethods, eq(orders.payment_method_id, paymentMethods.id))
-    .where(and(searchCondition, ne(orders.status, "faild")))
+    .where(and(searchCondition, eq(orders.type, "online"), ne(orders.status, "faild")))
     .orderBy(desc(orders.createdAt))
     .limit(1);
 

@@ -82,8 +82,8 @@ async function fetchOrdersWithFilters(
 
   const { page, limit, offset } = getPaginationParams(req);
 
-  // Never expose "faild" orders in admin fetches (reserved for callback conversion)
-  const conditions: SQL[] = [ne(orders.status, "faild")];
+  // Never expose "faild" orders in admin fetches; old order APIs return online orders only
+  const conditions: SQL[] = [ne(orders.status, "faild"), eq(orders.type, "online")];
   if (statusFilter) {
     conditions.push(eq(orders.status, statusFilter));
   }
@@ -264,7 +264,7 @@ export async function getOrderStatusCounts(req: Request, res: Response) {
       total: sql<number>`count(*)`,
     })
     .from(orders)
-    .where(inArray(orders.status, VISIBLE_ORDER_STATUSES))
+    .where(and(inArray(orders.status, VISIBLE_ORDER_STATUSES), eq(orders.type, "online")))
     .groupBy(orders.status);
 
   const counts: Record<VisibleOrderStatus, number> = {
@@ -374,7 +374,7 @@ export async function getOrderById(req: Request, res: Response) {
     .leftJoin(addresses, eq(orders.address_id, addresses.id))
     .leftJoin(cities, eq(addresses.city_id, cities.id))
     .leftJoin(zones, eq(addresses.zone_id, zones.id))
-    .where(and(eq(orders.id, id), ne(orders.status, "faild")))
+    .where(and(eq(orders.id, id), ne(orders.status, "faild"), eq(orders.type, "online")))
     .limit(1);
 
   if (!row) throw new NotFound("Order not found");

@@ -118,7 +118,7 @@ export async function customerLogin(req: Request, res: Response) {
     .where(eq(customers.email, trimmedEmail))
     .limit(1);
 
-  if (!customer) {
+  if (!customer || !customer.password || !customer.email) {
     throw new UnauthorizedError("Invalid email or password");
   }
 

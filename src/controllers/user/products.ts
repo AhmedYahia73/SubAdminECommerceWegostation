@@ -213,7 +213,10 @@ export async function getUserProducts(req: Request, res: Response) {
   const categoryId = req.query.category_id as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
 
-  const conditions: SQL[] = [eq(products.published, true)];
+  const conditions: SQL[] = [
+    eq(products.published, true),
+    inArray(products.visibility, ["online", "all"]),
+  ];
   if (categoryId) {
     conditions.push(
       or(eq(products.category_id, categoryId), eq(products.sub_category_id, categoryId))!
@@ -261,6 +264,7 @@ async function fetchDiscountedProducts(
 
   const conditions: SQL[] = [
     eq(products.published, true),
+    inArray(products.visibility, ["online", "all"]),
     isNotNull(products.discount_id),
     eq(discounts.status, true),
     // Exclude products that currently have an active flash discount
@@ -352,6 +356,7 @@ export async function getUserFlashDiscountProducts(req: Request, res: Response) 
 
   const whereClause = and(
     eq(products.published, true),
+    inArray(products.visibility, ["online", "all"]),
     isNotNull(products.flash_discount_id),
     eq(flashDiscounts.status, true),
     lte(flashDiscounts.start_date, now),
@@ -541,7 +546,7 @@ export async function getUserProductById(req: Request, res: Response) {
     .from(products)
     .leftJoin(warranties, eq(products.warrantly_id, warranties.id))
     .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
-    .where(and(eq(products.id, id), eq(products.published, true)))
+    .where(and(eq(products.id, id), eq(products.published, true), inArray(products.visibility, ["online", "all"])))
     .limit(1);
 
   if (!p) throw new NotFound("Product not found");
@@ -724,7 +729,7 @@ export async function getPublicProducts(req: Request, res: Response) {
     })
     .from(products)
     .leftJoin(customLabels, eq(products.custom_label_id, customLabels.id))
-    .where(and(eq(products.published, true), gte(products.stock, 1)))
+    .where(and(eq(products.published, true), inArray(products.visibility, ["online", "all"]), gte(products.stock, 1)))
     .orderBy(desc(products.createdAt));
 
   const rows = rawRows.filter((p) => {
@@ -853,7 +858,7 @@ export async function getUserProductVariant(req: Request, res: Response) {
       flash_discount_id: products.flash_discount_id,
     })
     .from(products)
-    .where(and(eq(products.id, product_id), eq(products.published, true)))
+    .where(and(eq(products.id, product_id), eq(products.published, true), inArray(products.visibility, ["online", "all"])))
     .limit(1);
 
   if (!p) throw new NotFound("Product not found");
@@ -911,7 +916,7 @@ export async function getUserProductsByBrand(req: Request, res: Response) {
   const lang = extractLang(req);
   const { page, limit, offset } = getPaginationParams(req);
 
-  const whereClause = and(eq(products.published, true), eq(products.brand_id, brand_id));
+  const whereClause = and(eq(products.published, true), inArray(products.visibility, ["online", "all"]), eq(products.brand_id, brand_id));
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })
@@ -1042,7 +1047,7 @@ export async function getUserProductUpsaling(req: Request, res: Response) {
       recomm_products_ids: products.recomm_products_ids,
     })
     .from(products)
-    .where(and(eq(products.id, product_id), eq(products.published, true)))
+    .where(and(eq(products.id, product_id), eq(products.published, true), inArray(products.visibility, ["online", "all"])))
     .limit(1);
 
   if (!product) throw new NotFound("Product not found");
@@ -1057,7 +1062,7 @@ export async function getUserProductUpsaling(req: Request, res: Response) {
     const rows = await db
       .select({ id: products.id, name: products.name })
       .from(products)
-      .where(and(inArray(products.id, recommIds), eq(products.published, true)));
+      .where(and(inArray(products.id, recommIds), eq(products.published, true), inArray(products.visibility, ["online", "all"])));
 
     recommProducts = rows.map((rp) => ({
       id: rp.id,
@@ -1076,7 +1081,7 @@ export async function getUserBestSellerProducts(req: Request, res: Response) {
   const rows = await db
     .select(productCardSelectFields)
     .from(products)
-    .where(eq(products.published, true))
+    .where(and(eq(products.published, true), inArray(products.visibility, ["online", "all"])))
     .orderBy(desc(products.seller_count))
     .limit(10);
 
@@ -1091,7 +1096,7 @@ export async function getUserFeaturedProducts(req: Request, res: Response) {
   const lang = extractLang(req);
   const { page, limit, offset } = getPaginationParams(req);
 
-  const whereClause = and(eq(products.published, true), eq(products.is_featured, true));
+  const whereClause = and(eq(products.published, true), inArray(products.visibility, ["online", "all"]), eq(products.is_featured, true));
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })
@@ -1134,7 +1139,7 @@ export async function reviewUserProduct(req: Request, res: Response) {
   const [product] = await db
     .select({ id: products.id })
     .from(products)
-    .where(and(eq(products.id, product_id), eq(products.published, true)))
+    .where(and(eq(products.id, product_id), eq(products.published, true), inArray(products.visibility, ["online", "all"])))
     .limit(1);
 
   if (!product) {

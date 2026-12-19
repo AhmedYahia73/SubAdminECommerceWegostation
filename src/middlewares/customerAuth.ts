@@ -47,7 +47,7 @@ export const customerAuth = async (req: Request, _res: Response, next: NextFunct
     req.user = {
       id: customer.id,
       name: customer.name,
-      email: customer.email,
+      email: customer.email ?? undefined,
       phone: customer.phone,
       role: "customer",
     };
