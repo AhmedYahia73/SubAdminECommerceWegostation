@@ -74,6 +74,19 @@ export function extractLocalizedName(raw: unknown): { name: string; nameAr: stri
   return { name: str, nameAr: str };
 }
 
+export function parseJsonArray(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 export function extractSingleLocation(
   branchId?: string | null,
   warehouseId?: string | null

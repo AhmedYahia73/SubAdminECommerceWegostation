@@ -17,6 +17,7 @@ import {
   generateNumericReference,
   getListPagination,
   parseDateRange,
+  parseJsonArray,
   round2,
   round3,
   toDecimalStr,
@@ -93,7 +94,7 @@ async function formatTransfer(db: Request["db"], row: typeof transfers.$inferSel
       attributes: l.product_value_id ? (byVariantId.get(l.product_value_id)?.attributes ?? []) : [],
       quantity: toNum(l.quantity, 0),
       unitCost: l.unit_cost !== null ? toNum(l.unit_cost) : null,
-      serials: Array.isArray(l.serials) ? l.serials : [],
+      serials: parseJsonArray(l.serials),
     })),
     createdAt: row.createdAt,
   };

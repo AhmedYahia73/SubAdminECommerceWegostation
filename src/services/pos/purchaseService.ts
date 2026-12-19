@@ -17,6 +17,7 @@ import { recomputeLastCost } from "./costService";
 import {
   extractLocalizedName,
   generateNumericReference,
+  parseJsonArray,
   round2,
   round3,
   toDecimalStr,
@@ -349,7 +350,7 @@ export async function reversePurchaseRecord(db: Request["db"], purchaseId: strin
 
   // Verify serials can be reversed
   for (const line of lines) {
-    const serialList = Array.isArray(line.serials) ? line.serials : [];
+    const serialList = parseJsonArray(line.serials);
     if (serialList.length > 0) {
       await assertSerialsAtLocation(db, {
         productId: line.product_id,
@@ -370,7 +371,7 @@ export async function reversePurchaseRecord(db: Request["db"], purchaseId: strin
       warehouseId: purchase.warehouse_id ?? null,
       delta: -toNum(line.quantity, 0),
     });
-    const serialList = Array.isArray(line.serials) ? line.serials : [];
+    const serialList = parseJsonArray(line.serials);
     if (serialList.length > 0) {
       await db
         .delete(productSerials)
@@ -495,7 +496,7 @@ export async function formatPurchase(db: Request["db"], row: typeof purchases.$i
       attributes: l.product_value_id ? (byVariantId.get(l.product_value_id)?.attributes ?? []) : [],
       expiryDate: l.expiry_date ?? null,
       quantity: toNum(l.quantity, 0),
-      serials: Array.isArray(l.serials) ? l.serials : [],
+      serials: parseJsonArray(l.serials),
       cost: toNum(l.cost, 0),
       discount: toNum(l.discount, 0),
       tax: toNum(l.tax, 0),

@@ -10,6 +10,7 @@ import {
   extractSingleLocation,
   getListPagination,
   parseDateRange,
+  parseJsonArray,
   round2,
   round3,
   toDecimalStr,
@@ -37,7 +38,7 @@ async function formatWaste(db: Request["db"], row: typeof wastedProducts.$inferS
     productValueId: row.product_value_id ?? null,
     attributes: row.product_value_id ? (byVariantId.get(row.product_value_id)?.attributes ?? []) : [],
     quantity: toNum(row.quantity, 0),
-    serials: Array.isArray(row.serials) ? row.serials : [],
+    serials: parseJsonArray(row.serials),
     branchId: row.branch_id ?? null,
     warehouseId: row.warehouse_id ?? null,
     note: row.note ?? null,
@@ -224,7 +225,7 @@ export async function updateWastedProduct(req: Request, res: Response) {
       warehouseId: existing.warehouse_id ?? null,
       delta: toNum(existing.quantity, 0),
     });
-    const oldSerials = Array.isArray(existing.serials) ? existing.serials : [];
+    const oldSerials = parseJsonArray(existing.serials);
     if (oldSerials.length > 0) {
       await moveSerials(tx, {
         productId: existing.product_id,
@@ -368,7 +369,7 @@ export async function deleteWastedProduct(req: Request, res: Response) {
       warehouseId: existing.warehouse_id ?? null,
       delta: toNum(existing.quantity, 0),
     });
-    const serials = Array.isArray(existing.serials) ? existing.serials : [];
+    const serials = parseJsonArray(existing.serials);
     if (serials.length > 0) {
       await moveSerials(tx, {
         productId: existing.product_id,

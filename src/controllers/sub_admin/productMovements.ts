@@ -7,6 +7,7 @@ import {
   extractLocalizedName,
   getListPagination,
   parseDateRange,
+  parseJsonArray,
   round2,
   round3,
   toIsoDate,
@@ -162,7 +163,7 @@ export async function getProductMovements(req: Request, res: Response) {
           : null,
       productValueId: r.product_value_id ?? null,
       attributes: r.product_value_id ? (byVariantId.get(r.product_value_id)?.attributes ?? []) : [],
-      serials: Array.isArray(r.serials) ? r.serials : [],
+      serials: parseJsonArray(r.serials),
       transfer: transferObj,
     };
   });
