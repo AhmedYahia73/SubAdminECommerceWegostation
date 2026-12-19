@@ -10,7 +10,7 @@ import { validate } from "../../middlewares/validation";
 import { createTransferSchema } from "../../validators/sub_admin/transfers";
 
 const router = Router();
-router.get("/", checkPermission(), catchAsync(listTransfers));
-router.get("/:id", checkPermission(), catchAsync(getTransferById));
-router.post("/", checkPermission(), validate(createTransferSchema), catchAsync(createTransfer));
+router.get("/", checkPermission("transfers", "view"), catchAsync(listTransfers));
+router.get("/:id", checkPermission("transfers", "view"), catchAsync(getTransferById));
+router.post("/", checkPermission("transfers", "add"), validate(createTransferSchema), catchAsync(createTransfer));
 export default router;

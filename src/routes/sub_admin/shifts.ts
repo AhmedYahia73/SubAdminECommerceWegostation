@@ -15,10 +15,10 @@ import { createShiftSchema, updateShiftSchema } from "../../validators/sub_admin
 
 const router = Router();
 router.use(requirePosEnabled);
-router.get("/select", checkPermission(), catchAsync(selectShifts));
-router.get("/", checkPermission(), catchAsync(listShifts));
-router.get("/:id", checkPermission(), catchAsync(getShiftById));
-router.post("/", checkPermission(), validate(createShiftSchema), catchAsync(createShift));
-router.put("/:id", checkPermission(), validate(updateShiftSchema), catchAsync(updateShift));
-router.delete("/:id", checkPermission(), catchAsync(deleteShift));
+router.get("/select", checkPermission("shifts", ["view", "add", "edit"]), catchAsync(selectShifts));
+router.get("/", checkPermission("shifts", "view"), catchAsync(listShifts));
+router.get("/:id", checkPermission("shifts", "view"), catchAsync(getShiftById));
+router.post("/", checkPermission("shifts", "add"), validate(createShiftSchema), catchAsync(createShift));
+router.put("/:id", checkPermission("shifts", "edit"), validate(updateShiftSchema), catchAsync(updateShift));
+router.delete("/:id", checkPermission("shifts", "delete"), catchAsync(deleteShift));
 export default router;

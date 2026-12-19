@@ -18,24 +18,24 @@ import { createCashierSchema, updateCashierSchema } from "../../validators/sub_a
 
 const router = Router();
 router.use(requirePosEnabled);
-router.get("/select", checkPermission(), catchAsync(selectCashiers));
-router.get("/", checkPermission(), catchAsync(listCashiers));
-router.get("/:id/shifts", checkPermission(), catchAsync(getCashierShiftsByCashier));
-router.post("/:id/logout", checkPermission(), catchAsync(logoutCashier));
-router.get("/:id", checkPermission(), catchAsync(getCashierById));
+router.get("/select", checkPermission("cashiers", ["view", "add", "edit"]), catchAsync(selectCashiers));
+router.get("/", checkPermission("cashiers", "view"), catchAsync(listCashiers));
+router.get("/:id/shifts", checkPermission("cashier_shifts", "view"), catchAsync(getCashierShiftsByCashier));
+router.post("/:id/logout", checkPermission("cashiers", "edit"), catchAsync(logoutCashier));
+router.get("/:id", checkPermission("cashiers", "view"), catchAsync(getCashierById));
 router.post(
   "/",
-  checkPermission(),
+  checkPermission("cashiers", "add"),
   uploadMultipleImages("docImage", 10),
   validate(createCashierSchema),
   catchAsync(createCashier)
 );
 router.put(
   "/:id",
-  checkPermission(),
+  checkPermission("cashiers", "edit"),
   uploadMultipleImages("docImage", 10),
   validate(updateCashierSchema),
   catchAsync(updateCashier)
 );
-router.delete("/:id", checkPermission(), catchAsync(deleteCashier));
+router.delete("/:id", checkPermission("cashiers", "delete"), catchAsync(deleteCashier));
 export default router;

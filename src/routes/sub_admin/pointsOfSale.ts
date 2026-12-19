@@ -18,20 +18,20 @@ import {
 
 const router = Router();
 router.use(requirePosEnabled);
-router.get("/select", checkPermission(), catchAsync(selectPointsOfSale));
-router.get("/", checkPermission(), catchAsync(listPointsOfSale));
-router.get("/:id", checkPermission(), catchAsync(getPointOfSaleById));
+router.get("/select", checkPermission("points_of_sale", ["view", "add", "edit"]), catchAsync(selectPointsOfSale));
+router.get("/", checkPermission("points_of_sale", "view"), catchAsync(listPointsOfSale));
+router.get("/:id", checkPermission("points_of_sale", "view"), catchAsync(getPointOfSaleById));
 router.post(
   "/",
-  checkPermission(),
+  checkPermission("points_of_sale", "add"),
   validate(createPointOfSaleSchema),
   catchAsync(createPointOfSale)
 );
 router.put(
   "/:id",
-  checkPermission(),
+  checkPermission("points_of_sale", "edit"),
   validate(updatePointOfSaleSchema),
   catchAsync(updatePointOfSale)
 );
-router.delete("/:id", checkPermission(), catchAsync(deletePointOfSale));
+router.delete("/:id", checkPermission("points_of_sale", "delete"), catchAsync(deletePointOfSale));
 export default router;

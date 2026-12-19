@@ -6,5 +6,5 @@ import { requirePosEnabled } from "../../middlewares/posGate";
 
 const router = Router();
 router.use(requirePosEnabled);
-router.get("/", checkPermission(), catchAsync(listAllCashierShifts));
+router.get("/", checkPermission("cashier_shifts", "view"), catchAsync(listAllCashierShifts));
 export default router;

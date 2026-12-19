@@ -13,10 +13,10 @@ import { validate } from "../../middlewares/validation";
 import { createUnitSchema, updateUnitSchema } from "../../validators/sub_admin/units";
 
 const router = Router();
-router.get("/select", checkPermission(), catchAsync(selectUnits));
-router.get("/", checkPermission(), catchAsync(listUnits));
-router.get("/:id", checkPermission(), catchAsync(getUnitById));
-router.post("/", checkPermission(), validate(createUnitSchema), catchAsync(createUnit));
-router.put("/:id", checkPermission(), validate(updateUnitSchema), catchAsync(updateUnit));
-router.delete("/:id", checkPermission(), catchAsync(deleteUnit));
+router.get("/select", checkPermission("units", ["view", "add", "edit"]), catchAsync(selectUnits));
+router.get("/", checkPermission("units", "view"), catchAsync(listUnits));
+router.get("/:id", checkPermission("units", "view"), catchAsync(getUnitById));
+router.post("/", checkPermission("units", "add"), validate(createUnitSchema), catchAsync(createUnit));
+router.put("/:id", checkPermission("units", "edit"), validate(updateUnitSchema), catchAsync(updateUnit));
+router.delete("/:id", checkPermission("units", "delete"), catchAsync(deleteUnit));
 export default router;

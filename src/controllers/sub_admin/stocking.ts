@@ -30,10 +30,12 @@ import { writeLedgerEntry } from "../../services/pos/ledgerService";
 import { writeStockMovement } from "../../services/pos/movementService";
 import { createPurchaseRecord } from "../../services/pos/purchaseService";
 import {
+  addSerialsOnPurchase,
   adjustStockQuantity,
   getStockRow,
   moveSerials,
   setStockQuantity,
+  validateSerialsInput,
 } from "../../services/pos/stockService";
 import { resolveVariantsByProductIds } from "../../services/pos/variantService";
 
@@ -187,17 +189,64 @@ export async function confirmStocking(req: Request, res: Response) {
     throw new BadRequest("showedStock and hideStock must be omitted for partial or warehouse stocking");
   }
 
+  const lineProdIds: string[] = Array.from(
+    new Set<string>(lines.map((l: any) => String(l.productId)))
+  );
+  const [prodRows, locSerialRows] = await Promise.all([
+    db.select({ id: products.id, has_serial: products.has_serial }).from(products).where(inArray(products.id, lineProdIds)),
+    db
+      .select()
+      .from(productSerials)
+      .where(
+        and(
+          inArray(productSerials.product_id, lineProdIds),
+          eq(productSerials.status, "in_stock"),
+          loc.branchId
+            ? eq(productSerials.branch_id, loc.branchId)
+            : eq(productSerials.warehouse_id, loc.warehouseId!)
+        )
+      ),
+  ]);
+  const prodHasSerialMap = new Map(prodRows.map((p) => [p.id, Boolean(p.has_serial)]));
+
   const purchaseLinesInput: any[] = [];
+  const lineSerialDiffs = new Map<number, { added: string[]; missing: string[] }>();
   let hasPurchase = false;
 
-  for (const l of lines) {
+  for (let idx = 0; idx < lines.length; idx++) {
+    const l = lines[idx];
+    if (!prodHasSerialMap.has(l.productId)) {
+      throw new BadRequest(`Product ${l.productId} not found`);
+    }
+    const hasSerial = prodHasSerialMap.get(l.productId)!;
     const sr = await getStockRow(db, l.productId, l.productValueId ?? null, loc);
     const currentSys = sr ? toNum(sr.quantity, 0) : 0;
     if (round3(toNum(l.systemQty, 0)) !== round3(currentSys)) {
       throw new ConflictError("Stock changed, preview again");
     }
 
-    const diff = round3(toNum(l.countedQty, 0) - currentSys);
+    const countedQty = round3(toNum(l.countedQty, 0));
+    const validatedSerials = validateSerialsInput(hasSerial, countedQty, l.serials);
+    const currentSerials = locSerialRows
+      .filter(
+        (s) =>
+          s.product_id === l.productId &&
+          (s.product_value_id ?? null) === (l.productValueId ?? null)
+      )
+      .map((s) => s.serial);
+    const currentSet = new Set(currentSerials);
+    const countedSet = new Set(validatedSerials);
+    const addedSerials = validatedSerials.filter((s) => !currentSet.has(s));
+    const missingSerials = currentSerials.filter((s) => !countedSet.has(s));
+    lineSerialDiffs.set(idx, { added: addedSerials, missing: missingSerials });
+
+    const diff = round3(countedQty - currentSys);
+    if (hasSerial && diff > 0 && addedSerials.length !== diff) {
+      throw new BadRequest("Added serials count must match excess quantity");
+    }
+    if (hasSerial && diff < 0 && missingSerials.length !== Math.abs(diff)) {
+      throw new BadRequest("Missing serials count must match shortage quantity");
+    }
     if (diff === 0 && l.adjustment !== "none") {
       throw new BadRequest("Adjustment must be 'none' when difference is 0");
     }
@@ -227,7 +276,7 @@ export async function confirmStocking(req: Request, res: Response) {
         productId: l.productId,
         productValueId: l.productValueId ?? null,
         quantity: diff,
-        serials: l.serials ?? [],
+        serials: hasSerial ? addedSerials : [],
         cost: toNum(l.cost, 0),
         discount: 0,
         tax: 0,
@@ -293,7 +342,9 @@ export async function confirmStocking(req: Request, res: Response) {
     }
 
     let purchaseIdx = 0;
-    for (const l of lines) {
+    for (let idx = 0; idx < lines.length; idx++) {
+      const l = lines[idx];
+      const serialDiff = lineSerialDiffs.get(idx) ?? { added: [], missing: [] };
       const diff = round3(toNum(l.countedQty, 0) - toNum(l.systemQty, 0));
       let createdWasteId: string | null = null;
       let linkedPurchaseLineId: string | null = null;
@@ -308,6 +359,25 @@ export async function confirmStocking(req: Request, res: Response) {
           warehouseId: loc.warehouseId,
           quantity: toNum(l.countedQty, 0),
         });
+        if (serialDiff.missing.length > 0) {
+          await moveSerials(tx, {
+            productId: l.productId,
+            serials: serialDiff.missing,
+            toBranchId: null,
+            toWarehouseId: null,
+            status: "wasted",
+          });
+        }
+        if (serialDiff.added.length > 0) {
+          await addSerialsOnPurchase(tx, {
+            productId: l.productId,
+            productValueId: l.productValueId ?? null,
+            branchId: loc.branchId,
+            warehouseId: loc.warehouseId,
+            purchaseLineId: sid,
+            serials: serialDiff.added,
+          });
+        }
         const [prod] = await tx.select({ name: products.name }).from(products).where(eq(products.id, l.productId)).limit(1);
         await writeLedgerEntry(tx, {
           transactionType: "adjustment",
@@ -351,10 +421,10 @@ export async function confirmStocking(req: Request, res: Response) {
           warehouseId: loc.warehouseId,
           delta: -missingQty,
         });
-        if (Array.isArray(l.serials) && l.serials.length > 0) {
+        if (serialDiff.missing.length > 0) {
           await moveSerials(tx, {
             productId: l.productId,
-            serials: l.serials,
+            serials: serialDiff.missing,
             toBranchId: null,
             toWarehouseId: null,
             status: "wasted",
@@ -366,7 +436,7 @@ export async function confirmStocking(req: Request, res: Response) {
           product_id: l.productId,
           product_value_id: l.productValueId ?? null,
           quantity: toDecimalStr(missingQty, 3),
-          serials: l.serials ?? [],
+          serials: serialDiff.missing,
           branch_id: loc.branchId,
           warehouse_id: loc.warehouseId,
           note: l.note ?? null,

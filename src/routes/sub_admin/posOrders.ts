@@ -4,6 +4,6 @@ import { catchAsync } from "../../utils/catchAsync";
 import { checkPermission } from "../../middlewares/checkpermission";
 
 const router = Router();
-router.get("/", checkPermission(), catchAsync(listPosOrders));
-router.get("/:id", checkPermission(), catchAsync(getPosOrderById));
+router.get("/", checkPermission("pos_orders", "view"), catchAsync(listPosOrders));
+router.get("/:id", checkPermission("pos_orders", "view"), catchAsync(getPosOrderById));
 export default router;

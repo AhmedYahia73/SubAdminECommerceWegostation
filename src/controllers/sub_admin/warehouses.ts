@@ -4,9 +4,12 @@ import { and, desc, eq, gt, inArray, like, or, sql } from "drizzle-orm";
 import {
   branches,
   productStock,
+  purchases,
+  stockings,
   transfers,
   warehouseBranches,
   warehouses,
+  wastedProducts,
 } from "../../models/schema";
 import { BadRequest, ConflictError, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
@@ -161,6 +164,15 @@ export async function deleteWarehouse(req: Request, res: Response) {
     .where(or(eq(transfers.from_warehouse_id, id), eq(transfers.to_warehouse_id, id)))
     .limit(1);
   if (tr) throw new ConflictError("Cannot delete warehouse used in transfers");
+
+  const [[purchaseRow], [wasteRow], [stockingRow]] = await Promise.all([
+    db.select({ id: purchases.id }).from(purchases).where(eq(purchases.warehouse_id, id)).limit(1),
+    db.select({ id: wastedProducts.id }).from(wastedProducts).where(eq(wastedProducts.warehouse_id, id)).limit(1),
+    db.select({ id: stockings.id }).from(stockings).where(eq(stockings.warehouse_id, id)).limit(1),
+  ]);
+  if (purchaseRow || wasteRow || stockingRow) {
+    throw new ConflictError("Cannot delete warehouse referenced by purchases, waste, or stocking records");
+  }
 
   await db.delete(warehouses).where(eq(warehouses.id, id));
   return SuccessResponse(res, { deleted: true }, 200);

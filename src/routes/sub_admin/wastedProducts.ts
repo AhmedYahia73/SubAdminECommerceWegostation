@@ -12,9 +12,9 @@ import { validate } from "../../middlewares/validation";
 import { createWasteSchema, updateWasteSchema } from "../../validators/sub_admin/wastedProducts";
 
 const router = Router();
-router.get("/", checkPermission(), catchAsync(listWastedProducts));
-router.get("/:id", checkPermission(), catchAsync(getWastedProductById));
-router.post("/", checkPermission(), validate(createWasteSchema), catchAsync(createWastedProduct));
-router.put("/:id", checkPermission(), validate(updateWasteSchema), catchAsync(updateWastedProduct));
-router.delete("/:id", checkPermission(), catchAsync(deleteWastedProduct));
+router.get("/", checkPermission("wasted_products", "view"), catchAsync(listWastedProducts));
+router.get("/:id", checkPermission("wasted_products", "view"), catchAsync(getWastedProductById));
+router.post("/", checkPermission("wasted_products", "add"), validate(createWasteSchema), catchAsync(createWastedProduct));
+router.put("/:id", checkPermission("wasted_products", "edit"), validate(updateWasteSchema), catchAsync(updateWastedProduct));
+router.delete("/:id", checkPermission("wasted_products", "delete"), catchAsync(deleteWastedProduct));
 export default router;

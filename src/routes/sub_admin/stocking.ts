@@ -14,8 +14,8 @@ import {
 } from "../../validators/sub_admin/stocking";
 
 const router = Router();
-router.post("/preview", checkPermission(), validate(previewStockingSchema), catchAsync(previewStocking));
-router.post("/", checkPermission(), validate(confirmStockingSchema), catchAsync(confirmStocking));
-router.get("/", checkPermission(), catchAsync(listStockings));
-router.get("/:id", checkPermission(), catchAsync(getStockingById));
+router.post("/preview", checkPermission("stocking", ["view", "add"]), validate(previewStockingSchema), catchAsync(previewStocking));
+router.post("/", checkPermission("stocking", "add"), validate(confirmStockingSchema), catchAsync(confirmStocking));
+router.get("/", checkPermission("stocking", "view"), catchAsync(listStockings));
+router.get("/:id", checkPermission("stocking", "view"), catchAsync(getStockingById));
 export default router;

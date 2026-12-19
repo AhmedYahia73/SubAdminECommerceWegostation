@@ -65,13 +65,24 @@ async function formatTransfer(db: Request["db"], row: typeof transfers.$inferSel
   const toType = row.to_branch_id ? "branch" : "warehouse";
   const toId = (row.to_branch_id ?? row.to_warehouse_id)!;
 
+  const [fromNameRow, toNameRow] = await Promise.all([
+    fromType === "branch"
+      ? db.select({ name: branches.name }).from(branches).where(eq(branches.id, fromId)).limit(1)
+      : db.select({ name: warehouses.name }).from(warehouses).where(eq(warehouses.id, fromId)).limit(1),
+    toType === "branch"
+      ? db.select({ name: branches.name }).from(branches).where(eq(branches.id, toId)).limit(1)
+      : db.select({ name: warehouses.name }).from(warehouses).where(eq(warehouses.id, toId)).limit(1),
+  ]);
+
   return {
     id: row.id,
     reference: row.reference,
     fromType,
     fromId,
+    fromName: fromNameRow[0]?.name ?? null,
     toType,
     toId,
+    toName: toNameRow[0]?.name ?? null,
     reason: row.reason,
     status: row.status,
     lines: lines.map((l) => ({

@@ -14,11 +14,11 @@ import { validate } from "../../middlewares/validation";
 import { createBranchSchema, updateBranchSchema } from "../../validators/sub_admin/branches";
 
 const router = Router();
-router.get("/select", checkPermission(), catchAsync(selectBranches));
-router.get("/", checkPermission(), catchAsync(listBranches));
-router.get("/:id/stock", checkPermission(), catchAsync(getBranchStock));
-router.get("/:id", checkPermission(), catchAsync(getBranchById));
-router.post("/", checkPermission(), validate(createBranchSchema), catchAsync(createBranch));
-router.put("/:id", checkPermission(), validate(updateBranchSchema), catchAsync(updateBranch));
-router.delete("/:id", checkPermission(), catchAsync(deleteBranch));
+router.get("/select", checkPermission("branches", ["view", "add", "edit"]), catchAsync(selectBranches));
+router.get("/", checkPermission("branches", "view"), catchAsync(listBranches));
+router.get("/:id/stock", checkPermission("branches", "view"), catchAsync(getBranchStock));
+router.get("/:id", checkPermission("branches", "view"), catchAsync(getBranchById));
+router.post("/", checkPermission("branches", "add"), validate(createBranchSchema), catchAsync(createBranch));
+router.put("/:id", checkPermission("branches", "edit"), validate(updateBranchSchema), catchAsync(updateBranch));
+router.delete("/:id", checkPermission("branches", "delete"), catchAsync(deleteBranch));
 export default router;

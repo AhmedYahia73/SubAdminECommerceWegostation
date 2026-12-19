@@ -12,9 +12,9 @@ import { validate } from "../../middlewares/validation";
 import { createExpenseSchema, updateExpenseSchema } from "../../validators/sub_admin/expenses";
 
 const router = Router();
-router.get("/", checkPermission(), catchAsync(listExpenses));
-router.get("/:id", checkPermission(), catchAsync(getExpenseById));
-router.post("/", checkPermission(), validate(createExpenseSchema), catchAsync(createExpense));
-router.put("/:id", checkPermission(), validate(updateExpenseSchema), catchAsync(updateExpense));
-router.delete("/:id", checkPermission(), catchAsync(deleteExpense));
+router.get("/", checkPermission("expenses", "view"), catchAsync(listExpenses));
+router.get("/:id", checkPermission("expenses", "view"), catchAsync(getExpenseById));
+router.post("/", checkPermission("expenses", "add"), validate(createExpenseSchema), catchAsync(createExpense));
+router.put("/:id", checkPermission("expenses", "edit"), validate(updateExpenseSchema), catchAsync(updateExpense));
+router.delete("/:id", checkPermission("expenses", "delete"), catchAsync(deleteExpense));
 export default router;

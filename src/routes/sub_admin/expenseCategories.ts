@@ -16,20 +16,20 @@ import {
 } from "../../validators/sub_admin/expenseCategories";
 
 const router = Router();
-router.get("/select", checkPermission(), catchAsync(selectExpenseCategories));
-router.get("/", checkPermission(), catchAsync(listExpenseCategories));
-router.get("/:id", checkPermission(), catchAsync(getExpenseCategoryById));
+router.get("/select", checkPermission("expense_categories", ["view", "add", "edit"]), catchAsync(selectExpenseCategories));
+router.get("/", checkPermission("expense_categories", "view"), catchAsync(listExpenseCategories));
+router.get("/:id", checkPermission("expense_categories", "view"), catchAsync(getExpenseCategoryById));
 router.post(
   "/",
-  checkPermission(),
+  checkPermission("expense_categories", "add"),
   validate(createExpenseCategorySchema),
   catchAsync(createExpenseCategory)
 );
 router.put(
   "/:id",
-  checkPermission(),
+  checkPermission("expense_categories", "edit"),
   validate(updateExpenseCategorySchema),
   catchAsync(updateExpenseCategory)
 );
-router.delete("/:id", checkPermission(), catchAsync(deleteExpenseCategory));
+router.delete("/:id", checkPermission("expense_categories", "delete"), catchAsync(deleteExpenseCategory));
 export default router;

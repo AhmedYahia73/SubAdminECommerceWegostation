@@ -4,12 +4,14 @@ import { and, desc, eq, gt, inArray, like, or, sql } from "drizzle-orm";
 import {
   branches,
   branchFinancialAccounts,
-  cashierShifts,
   financialAccounts,
   pointOfSaleFinancialAccounts,
   pointsOfSale,
   productStock,
+  purchases,
+  stockings,
   transfers,
+  wastedProducts,
 } from "../../models/schema";
 import { BadRequest, ConflictError, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
@@ -236,6 +238,15 @@ export async function deleteBranch(req: Request, res: Response) {
     .limit(1);
   if (transferRow) {
     throw new ConflictError("Cannot delete branch used in transfers");
+  }
+
+  const [[purchaseRow], [wasteRow], [stockingRow]] = await Promise.all([
+    db.select({ id: purchases.id }).from(purchases).where(eq(purchases.branch_id, id)).limit(1),
+    db.select({ id: wastedProducts.id }).from(wastedProducts).where(eq(wastedProducts.branch_id, id)).limit(1),
+    db.select({ id: stockings.id }).from(stockings).where(eq(stockings.branch_id, id)).limit(1),
+  ]);
+  if (purchaseRow || wasteRow || stockingRow) {
+    throw new ConflictError("Cannot delete branch referenced by purchases, waste, or stocking records");
   }
 
   await db.delete(branches).where(eq(branches.id, id));
