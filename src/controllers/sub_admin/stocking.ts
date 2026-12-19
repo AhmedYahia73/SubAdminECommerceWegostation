@@ -243,180 +243,185 @@ export async function confirmStocking(req: Request, res: Response) {
     throw new BadRequest("supplierId must be null when no line uses 'purchase'");
   }
 
-  const stockingId = randomUUID();
-  let purchaseId: string | null = null;
-  let purchaseLineIds: string[] = [];
+  const stockingId = await db.transaction(async (rawTx) => {
+    const tx = rawTx as unknown as Request["db"];
+    const sid = randomUUID();
+    let purchaseId: string | null = null;
+    let purchaseLineIds: string[] = [];
 
-  if (hasPurchase) {
-    const pResult = await createPurchaseRecord(db, {
-      warehouseId: loc.warehouseId,
-      branchId: loc.branchId,
-      supplierId: supplierId!,
-      paymentType: "later",
-      generalTaxRate: null,
-      generalDiscount: 0,
-      shippingCost: 0,
-      payments: [],
-      lines: purchaseLinesInput,
-      source: "stocking",
-      stockingId,
+    if (hasPurchase) {
+      const pResult = await createPurchaseRecord(tx, {
+        warehouseId: loc.warehouseId,
+        branchId: loc.branchId,
+        supplierId: supplierId!,
+        paymentType: "later",
+        generalTaxRate: null,
+        generalDiscount: 0,
+        shippingCost: 0,
+        payments: [],
+        lines: purchaseLinesInput,
+        source: "stocking",
+        stockingId: sid,
+      });
+      purchaseId = pResult.purchaseId;
+      purchaseLineIds = pResult.lineIds;
+    }
+
+    await tx.insert(stockings).values({
+      id: sid,
+      type,
+      branch_id: loc.branchId,
+      warehouse_id: loc.warehouseId,
+      showed_stock: showedStock != null ? toDecimalStr(showedStock, 3) : null,
+      hide_stock: hideStock != null ? toDecimalStr(hideStock, 3) : null,
+      supplier_id: supplierId,
+      purchase_id: purchaseId,
     });
-    purchaseId = pResult.purchaseId;
-    purchaseLineIds = pResult.lineIds;
-  }
 
-  await db.insert(stockings).values({
-    id: stockingId,
-    type,
-    branch_id: loc.branchId,
-    warehouse_id: loc.warehouseId,
-    showed_stock: showedStock != null ? toDecimalStr(showedStock, 3) : null,
-    hide_stock: hideStock != null ? toDecimalStr(hideStock, 3) : null,
-    supplier_id: supplierId,
-    purchase_id: purchaseId,
-  });
+    if (type === "full" && loc.type === "branch") {
+      const countedTotal = round3(
+        lines.reduce((sum: number, l: any) => sum + toNum(l.countedQty, 0), 0)
+      );
+      await tx
+        .update(branches)
+        .set({
+          stock: toDecimalStr(countedTotal, 3),
+          showed_stock: toDecimalStr(toNum(showedStock, 0), 3),
+          hide_stock: toDecimalStr(toNum(hideStock, 0), 3),
+        })
+        .where(eq(branches.id, loc.id));
+    }
 
-  if (type === "full" && loc.type === "branch") {
-    const countedTotal = round3(
-      lines.reduce((sum: number, l: any) => sum + toNum(l.countedQty, 0), 0)
-    );
-    await db
-      .update(branches)
-      .set({
-        stock: toDecimalStr(countedTotal, 3),
-        showed_stock: toDecimalStr(toNum(showedStock, 0), 3),
-        hide_stock: toDecimalStr(toNum(hideStock, 0), 3),
-      })
-      .where(eq(branches.id, loc.id));
-  }
+    let purchaseIdx = 0;
+    for (const l of lines) {
+      const diff = round3(toNum(l.countedQty, 0) - toNum(l.systemQty, 0));
+      let createdWasteId: string | null = null;
+      let linkedPurchaseLineId: string | null = null;
 
-  let purchaseIdx = 0;
-  for (const l of lines) {
-    const diff = round3(toNum(l.countedQty, 0) - toNum(l.systemQty, 0));
-    let createdWasteId: string | null = null;
-    let linkedPurchaseLineId: string | null = null;
-
-    if (l.adjustment === "purchase") {
-      linkedPurchaseLineId = purchaseLineIds[purchaseIdx++] ?? null;
-    } else if (l.adjustment === "edit") {
-      await setStockQuantity(db, {
-        productId: l.productId,
-        productValueId: l.productValueId ?? null,
-        branchId: loc.branchId,
-        warehouseId: loc.warehouseId,
-        quantity: toNum(l.countedQty, 0),
-      });
-      const [prod] = await db.select({ name: products.name }).from(products).where(eq(products.id, l.productId)).limit(1);
-      await writeLedgerEntry(db, {
-        transactionType: "adjustment",
-        actionType: diff > 0 ? "debit" : "credit",
-        amount: 0,
-        reference: stockingId,
-        productId: l.productId,
-        productName: prod ? extractLocalizedName(prod.name).name : "",
-        sourceType: "stocking",
-        sourceId: stockingId,
-      });
-      await writeStockMovement(db, {
-        productId: l.productId,
-        productValueId: l.productValueId ?? null,
-        type: "adjustment",
-        direction: diff > 0 ? "in" : "out",
-        quantity: Math.abs(diff),
-        unitPrice: 0,
-        total: 0,
-        reference: stockingId,
-        branchId: loc.branchId,
-        warehouseId: loc.warehouseId,
-        note: l.note ?? null,
-        serials: l.serials ?? [],
-        sourceType: "stocking",
-        sourceId: stockingId,
-      });
-    } else if (l.adjustment === "waste") {
-      const missingQty = Math.abs(diff);
-      const avgCost =
-        (await calculateAverageCost(db, {
-          locationType: loc.type,
-          locationId: loc.id,
+      if (l.adjustment === "purchase") {
+        linkedPurchaseLineId = purchaseLineIds[purchaseIdx++] ?? null;
+      } else if (l.adjustment === "edit") {
+        await setStockQuantity(tx, {
           productId: l.productId,
           productValueId: l.productValueId ?? null,
-        })) ?? 0;
-      await adjustStockQuantity(db, {
-        productId: l.productId,
-        productValueId: l.productValueId ?? null,
-        branchId: loc.branchId,
-        warehouseId: loc.warehouseId,
-        delta: -missingQty,
-      });
-      if (Array.isArray(l.serials) && l.serials.length > 0) {
-        await moveSerials(db, {
+          branchId: loc.branchId,
+          warehouseId: loc.warehouseId,
+          quantity: toNum(l.countedQty, 0),
+        });
+        const [prod] = await tx.select({ name: products.name }).from(products).where(eq(products.id, l.productId)).limit(1);
+        await writeLedgerEntry(tx, {
+          transactionType: "adjustment",
+          actionType: diff > 0 ? "debit" : "credit",
+          amount: 0,
+          reference: sid,
           productId: l.productId,
-          serials: l.serials,
-          toBranchId: null,
-          toWarehouseId: null,
-          status: "wasted",
+          productName: prod ? extractLocalizedName(prod.name).name : "",
+          sourceType: "stocking",
+          sourceId: sid,
+        });
+        await writeStockMovement(tx, {
+          productId: l.productId,
+          productValueId: l.productValueId ?? null,
+          type: "adjustment",
+          direction: diff > 0 ? "in" : "out",
+          quantity: Math.abs(diff),
+          unitPrice: 0,
+          total: 0,
+          reference: sid,
+          branchId: loc.branchId,
+          warehouseId: loc.warehouseId,
+          note: l.note ?? null,
+          serials: l.serials ?? [],
+          sourceType: "stocking",
+          sourceId: sid,
+        });
+      } else if (l.adjustment === "waste") {
+        const missingQty = Math.abs(diff);
+        const avgCost =
+          (await calculateAverageCost(tx, {
+            locationType: loc.type,
+            locationId: loc.id,
+            productId: l.productId,
+            productValueId: l.productValueId ?? null,
+          })) ?? 0;
+        await adjustStockQuantity(tx, {
+          productId: l.productId,
+          productValueId: l.productValueId ?? null,
+          branchId: loc.branchId,
+          warehouseId: loc.warehouseId,
+          delta: -missingQty,
+        });
+        if (Array.isArray(l.serials) && l.serials.length > 0) {
+          await moveSerials(tx, {
+            productId: l.productId,
+            serials: l.serials,
+            toBranchId: null,
+            toWarehouseId: null,
+            status: "wasted",
+          });
+        }
+        createdWasteId = randomUUID();
+        await tx.insert(wastedProducts).values({
+          id: createdWasteId,
+          product_id: l.productId,
+          product_value_id: l.productValueId ?? null,
+          quantity: toDecimalStr(missingQty, 3),
+          serials: l.serials ?? [],
+          branch_id: loc.branchId,
+          warehouse_id: loc.warehouseId,
+          note: l.note ?? null,
+          unit_cost: toDecimalStr(avgCost, 2),
+          stocking_id: sid,
+        });
+        const [prod] = await tx.select({ name: products.name }).from(products).where(eq(products.id, l.productId)).limit(1);
+        const total = round2(missingQty * avgCost);
+        await writeLedgerEntry(tx, {
+          transactionType: "waste",
+          actionType: "credit",
+          amount: total,
+          reference: createdWasteId,
+          productId: l.productId,
+          productName: prod ? extractLocalizedName(prod.name).name : "",
+          sourceType: "waste",
+          sourceId: createdWasteId,
+        });
+        await writeStockMovement(tx, {
+          productId: l.productId,
+          productValueId: l.productValueId ?? null,
+          type: "waste",
+          direction: "out",
+          quantity: missingQty,
+          unitPrice: avgCost,
+          total,
+          reference: createdWasteId,
+          branchId: loc.branchId,
+          warehouseId: loc.warehouseId,
+          note: l.note ?? null,
+          serials: l.serials ?? [],
+          sourceType: "waste",
+          sourceId: createdWasteId,
         });
       }
-      createdWasteId = randomUUID();
-      await db.insert(wastedProducts).values({
-        id: createdWasteId,
+
+      await tx.insert(stockingLines).values({
+        id: randomUUID(),
+        stocking_id: sid,
         product_id: l.productId,
         product_value_id: l.productValueId ?? null,
-        quantity: toDecimalStr(missingQty, 3),
-        serials: l.serials ?? [],
-        branch_id: loc.branchId,
-        warehouse_id: loc.warehouseId,
+        system_qty: toDecimalStr(toNum(l.systemQty, 0), 3),
+        counted_qty: toDecimalStr(toNum(l.countedQty, 0), 3),
+        difference: toDecimalStr(diff, 3),
+        adjustment: l.adjustment,
         note: l.note ?? null,
-        unit_cost: toDecimalStr(avgCost, 2),
-        stocking_id: stockingId,
-      });
-      const [prod] = await db.select({ name: products.name }).from(products).where(eq(products.id, l.productId)).limit(1);
-      const total = round2(missingQty * avgCost);
-      await writeLedgerEntry(db, {
-        transactionType: "waste",
-        actionType: "credit",
-        amount: total,
-        reference: createdWasteId,
-        productId: l.productId,
-        productName: prod ? extractLocalizedName(prod.name).name : "",
-        sourceType: "waste",
-        sourceId: createdWasteId,
-      });
-      await writeStockMovement(db, {
-        productId: l.productId,
-        productValueId: l.productValueId ?? null,
-        type: "waste",
-        direction: "out",
-        quantity: missingQty,
-        unitPrice: avgCost,
-        total,
-        reference: createdWasteId,
-        branchId: loc.branchId,
-        warehouseId: loc.warehouseId,
-        note: l.note ?? null,
+        cost: l.cost != null ? toDecimalStr(l.cost, 2) : null,
         serials: l.serials ?? [],
-        sourceType: "waste",
-        sourceId: createdWasteId,
+        purchase_line_id: linkedPurchaseLineId,
+        wasted_product_id: createdWasteId,
       });
     }
 
-    await db.insert(stockingLines).values({
-      id: randomUUID(),
-      stocking_id: stockingId,
-      product_id: l.productId,
-      product_value_id: l.productValueId ?? null,
-      system_qty: toDecimalStr(toNum(l.systemQty, 0), 3),
-      counted_qty: toDecimalStr(toNum(l.countedQty, 0), 3),
-      difference: toDecimalStr(diff, 3),
-      adjustment: l.adjustment,
-      note: l.note ?? null,
-      cost: l.cost != null ? toDecimalStr(l.cost, 2) : null,
-      serials: l.serials ?? [],
-      purchase_line_id: linkedPurchaseLineId,
-      wasted_product_id: createdWasteId,
-    });
-  }
+    return sid;
+  });
 
   return getStockingByIdInternal(db, stockingId, res, 201);
 }

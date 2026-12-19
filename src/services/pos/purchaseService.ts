@@ -5,6 +5,7 @@ import {
   branches,
   financialAccounts,
   products,
+  productSerials,
   purchaseLines,
   purchasePayments,
   purchases,
@@ -63,6 +64,8 @@ export interface CreatePurchaseParams {
   note?: string | null;
   source?: "dashboard" | "stocking";
   stockingId?: string | null;
+  fixedId?: string;
+  fixedReference?: string;
 }
 
 export async function createPurchaseRecord(db: Request["db"], input: CreatePurchaseParams) {
@@ -205,8 +208,8 @@ export async function createPurchaseRecord(db: Request["db"], input: CreatePurch
     }
   }
 
-  const purchaseId = randomUUID();
-  const reference = generateNumericReference();
+  const purchaseId = input.fixedId || randomUUID();
+  const reference = input.fixedReference || generateNumericReference();
 
   await db.insert(purchases).values({
     id: purchaseId,
@@ -369,13 +372,14 @@ export async function reversePurchaseRecord(db: Request["db"], purchaseId: strin
     });
     const serialList = Array.isArray(line.serials) ? line.serials : [];
     if (serialList.length > 0) {
-      await moveSerials(db, {
-        productId: line.product_id,
-        serials: serialList,
-        toBranchId: null,
-        toWarehouseId: null,
-        status: "wasted",
-      });
+      await db
+        .delete(productSerials)
+        .where(
+          and(
+            eq(productSerials.product_id, line.product_id),
+            inArray(productSerials.serial, serialList)
+          )
+        );
     }
   }
 

@@ -128,7 +128,12 @@ export async function createTransfer(req: Request, res: Response) {
   }
 
   // Validate lines & serials first
-  const prepared = [];
+  const prepared: Array<{
+    prod: typeof products.$inferSelect;
+    pvId: string | null;
+    qty: number;
+    serials: string[];
+  }> = [];
   for (const raw of lines) {
     const [prod] = await db
       .select()
@@ -151,104 +156,109 @@ export async function createTransfer(req: Request, res: Response) {
     prepared.push({ prod, pvId, qty, serials });
   }
 
-  const transferId = randomUUID();
-  const reference = generateNumericReference();
+  const created = await db.transaction(async (rawTx) => {
+    const tx = rawTx as unknown as Request["db"];
+    const transferId = randomUUID();
+    const reference = generateNumericReference();
 
-  await db.insert(transfers).values({
-    id: transferId,
-    reference,
-    from_branch_id: fromLoc.branchId,
-    from_warehouse_id: fromLoc.warehouseId,
-    to_branch_id: toLoc.branchId,
-    to_warehouse_id: toLoc.warehouseId,
-    reason,
-    status: "completed",
-  });
-
-  for (const item of prepared) {
-    const sourceAvg =
-      (await calculateAverageCost(db, {
-        locationType: fromType,
-        locationId: fromId,
-        productId: item.prod.id,
-        productValueId: item.pvId,
-      })) ?? 0;
-    const sourceRow = await getStockRow(db, item.prod.id, item.pvId, fromLoc);
-    const destRow = await getStockRow(db, item.prod.id, item.pvId, toLoc);
-    const destLastCost =
-      destRow?.last_cost == null && sourceRow?.last_cost != null
-        ? toNum(sourceRow.last_cost)
-        : undefined;
-
-    const { newQty: sourceRemaining } = await adjustStockQuantity(db, {
-      productId: item.prod.id,
-      productValueId: item.pvId,
-      branchId: fromLoc.branchId,
-      warehouseId: fromLoc.warehouseId,
-      delta: -item.qty,
+    await tx.insert(transfers).values({
+      id: transferId,
+      reference,
+      from_branch_id: fromLoc.branchId,
+      from_warehouse_id: fromLoc.warehouseId,
+      to_branch_id: toLoc.branchId,
+      to_warehouse_id: toLoc.warehouseId,
+      reason,
+      status: "completed",
     });
-    if (sourceRemaining === 0) {
-      await adjustStockQuantity(db, {
+
+    for (const item of prepared) {
+      const sourceAvg =
+        (await calculateAverageCost(tx, {
+          locationType: fromType,
+          locationId: fromId,
+          productId: item.prod.id,
+          productValueId: item.pvId,
+        })) ?? 0;
+      const sourceRow = await getStockRow(tx, item.prod.id, item.pvId, fromLoc);
+      const destRow = await getStockRow(tx, item.prod.id, item.pvId, toLoc);
+      const destLastCost =
+        destRow?.last_cost == null && sourceRow?.last_cost != null
+          ? toNum(sourceRow.last_cost)
+          : undefined;
+
+      const { newQty: sourceRemaining } = await adjustStockQuantity(tx, {
         productId: item.prod.id,
         productValueId: item.pvId,
         branchId: fromLoc.branchId,
         warehouseId: fromLoc.warehouseId,
-        delta: 0,
-        lastCost: null,
+        delta: -item.qty,
       });
-    }
+      if (sourceRemaining === 0) {
+        await adjustStockQuantity(tx, {
+          productId: item.prod.id,
+          productValueId: item.pvId,
+          branchId: fromLoc.branchId,
+          warehouseId: fromLoc.warehouseId,
+          delta: 0,
+          lastCost: null,
+        });
+      }
 
-    await adjustStockQuantity(db, {
-      productId: item.prod.id,
-      productValueId: item.pvId,
-      branchId: toLoc.branchId,
-      warehouseId: toLoc.warehouseId,
-      delta: item.qty,
-      lastCost: destLastCost,
-    });
-
-    if (item.serials.length > 0) {
-      await moveSerials(db, {
+      await adjustStockQuantity(tx, {
         productId: item.prod.id,
+        productValueId: item.pvId,
+        branchId: toLoc.branchId,
+        warehouseId: toLoc.warehouseId,
+        delta: item.qty,
+        lastCost: destLastCost,
+      });
+
+      if (item.serials.length > 0) {
+        await moveSerials(tx, {
+          productId: item.prod.id,
+          serials: item.serials,
+          toBranchId: toLoc.branchId,
+          toWarehouseId: toLoc.warehouseId,
+          status: "in_stock",
+        });
+      }
+
+      await tx.insert(transferLines).values({
+        id: randomUUID(),
+        transfer_id: transferId,
+        product_id: item.prod.id,
+        product_value_id: item.pvId,
+        quantity: toDecimalStr(item.qty, 3),
+        unit_cost: toDecimalStr(sourceAvg, 2),
         serials: item.serials,
+      });
+
+      await writeStockMovement(tx, {
+        productId: item.prod.id,
+        productValueId: item.pvId,
+        type: "transfer",
+        direction: null,
+        quantity: item.qty,
+        unitPrice: sourceAvg,
+        total: round2(sourceAvg * item.qty),
+        reference,
+        fromBranchId: fromLoc.branchId,
+        fromWarehouseId: fromLoc.warehouseId,
         toBranchId: toLoc.branchId,
         toWarehouseId: toLoc.warehouseId,
-        status: "in_stock",
+        transferId,
+        note: reason,
+        serials: item.serials,
+        sourceType: "transfer",
+        sourceId: transferId,
       });
     }
 
-    await db.insert(transferLines).values({
-      id: randomUUID(),
-      transfer_id: transferId,
-      product_id: item.prod.id,
-      product_value_id: item.pvId,
-      quantity: toDecimalStr(item.qty, 3),
-      unit_cost: toDecimalStr(sourceAvg, 2),
-      serials: item.serials,
-    });
+    const [row] = await tx.select().from(transfers).where(eq(transfers.id, transferId)).limit(1);
+    return row;
+  });
 
-    await writeStockMovement(db, {
-      productId: item.prod.id,
-      productValueId: item.pvId,
-      type: "transfer",
-      direction: null,
-      quantity: item.qty,
-      unitPrice: sourceAvg,
-      total: round2(sourceAvg * item.qty),
-      reference,
-      fromBranchId: fromLoc.branchId,
-      fromWarehouseId: fromLoc.warehouseId,
-      toBranchId: toLoc.branchId,
-      toWarehouseId: toLoc.warehouseId,
-      transferId,
-      note: reason,
-      serials: item.serials,
-      sourceType: "transfer",
-      sourceId: transferId,
-    });
-  }
-
-  const [created] = await db.select().from(transfers).where(eq(transfers.id, transferId)).limit(1);
   return SuccessResponse(res, await formatTransfer(db, created), 201);
 }
 

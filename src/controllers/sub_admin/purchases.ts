@@ -111,69 +111,120 @@ export async function getPurchaseById(req: Request, res: Response) {
 
 export async function createPurchase(req: Request, res: Response) {
   const db = req.db;
+  let uploadedReceiptUrl: string | null = null;
   let receiptUrl: string | null = null;
-  if (req.file || req.body.receiptImage) {
-    receiptUrl = (await uploadImage(req, req.file || req.body.receiptImage, "uploads")) || null;
+  if (req.file) {
+    uploadedReceiptUrl = (await uploadImage(req, req.file, "uploads")) || null;
+    receiptUrl = uploadedReceiptUrl;
+  } else if (req.body.receiptImage) {
+    receiptUrl = (await uploadImage(req, req.body.receiptImage, "uploads")) || null;
   }
 
-  const { purchaseId } = await createPurchaseRecord(db, {
-    warehouseId: req.body.warehouseId ?? null,
-    branchId: req.body.branchId ?? null,
-    supplierId: req.body.supplierId,
-    paymentType: req.body.paymentType,
-    generalTaxRate: req.body.generalTaxRate ?? null,
-    generalDiscount: req.body.generalDiscount ?? 0,
-    shippingCost: req.body.shippingCost ?? 0,
-    payments: req.body.payments ?? [],
-    lines: req.body.lines,
-    receiptImage: receiptUrl,
-    note: req.body.note ?? null,
-    source: "dashboard",
-  });
+  let created: typeof purchases.$inferSelect;
+  try {
+    created = await db.transaction(async (rawTx) => {
+      const tx = rawTx as unknown as Request["db"];
+      const { purchaseId } = await createPurchaseRecord(tx, {
+        warehouseId: req.body.warehouseId ?? null,
+        branchId: req.body.branchId ?? null,
+        supplierId: req.body.supplierId,
+        paymentType: req.body.paymentType,
+        generalTaxRate: req.body.generalTaxRate ?? null,
+        generalDiscount: req.body.generalDiscount ?? 0,
+        shippingCost: req.body.shippingCost ?? 0,
+        payments: req.body.payments ?? [],
+        lines: req.body.lines,
+        receiptImage: receiptUrl,
+        note: req.body.note ?? null,
+        source: "dashboard",
+      });
 
-  const [created] = await db.select().from(purchases).where(eq(purchases.id, purchaseId)).limit(1);
+      const [row] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId)).limit(1);
+      return row;
+    });
+  } catch (err) {
+    if (uploadedReceiptUrl) await deleteImage(uploadedReceiptUrl).catch(() => {});
+    throw err;
+  }
+
   return SuccessResponse(res, await formatPurchase(db, created), 201);
 }
 
 export async function updatePurchase(req: Request, res: Response) {
   const db = req.db;
-  const old = await reversePurchaseRecord(db, req.params.id);
+  const [existing] = await db
+    .select({
+      id: purchases.id,
+      reference: purchases.reference,
+      receipt_image: purchases.receipt_image,
+    })
+    .from(purchases)
+    .where(eq(purchases.id, req.params.id))
+    .limit(1);
+  if (!existing) throw new NotFound("Purchase not found");
 
-  let receiptUrl = old.receipt_image ?? null;
+  let newlyUploadedUrl: string | null = null;
+  let nextReceiptUrl = existing.receipt_image ?? null;
+  let shouldDeleteOldReceipt = false;
+
   if (req.file) {
-    receiptUrl = (await updateImage(req, req.file, "uploads", old.receipt_image)) || null;
-  } else if (req.body.receiptImage !== undefined && req.body.receiptImage !== old.receipt_image) {
+    newlyUploadedUrl = (await uploadImage(req, req.file, "uploads")) || null;
+    nextReceiptUrl = newlyUploadedUrl;
+    shouldDeleteOldReceipt = Boolean(existing.receipt_image);
+  } else if (req.body.receiptImage !== undefined && req.body.receiptImage !== existing.receipt_image) {
     if (!req.body.receiptImage) {
-      await deleteImage(old.receipt_image);
-      receiptUrl = null;
+      nextReceiptUrl = null;
+      shouldDeleteOldReceipt = Boolean(existing.receipt_image);
     } else {
-      receiptUrl =
-        (await updateImage(req, req.body.receiptImage, "uploads", old.receipt_image)) || null;
+      nextReceiptUrl = (await uploadImage(req, req.body.receiptImage, "uploads")) || null;
+      shouldDeleteOldReceipt = Boolean(existing.receipt_image);
     }
   }
 
-  const { purchaseId } = await createPurchaseRecord(db, {
-    warehouseId: req.body.warehouseId ?? null,
-    branchId: req.body.branchId ?? null,
-    supplierId: req.body.supplierId,
-    paymentType: req.body.paymentType,
-    generalTaxRate: req.body.generalTaxRate ?? null,
-    generalDiscount: req.body.generalDiscount ?? 0,
-    shippingCost: req.body.shippingCost ?? 0,
-    payments: req.body.payments ?? [],
-    lines: req.body.lines,
-    receiptImage: receiptUrl,
-    note: req.body.note ?? null,
-    source: "dashboard",
-  });
+  let created: typeof purchases.$inferSelect;
+  try {
+    created = await db.transaction(async (rawTx) => {
+      const tx = rawTx as unknown as Request["db"];
+      const old = await reversePurchaseRecord(tx, req.params.id);
 
-  const [created] = await db.select().from(purchases).where(eq(purchases.id, purchaseId)).limit(1);
+      const { purchaseId } = await createPurchaseRecord(tx, {
+        fixedId: old.id,
+        fixedReference: old.reference,
+        warehouseId: req.body.warehouseId ?? null,
+        branchId: req.body.branchId ?? null,
+        supplierId: req.body.supplierId,
+        paymentType: req.body.paymentType,
+        generalTaxRate: req.body.generalTaxRate ?? null,
+        generalDiscount: req.body.generalDiscount ?? 0,
+        shippingCost: req.body.shippingCost ?? 0,
+        payments: req.body.payments ?? [],
+        lines: req.body.lines,
+        receiptImage: nextReceiptUrl,
+        note: req.body.note ?? null,
+        source: "dashboard",
+      });
+
+      const [row] = await tx.select().from(purchases).where(eq(purchases.id, purchaseId)).limit(1);
+      return row;
+    });
+  } catch (err) {
+    if (newlyUploadedUrl) await deleteImage(newlyUploadedUrl).catch(() => {});
+    throw err;
+  }
+
+  if (shouldDeleteOldReceipt && existing.receipt_image) {
+    await deleteImage(existing.receipt_image).catch(() => {});
+  }
+
   return SuccessResponse(res, await formatPurchase(db, created), 200);
 }
 
 export async function deletePurchase(req: Request, res: Response) {
   const db = req.db;
-  const old = await reversePurchaseRecord(db, req.params.id);
+  const old = await db.transaction(async (rawTx) => {
+    const tx = rawTx as unknown as Request["db"];
+    return reversePurchaseRecord(tx, req.params.id);
+  });
   if (old.receipt_image) await deleteImage(old.receipt_image);
   return SuccessResponse(res, { deleted: true }, 200);
 }

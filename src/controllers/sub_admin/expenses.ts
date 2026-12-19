@@ -155,142 +155,158 @@ export async function getExpenseById(req: Request, res: Response) {
 
 export async function createExpense(req: Request, res: Response) {
   const db = req.db;
-  const acc = await validateExpenseRelations(db, req.body);
-  const amount = round2(toNum(req.body.amount, 0));
-  const nextBalance = round2(toNum(acc.balance, 0) - amount);
-  if (nextBalance < 0) throw new ConflictError("Insufficient financial account balance");
+  const created = await db.transaction(async (rawTx) => {
+    const tx = rawTx as unknown as Request["db"];
+    const acc = await validateExpenseRelations(tx, req.body);
+    const amount = round2(toNum(req.body.amount, 0));
+    const nextBalance = round2(toNum(acc.balance, 0) - amount);
+    if (nextBalance < 0) throw new ConflictError("Insufficient financial account balance");
 
-  const id = randomUUID();
-  await db
-    .update(financialAccounts)
-    .set({ balance: toDecimalStr(nextBalance, 2) })
-    .where(eq(financialAccounts.id, acc.id));
+    const id = randomUUID();
+    await tx
+      .update(financialAccounts)
+      .set({ balance: toDecimalStr(nextBalance, 2) })
+      .where(eq(financialAccounts.id, acc.id));
 
-  await db.insert(expenses).values({
-    id,
-    name: req.body.name,
-    name_ar: req.body.nameAr,
-    expense_category_id: req.body.expenseCategoryId,
-    amount: toDecimalStr(amount, 2),
-    point_of_sale_id: req.body.pointOfSaleId,
-    cashier_shift_id: req.body.cashierShiftId,
-    cashier_id: req.body.cashierId,
-    financial_account_id: req.body.financialAccountId,
-    note: req.body.note ?? null,
+    await tx.insert(expenses).values({
+      id,
+      name: req.body.name,
+      name_ar: req.body.nameAr,
+      expense_category_id: req.body.expenseCategoryId,
+      amount: toDecimalStr(amount, 2),
+      point_of_sale_id: req.body.pointOfSaleId,
+      cashier_shift_id: req.body.cashierShiftId,
+      cashier_id: req.body.cashierId,
+      financial_account_id: req.body.financialAccountId,
+      note: req.body.note ?? null,
+    });
+
+    await writeLedgerEntry(tx, {
+      transactionType: "expense",
+      actionType: "credit",
+      amount,
+      reference: id,
+      sourceType: "expense",
+      sourceId: id,
+    });
+
+    const [row] = await tx.select().from(expenses).where(eq(expenses.id, id)).limit(1);
+    return row;
   });
 
-  await writeLedgerEntry(db, {
-    transactionType: "expense",
-    actionType: "credit",
-    amount,
-    reference: id,
-    sourceType: "expense",
-    sourceId: id,
-  });
-
-  const [created] = await db.select().from(expenses).where(eq(expenses.id, id)).limit(1);
   return SuccessResponse(res, await formatExpense(db, created), 201);
 }
 
 export async function updateExpense(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const [existing] = await db.select().from(expenses).where(eq(expenses.id, id)).limit(1);
-  if (!existing) throw new NotFound("Expense not found");
 
-  const nextData = {
-    expenseCategoryId: req.body.expenseCategoryId ?? existing.expense_category_id,
-    pointOfSaleId: req.body.pointOfSaleId ?? existing.point_of_sale_id,
-    cashierShiftId: req.body.cashierShiftId ?? existing.cashier_shift_id,
-    cashierId: req.body.cashierId ?? existing.cashier_id,
-    financialAccountId: req.body.financialAccountId ?? existing.financial_account_id,
-  };
-  await validateExpenseRelations(db, nextData);
+  const updated = await db.transaction(async (rawTx) => {
+    const tx = rawTx as unknown as Request["db"];
+    const [existing] = await tx.select().from(expenses).where(eq(expenses.id, id)).limit(1);
+    if (!existing) throw new NotFound("Expense not found");
 
-  const oldAmt = toNum(existing.amount, 0);
-  const newAmt = req.body.amount !== undefined ? round2(toNum(req.body.amount, 0)) : oldAmt;
+    const nextData = {
+      expenseCategoryId: req.body.expenseCategoryId ?? existing.expense_category_id,
+      pointOfSaleId: req.body.pointOfSaleId ?? existing.point_of_sale_id,
+      cashierShiftId: req.body.cashierShiftId ?? existing.cashier_shift_id,
+      cashierId: req.body.cashierId ?? existing.cashier_id,
+      financialAccountId: req.body.financialAccountId ?? existing.financial_account_id,
+    };
+    await validateExpenseRelations(tx, nextData);
 
-  // Restore old account balance first
-  const [oldAcc] = await db
-    .select()
-    .from(financialAccounts)
-    .where(eq(financialAccounts.id, existing.financial_account_id))
-    .limit(1);
-  const restoredOld = round2(toNum(oldAcc.balance, 0) + oldAmt);
+    const oldAmt = toNum(existing.amount, 0);
+    const newAmt = req.body.amount !== undefined ? round2(toNum(req.body.amount, 0)) : oldAmt;
 
-  if (existing.financial_account_id === nextData.financialAccountId) {
-    const net = round2(restoredOld - newAmt);
-    if (net < 0) throw new ConflictError("Insufficient financial account balance");
-    await db
-      .update(financialAccounts)
-      .set({ balance: toDecimalStr(net, 2) })
-      .where(eq(financialAccounts.id, oldAcc.id));
-  } else {
-    const [newAcc] = await db
+    // Restore old account balance first
+    const [oldAcc] = await tx
       .select()
       .from(financialAccounts)
-      .where(eq(financialAccounts.id, nextData.financialAccountId))
+      .where(eq(financialAccounts.id, existing.financial_account_id))
       .limit(1);
-    const nextNewBal = round2(toNum(newAcc.balance, 0) - newAmt);
-    if (nextNewBal < 0) throw new ConflictError("Insufficient financial account balance");
-    await db
-      .update(financialAccounts)
-      .set({ balance: toDecimalStr(restoredOld, 2) })
-      .where(eq(financialAccounts.id, oldAcc.id));
-    await db
-      .update(financialAccounts)
-      .set({ balance: toDecimalStr(nextNewBal, 2) })
-      .where(eq(financialAccounts.id, newAcc.id));
-  }
+    const restoredOld = round2(toNum(oldAcc.balance, 0) + oldAmt);
 
-  await db
-    .update(expenses)
-    .set({
-      name: req.body.name ?? existing.name,
-      name_ar: req.body.nameAr ?? existing.name_ar,
-      expense_category_id: nextData.expenseCategoryId,
-      amount: toDecimalStr(newAmt, 2),
-      point_of_sale_id: nextData.pointOfSaleId,
-      cashier_shift_id: nextData.cashierShiftId,
-      cashier_id: nextData.cashierId,
-      financial_account_id: nextData.financialAccountId,
-      note: req.body.note !== undefined ? req.body.note : existing.note,
-    })
-    .where(eq(expenses.id, id));
+    if (existing.financial_account_id === nextData.financialAccountId) {
+      const net = round2(restoredOld - newAmt);
+      if (net < 0) throw new ConflictError("Insufficient financial account balance");
+      await tx
+        .update(financialAccounts)
+        .set({ balance: toDecimalStr(net, 2) })
+        .where(eq(financialAccounts.id, oldAcc.id));
+    } else {
+      const [newAcc] = await tx
+        .select()
+        .from(financialAccounts)
+        .where(eq(financialAccounts.id, nextData.financialAccountId))
+        .limit(1);
+      const nextNewBal = round2(toNum(newAcc.balance, 0) - newAmt);
+      if (nextNewBal < 0) throw new ConflictError("Insufficient financial account balance");
+      await tx
+        .update(financialAccounts)
+        .set({ balance: toDecimalStr(restoredOld, 2) })
+        .where(eq(financialAccounts.id, oldAcc.id));
+      await tx
+        .update(financialAccounts)
+        .set({ balance: toDecimalStr(nextNewBal, 2) })
+        .where(eq(financialAccounts.id, newAcc.id));
+    }
 
-  await deleteLedgerEntriesBySource(db, "expense", id);
-  await writeLedgerEntry(db, {
-    transactionType: "expense",
-    actionType: "credit",
-    amount: newAmt,
-    reference: id,
-    sourceType: "expense",
-    sourceId: id,
+    await tx
+      .update(expenses)
+      .set({
+        name: req.body.name ?? existing.name,
+        name_ar: req.body.nameAr ?? existing.name_ar,
+        expense_category_id: nextData.expenseCategoryId,
+        amount: toDecimalStr(newAmt, 2),
+        point_of_sale_id: nextData.pointOfSaleId,
+        cashier_shift_id: nextData.cashierShiftId,
+        cashier_id: nextData.cashierId,
+        financial_account_id: nextData.financialAccountId,
+        note: req.body.note !== undefined ? req.body.note : existing.note,
+      })
+      .where(eq(expenses.id, id));
+
+    await deleteLedgerEntriesBySource(tx, "expense", id);
+    await writeLedgerEntry(tx, {
+      transactionType: "expense",
+      actionType: "credit",
+      amount: newAmt,
+      reference: id,
+      sourceType: "expense",
+      sourceId: id,
+    });
+
+    const [row] = await tx.select().from(expenses).where(eq(expenses.id, id)).limit(1);
+    return row;
   });
 
-  const [updated] = await db.select().from(expenses).where(eq(expenses.id, id)).limit(1);
   return SuccessResponse(res, await formatExpense(db, updated), 200);
 }
 
 export async function deleteExpense(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const [existing] = await db.select().from(expenses).where(eq(expenses.id, id)).limit(1);
-  if (!existing) throw new NotFound("Expense not found");
 
-  const [acc] = await db
-    .select()
-    .from(financialAccounts)
-    .where(eq(financialAccounts.id, existing.financial_account_id))
-    .limit(1);
-  if (acc) {
-    await db
-      .update(financialAccounts)
-      .set({ balance: toDecimalStr(round2(toNum(acc.balance, 0) + toNum(existing.amount, 0)), 2) })
-      .where(eq(financialAccounts.id, acc.id));
-  }
+  await db.transaction(async (rawTx) => {
+    const tx = rawTx as unknown as Request["db"];
+    const [existing] = await tx.select().from(expenses).where(eq(expenses.id, id)).limit(1);
+    if (!existing) throw new NotFound("Expense not found");
 
-  await deleteLedgerEntriesBySource(db, "expense", id);
-  await db.delete(expenses).where(eq(expenses.id, id));
+    const [acc] = await tx
+      .select()
+      .from(financialAccounts)
+      .where(eq(financialAccounts.id, existing.financial_account_id))
+      .limit(1);
+    if (acc) {
+      await tx
+        .update(financialAccounts)
+        .set({ balance: toDecimalStr(round2(toNum(acc.balance, 0) + toNum(existing.amount, 0)), 2) })
+        .where(eq(financialAccounts.id, acc.id));
+    }
+
+    await deleteLedgerEntriesBySource(tx, "expense", id);
+    await tx.delete(expenses).where(eq(expenses.id, id));
+  });
+
   return SuccessResponse(res, { deleted: true }, 200);
 }

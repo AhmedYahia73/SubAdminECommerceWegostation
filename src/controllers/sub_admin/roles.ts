@@ -6,7 +6,12 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import { buildTextSearchCondition, extractSearchTerm } from "../../utils/search";
-import { parseActions, SUB_ADMIN_PERMISSIONS } from "../../utils/permissions";
+import {
+  parseActions,
+  POS_SUB_ADMIN_PERMISSIONS,
+  SUB_ADMIN_PERMISSIONS,
+} from "../../utils/permissions";
+import { isPosEnabled } from "../../middlewares/posGate";
 import {
   deleteRolesWithDependencies,
   shouldDeleteChildren,
@@ -82,8 +87,12 @@ export async function getRolesSelection(req: Request, res: Response) {
 }
 
 // 2b. Get Available Sub-Admin Permissions & Actions Selection
-export async function getPermissionsSelection(_req: Request, res: Response) {
-  return SuccessResponse(res, { permissions: SUB_ADMIN_PERMISSIONS }, 200);
+export async function getPermissionsSelection(req: Request, res: Response) {
+  const posEnabled = await isPosEnabled(req.db);
+  const availablePermissions = posEnabled
+    ? [...SUB_ADMIN_PERMISSIONS, ...POS_SUB_ADMIN_PERMISSIONS]
+    : SUB_ADMIN_PERMISSIONS;
+  return SuccessResponse(res, { permissions: availablePermissions, posEnabled }, 200);
 }
 
 // 3. Get Role By ID with its Permissions

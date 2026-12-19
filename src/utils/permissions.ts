@@ -66,3 +66,28 @@ export const SUB_ADMIN_PERMISSIONS: PermissionModuleDefinition[] = [
   { permission: "packages", actions: ["view", "add", "all"] },
   { permission: "reports", actions: ["view", "all"] },
 ];
+
+/**
+ * POS & inventory v1.1 permissions returned in `getPermissionsSelection`
+ * only when `pos_setting.enabled` is true.
+ */
+export const POS_SUB_ADMIN_PERMISSIONS: PermissionModuleDefinition[] = [
+  { permission: "branches", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "financial_accounts", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "suppliers", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "customer_groups", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "units", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "warehouses", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "points_of_sale", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "shifts", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "cashiers", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "cashier_shifts", actions: ["view", "all"] },
+  { permission: "expense_categories", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "expenses", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "purchases", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "transfers", actions: ["view", "add", "all"] },
+  { permission: "wasted_products", actions: ["view", "add", "edit", "delete", "all"] },
+  { permission: "stocking", actions: ["view", "add", "all"] },
+  { permission: "ledger", actions: ["view", "all"] },
+  { permission: "pos_orders", actions: ["view", "all"] },
+];
