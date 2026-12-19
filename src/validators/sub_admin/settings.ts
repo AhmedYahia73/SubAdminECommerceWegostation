@@ -12,6 +12,8 @@ export const upsertSettingsSchema = z.object({
     lng: z.union([z.number(), z.string()]).optional().nullable(),
     address: z.string().trim().optional().nullable(),
     review_active: z.boolean().optional(),
+    stockPurchase: z.boolean().optional(),
+    onlineWithPos: z.boolean().optional(),
     currency: z.string().trim().max(20).optional().nullable(),
     primaryColor: z.string().trim().min(1, "primaryColor is required").max(50),
     secondaryColor: z.string().trim().max(50).optional().nullable(),

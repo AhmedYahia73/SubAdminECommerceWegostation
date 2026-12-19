@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
 import { eq } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
-import { settings } from "../../models/schema";
+import { posSettings, settings } from "../../models/schema";
+import { ForbiddenError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import {
@@ -39,18 +40,27 @@ function normalizeCurrency(value: unknown): string {
 function formatSettings(
   row: typeof settings.$inferSelect,
   lang?: string,
-  includeApiKey = false
+  includeApiKey = false,
+  posEnabled = false
 ) {
   const brandNameObj = row.brand_name ? parseJsonIfNeeded(row.brand_name) : null;
-  const { api_key, ...rest } = row;
+  const { api_key, stock_purchase, online_with_pos, ...rest } = row;
   return {
     ...rest,
+    stockPurchase: Boolean(stock_purchase),
+    onlineWithPos: Boolean(online_with_pos),
+    posEnabled: Boolean(posEnabled),
     currency: normalizeCurrency(row.currency),
     ...(includeApiKey ? { api_key: api_key || null } : {}),
     brand_name: brandNameObj,
     localized_brand_name: brandNameObj ? getLocalizedText(brandNameObj, lang) : null,
     map_url: getGoogleMapsUrl(row.lat, row.lng),
   };
+}
+
+async function getPosEnabled(db: Request["db"]): Promise<boolean> {
+  const [row] = await db.select({ enabled: posSettings.enabled }).from(posSettings).limit(1);
+  return Boolean(row?.enabled);
 }
 
 // 1. Fetch Tenant Settings
@@ -69,9 +79,11 @@ export async function getSettings(req: Request, res: Response) {
     current = { ...current, api_key: generatedKey };
   }
 
+  const posEnabled = await getPosEnabled(db);
+
   return SuccessResponse(
     res,
-    { settings: current ? formatSettings(current, lang, true) : null },
+    { settings: current ? formatSettings(current, lang, true, posEnabled) : null },
     200
   );
 }
@@ -91,6 +103,8 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     lng,
     address,
     review_active,
+    stockPurchase,
+    onlineWithPos,
     currency,
     primaryColor,
     secondaryColor,
@@ -105,14 +119,27 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     lng?: number | string | null;
     address?: string | null;
     review_active?: boolean;
+    stockPurchase?: boolean;
+    onlineWithPos?: boolean;
     currency?: string | null;
     primaryColor: string;
     secondaryColor?: string | null;
   };
 
-  const existing = await db.select().from(settings).limit(1);
+  const [existing, posEnabled] = await Promise.all([
+    db.select().from(settings).limit(1),
+    getPosEnabled(db),
+  ]);
 
   if (existing[0]) {
+    if (
+      !posEnabled &&
+      ((stockPurchase !== undefined && Boolean(stockPurchase) !== Boolean(existing[0].stock_purchase)) ||
+        (onlineWithPos !== undefined && Boolean(onlineWithPos) !== Boolean(existing[0].online_with_pos)))
+    ) {
+      throw new ForbiddenError("POS is not enabled");
+    }
+
     const updateData: Partial<typeof settings.$inferInsert> = {};
 
     if (whatsapp !== undefined) updateData.whatsapp = normalizeNullableString(whatsapp);
@@ -124,6 +151,8 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     if (lng !== undefined) updateData.lng = normalizeNullableString(lng);
     if (address !== undefined) updateData.address = normalizeNullableString(address);
     if (review_active !== undefined) updateData.review_active = Boolean(review_active);
+    if (stockPurchase !== undefined) updateData.stock_purchase = Boolean(stockPurchase);
+    if (onlineWithPos !== undefined) updateData.online_with_pos = Boolean(onlineWithPos);
     if (currency !== undefined) updateData.currency = normalizeCurrency(currency);
     if (primaryColor !== undefined) updateData.primaryColor = String(primaryColor).trim();
     if (secondaryColor !== undefined) {
@@ -157,10 +186,14 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
       res,
       {
         message: "Settings updated successfully",
-        settings: formatSettings(updated, lang, false),
+        settings: formatSettings(updated, lang, false, posEnabled),
       },
       200
     );
+  }
+
+  if (!posEnabled && (stockPurchase === true || onlineWithPos === true)) {
+    throw new ForbiddenError("POS is not enabled");
   }
 
   let logoUrl: string | null = null;
@@ -180,6 +213,8 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     lng: normalizeNullableString(lng),
     address: normalizeNullableString(address),
     review_active: review_active !== undefined ? Boolean(review_active) : false,
+    stock_purchase: stockPurchase !== undefined ? Boolean(stockPurchase) : false,
+    online_with_pos: onlineWithPos !== undefined ? Boolean(onlineWithPos) : false,
     api_key: generateSettingsApiKey(),
     currency: normalizeCurrency(currency),
     primaryColor: String(primaryColor).trim(),
@@ -192,7 +227,7 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     res,
     {
       message: "Settings created successfully",
-      settings: formatSettings(created, lang, false),
+      settings: formatSettings(created, lang, false, posEnabled),
     },
     201
   );

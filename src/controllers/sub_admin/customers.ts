@@ -1,8 +1,8 @@
 import { Request, Response } from "express";
-import { customers } from "../../models/schema";
+import { customerGroups, customers } from "../../models/schema";
 import { eq, and, ne, inArray, sql } from "drizzle-orm";
 import bcrypt from "bcrypt";
-import { ConflictError, NotFound } from "../../Errors";
+import { BadRequest, ConflictError, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
@@ -30,6 +30,11 @@ export async function getAllCustomers(req: Request, res: Response) {
       phone: customers.phone,
       whats_app: customers.whats_app,
       email: customers.email,
+      address: customers.address,
+      country: customers.country,
+      city: customers.city,
+      note: customers.note,
+      groupId: customers.group_id,
       order_num: customers.order_num,
       order_sum: customers.order_sum,
       image: customers.image,
@@ -74,6 +79,11 @@ export async function getCustomerById(req: Request, res: Response) {
       phone: customers.phone,
       whats_app: customers.whats_app,
       email: customers.email,
+      address: customers.address,
+      country: customers.country,
+      city: customers.city,
+      note: customers.note,
+      groupId: customers.group_id,
       order_num: customers.order_num,
       order_sum: customers.order_sum,
       image: customers.image,
@@ -91,28 +101,41 @@ export async function getCustomerById(req: Request, res: Response) {
 
 export async function createCustomer(req: Request, res: Response) {
   const db = req.db;
-  const { name, phone, whats_app, email, image, password } = req.body;
+  const { name, phone, whats_app, email, address, country, city, note, groupId, image, password } =
+    req.body;
   const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
   const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
 
-  const existingEmail = await db.select({ id: customers.id }).from(customers).where(eq(customers.email, email)).limit(1);
-  if (existingEmail[0]) throw new ConflictError("Email already exists");
+  if (email) {
+    const existingEmail = await db.select({ id: customers.id }).from(customers).where(eq(customers.email, email)).limit(1);
+    if (existingEmail[0]) throw new ConflictError("Email already exists");
+  }
 
   const existingPhone = await db.select({ id: customers.id }).from(customers).where(eq(customers.phone, phone)).limit(1);
   if (existingPhone[0]) throw new ConflictError("Phone already exists");
+
+  if (groupId) {
+    const [g] = await db.select({ id: customerGroups.id }).from(customerGroups).where(eq(customerGroups.id, groupId)).limit(1);
+    if (!g) throw new BadRequest("Customer group not found");
+  }
 
   let imageUrl: string | null = null;
   if (image) {
     imageUrl = await uploadImage(req, image, "uploads");
   }
 
-  const hashedPassword = await bcrypt.hash(password, 10);
+  const hashedPassword = password ? await bcrypt.hash(password, 10) : null;
 
   await db.insert(customers).values({
     name,
     phone,
     whats_app: typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null,
-    email,
+    email: email ?? null,
+    address: address ?? null,
+    country: country ?? null,
+    city: city ?? null,
+    note: note ?? null,
+    group_id: groupId ?? null,
     order_num: order_num ?? 0,
     order_sum: order_sum ?? 0,
     image: imageUrl,
@@ -125,7 +148,8 @@ export async function createCustomer(req: Request, res: Response) {
 export async function updateCustomer(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, phone, whats_app, email, image, password } = req.body;
+  const { name, phone, whats_app, email, address, country, city, note, groupId, image, password } =
+    req.body;
   const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
   const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
 
@@ -142,6 +166,11 @@ export async function updateCustomer(req: Request, res: Response) {
     if (phoneTaken[0]) throw new ConflictError("Phone already exists");
   }
 
+  if (groupId) {
+    const [g] = await db.select({ id: customerGroups.id }).from(customerGroups).where(eq(customerGroups.id, groupId)).limit(1);
+    if (!g) throw new BadRequest("Customer group not found");
+  }
+
   const updateData: Partial<typeof customers.$inferInsert> = {};
   if (name !== undefined) updateData.name = name;
   if (phone !== undefined) updateData.phone = phone;
@@ -149,9 +178,16 @@ export async function updateCustomer(req: Request, res: Response) {
     updateData.whats_app = typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null;
   }
   if (email !== undefined) updateData.email = email;
+  if (address !== undefined) updateData.address = address;
+  if (country !== undefined) updateData.country = country;
+  if (city !== undefined) updateData.city = city;
+  if (note !== undefined) updateData.note = note;
+  if (groupId !== undefined) updateData.group_id = groupId;
   if (order_num !== undefined) updateData.order_num = order_num;
   if (order_sum !== undefined) updateData.order_sum = order_sum;
-  if (password !== undefined) updateData.password = await bcrypt.hash(password, 10);
+  if (password !== undefined) {
+    updateData.password = password ? await bcrypt.hash(password, 10) : null;
+  }
 
   if (image !== undefined && image !== existing[0].image) {
     if (image) {

@@ -1,0 +1,10 @@
+import { Router } from "express";
+import { listAllCashierShifts } from "../../controllers/sub_admin/cashiers";
+import { catchAsync } from "../../utils/catchAsync";
+import { checkPermission } from "../../middlewares/checkpermission";
+import { requirePosEnabled } from "../../middlewares/posGate";
+
+const router = Router();
+router.use(requirePosEnabled);
+router.get("/", checkPermission(), catchAsync(listAllCashierShifts));
+export default router;

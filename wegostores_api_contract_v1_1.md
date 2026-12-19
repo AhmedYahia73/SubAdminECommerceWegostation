@@ -131,6 +131,14 @@ These paths require `enabled` true. Otherwise 403 with message `POS is not enabl
 
 The other modules in this contract do not check it. Financial accounts, expenses, stock, purchases, and the ledger work for a store with no POS.
 
+### POS-gated settings switches
+On the existing store `settings` resource (`GET /settings`, `POST /settings`, `PUT /settings`), two boolean switches are added (both default to `false` / off). Changing either switch requires `posSettings.enabled === true`; otherwise the API returns `403` with message `POS is not enabled`:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `stockPurchase` | `false` | Controls stocking adjustment rules (Section 14). When `false` (off), direct `edit` adjustments are **not allowed** — excess must use `purchase` and shortage must use `waste`. When `true` (on), direct `edit` adjustments are allowed without creating a purchase or waste record. |
+| `onlineWithPos` | `false` | Links online checkout fulfillment to branch stock. When `true` (on), online orders deduct stock from the **nearest active branch** (based on the customer's `lat`/`lng` vs branch `lat`/`lng`) that has sufficient quantity available for all order items. **Shipping note:** shipping price calculation will vary according to the selected branch location. |
+
 ## 1. Branches
 A branch is a place that sells. Stock, a point of sale, and branch prices hang off it.
 
@@ -853,7 +861,7 @@ Any other pairing is 400.
 | adjustment | What is saved |
 | --- | --- |
 | none | No stock change |
-| edit | The location quantity becomes countedQty. For a serial product, the location serials become the counted serials. note is required. The movement stores that note |
+| edit | Allowed only when store setting `stockPurchase` is `true` (otherwise `400`). The location quantity becomes countedQty. For a serial product, the location serials become the counted serials. note is required. The movement stores that note |
 | waste | A wasted-product row is created for the missing quantity (systemQty - countedQty) at this location, with this note. note is required. A serial product also sends the serials that are missing |
 | purchase | A purchase is created for the excess quantity. note and cost are required. cost is the unit cost, 0 or more. A serial product also sends the new serials |
 

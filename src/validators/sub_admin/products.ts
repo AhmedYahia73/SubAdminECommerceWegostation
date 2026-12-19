@@ -71,6 +71,7 @@ export const variantItemSchema = z.object({
   id: z.string().uuid().optional(),
   value_ids: z.array(valueIdItemSchema).min(1, "At least one value ID is required"),
   sku: z.string().optional().nullable(),
+  scan_code: z.string().optional().nullable(),
   quantity: z
     .preprocess(
       (val) => (typeof val === "string" && val.trim() !== "" ? Number(val) : val),
@@ -110,6 +111,18 @@ export const createProductSchema = z.object({
     related_stock: booleanSchema.optional(),
     stock_status: stockStatusEnum.optional(),
     specific_stock: nullableIntSchema,
+    code: z.string().trim().max(100).optional().nullable(),
+    scanCode: z.string().trim().max(100).optional().nullable(),
+    unitId: z.string().uuid("Invalid unit ID").optional().nullable(),
+    hasSerial: booleanSchema.optional(),
+    alertStock: z
+      .preprocess(
+        (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v),
+        z.number().min(0)
+      )
+      .optional(),
+    alertExpiryDateByDays: nullableIntSchema,
+    visibility: z.enum(["all", "pos", "online"]).optional(),
     image: z.string({ required_error: "Main product image is required" }).min(1, "Main product image is required"),
     gallery: z.array(z.string()).optional().nullable(),
     price_tiers: priceTiersArraySchema,
@@ -145,6 +158,18 @@ export const updateProductSchema = z.object({
     related_stock: booleanSchema.optional(),
     stock_status: stockStatusEnum.optional(),
     specific_stock: nullableIntSchema,
+    code: z.string().trim().max(100).optional().nullable(),
+    scanCode: z.string().trim().max(100).optional().nullable(),
+    unitId: z.string().uuid("Invalid unit ID").optional().nullable(),
+    hasSerial: booleanSchema.optional(),
+    alertStock: z
+      .preprocess(
+        (v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v),
+        z.number().min(0)
+      )
+      .optional(),
+    alertExpiryDateByDays: nullableIntSchema,
+    visibility: z.enum(["all", "pos", "online"]).optional(),
     image: z.string().optional(),
     gallery: z.array(z.string()).optional().nullable(),
     price_tiers: priceTiersArraySchema,

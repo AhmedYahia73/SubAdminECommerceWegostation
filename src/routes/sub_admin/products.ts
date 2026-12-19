@@ -13,6 +13,9 @@ import {
   downloadProductImportTemplate,
   importProductsExcel,
 } from "../../controllers/sub_admin/products";
+import { getProductBranchPrices, upsertProductBranchPrice } from "../../controllers/sub_admin/branchPrices";
+import { getProductMovements } from "../../controllers/sub_admin/productMovements";
+import { upsertBranchPriceSchema } from "../../validators/sub_admin/branchPrices";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import { checkPermission } from "../../middlewares/checkpermission";
@@ -48,6 +51,9 @@ router.get("/select", checkPermission("products", ["view", "add", "edit"]), catc
 router.get("/generate-sku", checkPermission("products", ["view", "add", "edit"]), catchAsync(generateProductSku));
 router.get("/import/template", checkPermission("products", ["view", "add"]), catchAsync(downloadProductImportTemplate));
 router.post("/import", checkPermission("products", "add"), uploadExcelFile("file"), validate(importProductsSchema), catchAsync(importProductsExcel));
+router.get("/:id/branch-prices", checkPermission("products", "view"), catchAsync(getProductBranchPrices));
+router.put("/:id/branch-prices", checkPermission("products", "edit"), validate(upsertBranchPriceSchema), catchAsync(upsertProductBranchPrice));
+router.get("/:id/movements", checkPermission("products", "view"), catchAsync(getProductMovements));
 router.get("/:id", checkPermission("products", "view"), validate(productIdParamSchema), catchAsync(getProductById));
 router.post("/", checkPermission("products", "add"), productUpload, validate(createProductSchema), catchAsync(createProduct));
 router.put("/:id", checkPermission("products", "edit"), productUpload, validate(updateProductSchema), catchAsync(updateProduct));

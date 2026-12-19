@@ -19,7 +19,12 @@ import {
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
 import * as tenantSchema from "../../models/schema";
-import { BadRequest, NotFound } from "../../Errors";
+import { BadRequest, ConflictError, NotFound } from "../../Errors";
+import {
+  getProductLocationStocks,
+  hasActiveSerials,
+} from "../../services/pos/productLocationStockService";
+import { toDecimalStr, toNum } from "../../services/pos/helpers";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
@@ -198,6 +203,13 @@ export async function getAllProducts(req: Request, res: Response) {
       related_stock: products.related_stock,
       stock_status: products.stock_status,
       specific_stock: products.specific_stock,
+      code: products.code,
+      scan_code: products.scan_code,
+      unit_id: products.unit_id,
+      has_serial: products.has_serial,
+      alert_stock: products.alert_stock,
+      alert_expiry_date_by_days: products.alert_expiry_date_by_days,
+      visibility: products.visibility,
       createdAt: products.createdAt,
       updatedAt: products.updatedAt,
     })
@@ -500,6 +512,13 @@ export async function getProductById(req: Request, res: Response) {
       related_stock: products.related_stock,
       stock_status: products.stock_status,
       specific_stock: products.specific_stock,
+      code: products.code,
+      scan_code: products.scan_code,
+      unit_id: products.unit_id,
+      has_serial: products.has_serial,
+      alert_stock: products.alert_stock,
+      alert_expiry_date_by_days: products.alert_expiry_date_by_days,
+      visibility: products.visibility,
       createdAt: products.createdAt,
       updatedAt: products.updatedAt,
     })
@@ -520,7 +539,7 @@ export async function getProductById(req: Request, res: Response) {
   const p = row[0];
   const recommIds = normalizeRecommendedIds(p.recomm_products_ids);
 
-  const [variants, allTiers, recommProductsMap] = await Promise.all([
+  const [variants, allTiers, recommProductsMap, locationStocks] = await Promise.all([
     db.select().from(productValues).where(eq(productValues.product_id, id)),
     db
       .select()
@@ -528,6 +547,7 @@ export async function getProductById(req: Request, res: Response) {
       .where(eq(productPriceTiers.product_id, id))
       .orderBy(asc(productPriceTiers.quantity)),
     loadRecommendedProductsMap(db, recommIds, lang),
+    getProductLocationStocks(db, id),
   ]);
 
   const { productTiersMap, variantTiersMap } = groupPriceTiers(allTiers);
@@ -609,6 +629,15 @@ export async function getProductById(req: Request, res: Response) {
     related_stock: p.related_stock,
     stock_status: p.stock_status,
     specific_stock: p.specific_stock,
+    code: p.code ?? null,
+    scanCode: p.scan_code ?? null,
+    unitId: p.unit_id ?? null,
+    hasSerial: Boolean(p.has_serial),
+    alertStock: toNum(p.alert_stock, 0),
+    alertExpiryDateByDays: p.alert_expiry_date_by_days ?? null,
+    visibility: p.visibility,
+    branchQuantity: locationStocks.branchQuantity,
+    warehouseStock: locationStocks.warehouseStock,
     price_tiers: productTiersMap.get(p.id) ?? [],
     variants: formattedVariants,
     createdAt: p.createdAt,
@@ -645,6 +674,13 @@ export async function createProduct(req: Request, res: Response) {
     related_stock,
     stock_status,
     specific_stock,
+    code,
+    scanCode,
+    unitId,
+    hasSerial,
+    alertStock,
+    alertExpiryDateByDays,
+    visibility,
     image,
     gallery,
     price_tiers,
@@ -701,6 +737,13 @@ export async function createProduct(req: Request, res: Response) {
     related_stock: Boolean(related_stock),
     stock_status,
     specific_stock: stock_status === "specific" ? Number(specific_stock) : null,
+    code: code ?? null,
+    scan_code: scanCode ?? null,
+    unit_id: unitId ?? null,
+    has_serial: Boolean(hasSerial),
+    alert_stock: alertStock !== undefined ? toDecimalStr(Number(alertStock), 3) : "0.000",
+    alert_expiry_date_by_days: alertExpiryDateByDays ?? null,
+    visibility: visibility ?? "all",
     image: mainImageUrl,
     gallery: galleryUrls,
   });
@@ -724,6 +767,7 @@ export async function createProduct(req: Request, res: Response) {
         product_id: productId,
         value_ids: normalizeVariantValueIds(v.value_ids),
         sku: v.sku ?? null,
+        scan_code: v.scan_code ?? null,
         quantity: v.quantity !== undefined ? Number(v.quantity) : 1,
         price: v.price !== undefined ? String(v.price) : "0.00",
         image: variantImageUrl,
@@ -764,6 +808,13 @@ export async function updateProduct(req: Request, res: Response) {
     related_stock,
     stock_status,
     specific_stock,
+    code,
+    scanCode,
+    unitId,
+    hasSerial,
+    alertStock,
+    alertExpiryDateByDays,
+    visibility,
     image,
     gallery,
     price_tiers,
@@ -802,6 +853,24 @@ export async function updateProduct(req: Request, res: Response) {
     updateData.specific_stock = stock_status === "specific" ? Number(specific_stock) : null;
   } else if (specific_stock !== undefined) {
     updateData.specific_stock = specific_stock !== null ? Number(specific_stock) : null;
+  }
+  if (code !== undefined) updateData.code = code ?? null;
+  if (scanCode !== undefined) updateData.scan_code = scanCode ?? null;
+  if (unitId !== undefined) updateData.unit_id = unitId ?? null;
+  if (alertStock !== undefined) updateData.alert_stock = toDecimalStr(Number(alertStock), 3);
+  if (alertExpiryDateByDays !== undefined) {
+    updateData.alert_expiry_date_by_days = alertExpiryDateByDays ?? null;
+  }
+  if (visibility !== undefined) updateData.visibility = visibility;
+  if (hasSerial !== undefined) {
+    const nextHasSerial = Boolean(hasSerial);
+    if (existing[0].has_serial && !nextHasSerial) {
+      const stillInStock = await hasActiveSerials(db, id);
+      if (stillInStock) {
+        throw new ConflictError("Cannot disable hasSerial while serials are still in stock");
+      }
+    }
+    updateData.has_serial = nextHasSerial;
   }
 
   // 1. Update Main Image if provided
@@ -883,6 +952,7 @@ export async function updateProduct(req: Request, res: Response) {
         product_id: id,
         value_ids: normalizeVariantValueIds(v.value_ids),
         sku: v.sku ?? null,
+        scan_code: v.scan_code ?? null,
         quantity: v.quantity !== undefined ? Number(v.quantity) : 1,
         price: v.price !== undefined ? String(v.price) : "0.00",
         image: variantImageUrl,

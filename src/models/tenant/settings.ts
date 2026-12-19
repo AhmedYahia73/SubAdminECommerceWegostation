@@ -15,6 +15,8 @@ export const settings = mysqlTable("settings", {
   lng: decimal("lng", { precision: 11, scale: 8 }),
   address: text("address"),
   review_active: boolean("review_active").default(false).notNull(),
+  stock_purchase: boolean("stock_purchase").default(false).notNull(),
+  online_with_pos: boolean("online_with_pos").default(false).notNull(),
   api_key: varchar("api_key", { length: 128 }),
   currency: varchar("currency", { length: 20 }).default("EGP").notNull(),
   primaryColor: varchar("primary_color", { length: 50 }).notNull(),
