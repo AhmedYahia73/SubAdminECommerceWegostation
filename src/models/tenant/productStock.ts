@@ -5,8 +5,7 @@ import { productValues } from "./productValues";
 import { branches } from "./branches";
 import { warehouses } from "./warehouses";
 
-// NOTE: `location_key` and `variant_key` generated columns + UNIQUE(product_id, variant_key, location_key)
-// and CHECK(branch_id/warehouse_id) are defined in the canonical SQL table definition in tenantSchema.
+// NOTE: `idx_product_stock_loc` and CHECK(branch_id/warehouse_id) are defined in the canonical SQL table definition in tenantSchema.
 export const productStock = mysqlTable("product_stock", {
   id: char("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
   product_id: char("product_id", { length: 36 })
