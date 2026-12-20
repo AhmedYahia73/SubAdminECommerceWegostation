@@ -17,6 +17,8 @@ exports.settings = (0, mysql_core_1.mysqlTable)("settings", {
     lng: (0, mysql_core_1.decimal)("lng", { precision: 11, scale: 8 }),
     address: (0, mysql_core_1.text)("address"),
     review_active: (0, mysql_core_1.boolean)("review_active").default(false).notNull(),
+    stock_purchase: (0, mysql_core_1.boolean)("stock_purchase").default(false).notNull(),
+    online_with_pos: (0, mysql_core_1.boolean)("online_with_pos").default(false).notNull(),
     api_key: (0, mysql_core_1.varchar)("api_key", { length: 128 }),
     currency: (0, mysql_core_1.varchar)("currency", { length: 20 }).default("EGP").notNull(),
     primaryColor: (0, mysql_core_1.varchar)("primary_color", { length: 50 }).notNull(),

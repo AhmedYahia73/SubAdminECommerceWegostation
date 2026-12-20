@@ -5,6 +5,7 @@ exports.createOrUpdateSettings = createOrUpdateSettings;
 const drizzle_orm_1 = require("drizzle-orm");
 const crypto_1 = require("crypto");
 const schema_1 = require("../../models/schema");
+const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const imageService_1 = require("../../services/imageService");
 const localization_1 = require("../../utils/localization");
@@ -32,17 +33,24 @@ function normalizeCurrency(value) {
     const trimmed = String(value).trim();
     return trimmed.length > 0 ? trimmed : "EGP";
 }
-function formatSettings(row, lang, includeApiKey = false) {
+function formatSettings(row, lang, includeApiKey = false, posEnabled = false) {
     const brandNameObj = row.brand_name ? (0, localization_1.parseJsonIfNeeded)(row.brand_name) : null;
-    const { api_key, ...rest } = row;
+    const { api_key, stock_purchase, online_with_pos, ...rest } = row;
     return {
         ...rest,
+        stockPurchase: Boolean(stock_purchase),
+        onlineWithPos: Boolean(online_with_pos),
+        posEnabled: Boolean(posEnabled),
         currency: normalizeCurrency(row.currency),
         ...(includeApiKey ? { api_key: api_key || null } : {}),
         brand_name: brandNameObj,
         localized_brand_name: brandNameObj ? (0, localization_1.getLocalizedText)(brandNameObj, lang) : null,
         map_url: (0, localization_1.getGoogleMapsUrl)(row.lat, row.lng),
     };
+}
+async function getPosEnabled(db) {
+    const [row] = await db.select({ enabled: schema_1.posSettings.enabled }).from(schema_1.posSettings).limit(1);
+    return Boolean(row?.enabled);
 }
 // 1. Fetch Tenant Settings
 async function getSettings(req, res) {
@@ -58,15 +66,24 @@ async function getSettings(req, res) {
             .where((0, drizzle_orm_1.eq)(schema_1.settings.id, current.id));
         current = { ...current, api_key: generatedKey };
     }
-    return (0, response_1.SuccessResponse)(res, { settings: current ? formatSettings(current, lang, true) : null }, 200);
+    const posEnabled = await getPosEnabled(db);
+    return (0, response_1.SuccessResponse)(res, { settings: current ? formatSettings(current, lang, true, posEnabled) : null }, 200);
 }
 // 2. Create (if empty) or Update (if exists) Tenant Settings
 async function createOrUpdateSettings(req, res) {
     const db = req.db;
     const lang = (0, localization_1.extractLang)(req);
-    const { whatsapp, instagram, tiktok, facebook, brand_name, logo, lat, lng, address, review_active, currency, primaryColor, secondaryColor, } = req.body;
-    const existing = await db.select().from(schema_1.settings).limit(1);
+    const { whatsapp, instagram, tiktok, facebook, brand_name, logo, lat, lng, address, review_active, stockPurchase, onlineWithPos, currency, primaryColor, secondaryColor, } = req.body;
+    const [existing, posEnabled] = await Promise.all([
+        db.select().from(schema_1.settings).limit(1),
+        getPosEnabled(db),
+    ]);
     if (existing[0]) {
+        if (!posEnabled &&
+            ((stockPurchase !== undefined && Boolean(stockPurchase) !== Boolean(existing[0].stock_purchase)) ||
+                (onlineWithPos !== undefined && Boolean(onlineWithPos) !== Boolean(existing[0].online_with_pos)))) {
+            throw new Errors_1.ForbiddenError("POS is not enabled");
+        }
         const updateData = {};
         if (whatsapp !== undefined)
             updateData.whatsapp = normalizeNullableString(whatsapp);
@@ -86,6 +103,10 @@ async function createOrUpdateSettings(req, res) {
             updateData.address = normalizeNullableString(address);
         if (review_active !== undefined)
             updateData.review_active = Boolean(review_active);
+        if (stockPurchase !== undefined)
+            updateData.stock_purchase = Boolean(stockPurchase);
+        if (onlineWithPos !== undefined)
+            updateData.online_with_pos = Boolean(onlineWithPos);
         if (currency !== undefined)
             updateData.currency = normalizeCurrency(currency);
         if (primaryColor !== undefined)
@@ -117,8 +138,11 @@ async function createOrUpdateSettings(req, res) {
             .limit(1);
         return (0, response_1.SuccessResponse)(res, {
             message: "Settings updated successfully",
-            settings: formatSettings(updated, lang, false),
+            settings: formatSettings(updated, lang, false, posEnabled),
         }, 200);
+    }
+    if (!posEnabled && (stockPurchase === true || onlineWithPos === true)) {
+        throw new Errors_1.ForbiddenError("POS is not enabled");
     }
     let logoUrl = null;
     if (req.file || (logo !== undefined && logo !== null && String(logo).trim() !== "")) {
@@ -136,6 +160,8 @@ async function createOrUpdateSettings(req, res) {
         lng: normalizeNullableString(lng),
         address: normalizeNullableString(address),
         review_active: review_active !== undefined ? Boolean(review_active) : false,
+        stock_purchase: stockPurchase !== undefined ? Boolean(stockPurchase) : false,
+        online_with_pos: onlineWithPos !== undefined ? Boolean(onlineWithPos) : false,
         api_key: generateSettingsApiKey(),
         currency: normalizeCurrency(currency),
         primaryColor: String(primaryColor).trim(),
@@ -144,6 +170,6 @@ async function createOrUpdateSettings(req, res) {
     const [created] = await db.select().from(schema_1.settings).limit(1);
     return (0, response_1.SuccessResponse)(res, {
         message: "Settings created successfully",
-        settings: formatSettings(created, lang, false),
+        settings: formatSettings(created, lang, false, posEnabled),
     }, 201);
 }

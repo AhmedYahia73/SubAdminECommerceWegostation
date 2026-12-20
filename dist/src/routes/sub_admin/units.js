@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const units_1 = require("../../controllers/sub_admin/units");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const units_2 = require("../../validators/sub_admin/units");
+const router = (0, express_1.Router)();
+router.get("/select", (0, checkpermission_1.checkPermission)("units", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(units_1.selectUnits));
+router.get("/", (0, checkpermission_1.checkPermission)("units", "view"), (0, catchAsync_1.catchAsync)(units_1.listUnits));
+router.get("/:id", (0, checkpermission_1.checkPermission)("units", "view"), (0, catchAsync_1.catchAsync)(units_1.getUnitById));
+router.post("/", (0, checkpermission_1.checkPermission)("units", "add"), (0, validation_1.validate)(units_2.createUnitSchema), (0, catchAsync_1.catchAsync)(units_1.createUnit));
+router.put("/:id", (0, checkpermission_1.checkPermission)("units", "edit"), (0, validation_1.validate)(units_2.updateUnitSchema), (0, catchAsync_1.catchAsync)(units_1.updateUnit));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("units", "delete"), (0, catchAsync_1.catchAsync)(units_1.deleteUnit));
+exports.default = router;

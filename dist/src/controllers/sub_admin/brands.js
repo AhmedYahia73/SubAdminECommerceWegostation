@@ -13,12 +13,18 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const imageService_1 = require("../../services/imageService");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 async function getAllBrands(req, res) {
     const db = req.db;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.brands);
+    const search = (0, search_1.extractSearchTerm)(req);
+    const whereCondition = (0, search_1.buildTextSearchCondition)([schema_1.brands.name], search);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.brands)
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
-    const list = await db.select().from(schema_1.brands).limit(limit).offset(offset);
+    const list = await db.select().from(schema_1.brands).where(whereCondition).limit(limit).offset(offset);
     return (0, response_1.SuccessResponse)(res, {
         brands: list,
         pagination: (0, pagination_1.buildPaginationMeta)(total, page, limit),

@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const customerGroups_1 = require("../../controllers/sub_admin/customerGroups");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const customerGroups_2 = require("../../validators/sub_admin/customerGroups");
+const router = (0, express_1.Router)();
+router.get("/select", (0, checkpermission_1.checkPermission)("customer_groups", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(customerGroups_1.selectCustomerGroups));
+router.get("/", (0, checkpermission_1.checkPermission)("customer_groups", "view"), (0, catchAsync_1.catchAsync)(customerGroups_1.listCustomerGroups));
+router.get("/:id", (0, checkpermission_1.checkPermission)("customer_groups", "view"), (0, catchAsync_1.catchAsync)(customerGroups_1.getCustomerGroupById));
+router.post("/", (0, checkpermission_1.checkPermission)("customer_groups", "add"), (0, validation_1.validate)(customerGroups_2.createCustomerGroupSchema), (0, catchAsync_1.catchAsync)(customerGroups_1.createCustomerGroup));
+router.put("/:id", (0, checkpermission_1.checkPermission)("customer_groups", "edit"), (0, validation_1.validate)(customerGroups_2.updateCustomerGroupSchema), (0, catchAsync_1.catchAsync)(customerGroups_1.updateCustomerGroup));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("customer_groups", "delete"), (0, catchAsync_1.catchAsync)(customerGroups_1.deleteCustomerGroup));
+exports.default = router;

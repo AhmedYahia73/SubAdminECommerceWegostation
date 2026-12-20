@@ -65,8 +65,8 @@ async function fetchOrdersWithFilters(req, res, forcedStatus, onlyRated = false)
     const paymentMethod = typeof req.query.payment_method === "string" ? req.query.payment_method.trim() : "";
     const paymentMethodId = typeof req.query.payment_method_id === "string" ? req.query.payment_method_id.trim() : "";
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    // Never expose "faild" orders in admin fetches (reserved for callback conversion)
-    const conditions = [(0, drizzle_orm_1.ne)(schema_1.orders.status, "faild")];
+    // Never expose "faild" orders in admin fetches; old order APIs return online orders only
+    const conditions = [(0, drizzle_orm_1.ne)(schema_1.orders.status, "faild"), (0, drizzle_orm_1.eq)(schema_1.orders.type, "online")];
     if (statusFilter) {
         conditions.push((0, drizzle_orm_1.eq)(schema_1.orders.status, statusFilter));
     }
@@ -218,7 +218,7 @@ async function getOrderStatusCounts(req, res) {
         total: (0, drizzle_orm_1.sql) `count(*)`,
     })
         .from(schema_1.orders)
-        .where((0, drizzle_orm_1.inArray)(schema_1.orders.status, VISIBLE_ORDER_STATUSES))
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.inArray)(schema_1.orders.status, VISIBLE_ORDER_STATUSES), (0, drizzle_orm_1.eq)(schema_1.orders.type, "online")))
         .groupBy(schema_1.orders.status);
     const counts = {
         pending: 0,
@@ -314,7 +314,7 @@ async function getOrderById(req, res) {
         .leftJoin(schema_1.addresses, (0, drizzle_orm_1.eq)(schema_1.orders.address_id, schema_1.addresses.id))
         .leftJoin(schema_1.cities, (0, drizzle_orm_1.eq)(schema_1.addresses.city_id, schema_1.cities.id))
         .leftJoin(schema_1.zones, (0, drizzle_orm_1.eq)(schema_1.addresses.zone_id, schema_1.zones.id))
-        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.orders.id, id), (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild")))
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.orders.id, id), (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild"), (0, drizzle_orm_1.eq)(schema_1.orders.type, "online")))
         .limit(1);
     if (!row)
         throw new Errors_1.NotFound("Order not found");

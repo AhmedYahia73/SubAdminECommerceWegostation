@@ -1,0 +1,18 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const shifts_1 = require("../../controllers/sub_admin/shifts");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const posGate_1 = require("../../middlewares/posGate");
+const validation_1 = require("../../middlewares/validation");
+const shifts_2 = require("../../validators/sub_admin/shifts");
+const router = (0, express_1.Router)();
+router.use(posGate_1.requirePosEnabled);
+router.get("/select", (0, checkpermission_1.checkPermission)("shifts", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(shifts_1.selectShifts));
+router.get("/", (0, checkpermission_1.checkPermission)("shifts", "view"), (0, catchAsync_1.catchAsync)(shifts_1.listShifts));
+router.get("/:id", (0, checkpermission_1.checkPermission)("shifts", "view"), (0, catchAsync_1.catchAsync)(shifts_1.getShiftById));
+router.post("/", (0, checkpermission_1.checkPermission)("shifts", "add"), (0, validation_1.validate)(shifts_2.createShiftSchema), (0, catchAsync_1.catchAsync)(shifts_1.createShift));
+router.put("/:id", (0, checkpermission_1.checkPermission)("shifts", "edit"), (0, validation_1.validate)(shifts_2.updateShiftSchema), (0, catchAsync_1.catchAsync)(shifts_1.updateShift));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("shifts", "delete"), (0, catchAsync_1.catchAsync)(shifts_1.deleteShift));
+exports.default = router;

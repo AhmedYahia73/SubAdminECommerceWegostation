@@ -13,13 +13,24 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const imageService_1 = require("../../services/imageService");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 const localization_1 = require("../../utils/localization");
 async function getAllPaymentMethods(req, res) {
     const db = req.db;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.paymentMethods);
+    const search = (0, search_1.extractSearchTerm)(req);
+    const whereCondition = (0, search_1.buildJsonSearchCondition)([schema_1.paymentMethods.name, schema_1.paymentMethods.description], search);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.paymentMethods)
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
-    const list = await db.select().from(schema_1.paymentMethods).limit(limit).offset(offset);
+    const list = await db
+        .select()
+        .from(schema_1.paymentMethods)
+        .where(whereCondition)
+        .limit(limit)
+        .offset(offset);
     const formatted = list.map((item) => ({
         ...item,
         name: (0, localization_1.parseJsonIfNeeded)(item.name),

@@ -13,13 +13,20 @@ const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 const localization_1 = require("../../utils/localization");
 const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
 async function getAllZones(req, res) {
     const db = req.db;
     const lang = (0, localization_1.extractLang)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.zones);
+    const search = (0, search_1.extractSearchTerm)(req);
+    const whereCondition = (0, search_1.buildJsonSearchCondition)([schema_1.zones.name, schema_1.cities.name], search);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.zones)
+        .leftJoin(schema_1.cities, (0, drizzle_orm_1.eq)(schema_1.zones.city_id, schema_1.cities.id))
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
     const list = await db
         .select({
@@ -27,16 +34,19 @@ async function getAllZones(req, res) {
         name: schema_1.zones.name,
         city_id: schema_1.zones.city_id,
         city_name: schema_1.cities.name,
+        price: schema_1.zones.price,
         status: schema_1.zones.status,
         createdAt: schema_1.zones.createdAt,
         updatedAt: schema_1.zones.updatedAt,
     })
         .from(schema_1.zones)
         .leftJoin(schema_1.cities, (0, drizzle_orm_1.eq)(schema_1.zones.city_id, schema_1.cities.id))
+        .where(whereCondition)
         .limit(limit)
         .offset(offset);
     const formatted = list.map((item) => ({
         ...item,
+        price: Number(item.price),
         name: (0, localization_1.parseJsonIfNeeded)(item.name),
         city_name: (0, localization_1.getLocalizedText)(item.city_name, lang),
     }));
@@ -68,6 +78,7 @@ async function getZonesSelection(req, res) {
         id: schema_1.zones.id,
         name: schema_1.zones.name,
         city_id: schema_1.zones.city_id,
+        price: schema_1.zones.price,
     })
         .from(schema_1.zones)
         .where((0, drizzle_orm_1.eq)(schema_1.zones.status, true));
@@ -75,6 +86,7 @@ async function getZonesSelection(req, res) {
         id: item.id,
         name: (0, localization_1.getSelectionName)(item.name),
         city_id: item.city_id,
+        price: Number(item.price),
     }));
     return (0, response_1.SuccessResponse)(res, { zones: formatted }, 200);
 }
@@ -87,19 +99,21 @@ async function getZoneById(req, res) {
     return (0, response_1.SuccessResponse)(res, {
         zone: {
             ...row[0],
+            price: Number(row[0].price),
             name: (0, localization_1.parseJsonIfNeeded)(row[0].name),
         },
     }, 200);
 }
 async function createZone(req, res) {
     const db = req.db;
-    const { name, city_id, status } = req.body;
+    const { name, city_id, price, status } = req.body;
     const cityExists = await db.select({ id: schema_1.cities.id }).from(schema_1.cities).where((0, drizzle_orm_1.eq)(schema_1.cities.id, city_id)).limit(1);
     if (!cityExists[0])
         throw new Errors_1.NotFound("City not found");
     await db.insert(schema_1.zones).values({
         name,
         city_id,
+        price: Number(price).toFixed(2),
         status: status !== undefined ? status : true,
     });
     return (0, response_1.SuccessResponse)(res, { message: "Zone created successfully" }, 201);
@@ -107,7 +121,7 @@ async function createZone(req, res) {
 async function updateZone(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, city_id, status } = req.body;
+    const { name, city_id, price, status } = req.body;
     const existing = await db.select().from(schema_1.zones).where((0, drizzle_orm_1.eq)(schema_1.zones.id, id)).limit(1);
     if (!existing[0])
         throw new Errors_1.NotFound("Zone not found");
@@ -121,6 +135,8 @@ async function updateZone(req, res) {
         updateData.name = name;
     if (city_id !== undefined)
         updateData.city_id = city_id;
+    if (price !== undefined)
+        updateData.price = Number(price).toFixed(2);
     if (status !== undefined)
         updateData.status = status;
     if (Object.keys(updateData).length > 0) {

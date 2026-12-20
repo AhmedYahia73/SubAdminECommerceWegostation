@@ -1,0 +1,13 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const transfers_1 = require("../../controllers/sub_admin/transfers");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const transfers_2 = require("../../validators/sub_admin/transfers");
+const router = (0, express_1.Router)();
+router.get("/", (0, checkpermission_1.checkPermission)("transfers", "view"), (0, catchAsync_1.catchAsync)(transfers_1.listTransfers));
+router.get("/:id", (0, checkpermission_1.checkPermission)("transfers", "view"), (0, catchAsync_1.catchAsync)(transfers_1.getTransferById));
+router.post("/", (0, checkpermission_1.checkPermission)("transfers", "add"), (0, validation_1.validate)(transfers_2.createTransferSchema), (0, catchAsync_1.catchAsync)(transfers_1.createTransfer));
+exports.default = router;

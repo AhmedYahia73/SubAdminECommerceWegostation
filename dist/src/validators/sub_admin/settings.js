@@ -17,6 +17,8 @@ exports.upsertSettingsSchema = zod_1.default.object({
         lng: zod_1.default.union([zod_1.default.number(), zod_1.default.string()]).optional().nullable(),
         address: zod_1.default.string().trim().optional().nullable(),
         review_active: zod_1.default.boolean().optional(),
+        stockPurchase: zod_1.default.boolean().optional(),
+        onlineWithPos: zod_1.default.boolean().optional(),
         currency: zod_1.default.string().trim().max(20).optional().nullable(),
         primaryColor: zod_1.default.string().trim().min(1, "primaryColor is required").max(50),
         secondaryColor: zod_1.default.string().trim().max(50).optional().nullable(),

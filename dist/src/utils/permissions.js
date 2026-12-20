@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SUB_ADMIN_PERMISSIONS = void 0;
+exports.POS_SUB_ADMIN_PERMISSIONS = exports.SUB_ADMIN_PERMISSIONS = void 0;
 exports.parseActions = parseActions;
 /**
  * Parses a permission's `actions` column (JSON array or string) into a normalized string array.
@@ -66,4 +66,28 @@ exports.SUB_ADMIN_PERMISSIONS = [
     { permission: "contacts", actions: ["view", "delete", "all"] },
     { permission: "packages", actions: ["view", "add", "all"] },
     { permission: "reports", actions: ["view", "all"] },
+];
+/**
+ * POS & inventory v1.1 permissions returned in `getPermissionsSelection`
+ * only when `pos_setting.enabled` is true.
+ */
+exports.POS_SUB_ADMIN_PERMISSIONS = [
+    { permission: "branches", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "financial_accounts", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "suppliers", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "customer_groups", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "units", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "warehouses", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "points_of_sale", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "shifts", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "cashiers", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "cashier_shifts", actions: ["view", "all"] },
+    { permission: "expense_categories", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "expenses", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "purchases", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "transfers", actions: ["view", "add", "all"] },
+    { permission: "wasted_products", actions: ["view", "add", "edit", "delete", "all"] },
+    { permission: "stocking", actions: ["view", "add", "all"] },
+    { permission: "ledger", actions: ["view", "all"] },
+    { permission: "pos_orders", actions: ["view", "all"] },
 ];

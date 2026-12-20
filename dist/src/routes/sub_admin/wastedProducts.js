@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const wastedProducts_1 = require("../../controllers/sub_admin/wastedProducts");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const wastedProducts_2 = require("../../validators/sub_admin/wastedProducts");
+const router = (0, express_1.Router)();
+router.get("/", (0, checkpermission_1.checkPermission)("wasted_products", "view"), (0, catchAsync_1.catchAsync)(wastedProducts_1.listWastedProducts));
+router.get("/:id", (0, checkpermission_1.checkPermission)("wasted_products", "view"), (0, catchAsync_1.catchAsync)(wastedProducts_1.getWastedProductById));
+router.post("/", (0, checkpermission_1.checkPermission)("wasted_products", "add"), (0, validation_1.validate)(wastedProducts_2.createWasteSchema), (0, catchAsync_1.catchAsync)(wastedProducts_1.createWastedProduct));
+router.put("/:id", (0, checkpermission_1.checkPermission)("wasted_products", "edit"), (0, validation_1.validate)(wastedProducts_2.updateWasteSchema), (0, catchAsync_1.catchAsync)(wastedProducts_1.updateWastedProduct));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("wasted_products", "delete"), (0, catchAsync_1.catchAsync)(wastedProducts_1.deleteWastedProduct));
+exports.default = router;

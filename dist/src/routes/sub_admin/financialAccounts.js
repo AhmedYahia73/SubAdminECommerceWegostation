@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const financialAccounts_1 = require("../../controllers/sub_admin/financialAccounts");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const upload_1 = require("../../middlewares/upload");
+const validation_1 = require("../../middlewares/validation");
+const financialAccounts_2 = require("../../validators/sub_admin/financialAccounts");
+const router = (0, express_1.Router)();
+router.get("/select", (0, checkpermission_1.checkPermission)("financial_accounts", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(financialAccounts_1.selectFinancialAccounts));
+router.get("/", (0, checkpermission_1.checkPermission)("financial_accounts", "view"), (0, catchAsync_1.catchAsync)(financialAccounts_1.listFinancialAccounts));
+router.get("/:id", (0, checkpermission_1.checkPermission)("financial_accounts", "view"), (0, catchAsync_1.catchAsync)(financialAccounts_1.getFinancialAccountById));
+router.post("/", (0, checkpermission_1.checkPermission)("financial_accounts", "add"), (0, upload_1.uploadSingleImage)("icon"), (0, validation_1.validate)(financialAccounts_2.createFinancialAccountSchema), (0, catchAsync_1.catchAsync)(financialAccounts_1.createFinancialAccount));
+router.put("/:id", (0, checkpermission_1.checkPermission)("financial_accounts", "edit"), (0, upload_1.uploadSingleImage)("icon"), (0, validation_1.validate)(financialAccounts_2.updateFinancialAccountSchema), (0, catchAsync_1.catchAsync)(financialAccounts_1.updateFinancialAccount));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("financial_accounts", "delete"), (0, catchAsync_1.catchAsync)(financialAccounts_1.deleteFinancialAccount));
+exports.default = router;

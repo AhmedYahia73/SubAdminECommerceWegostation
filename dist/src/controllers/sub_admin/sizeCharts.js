@@ -16,6 +16,7 @@ const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const imageService_1 = require("../../services/imageService");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 const sizeChartService_1 = require("../../services/sizeChartService");
 const FIT_TYPES = ["slim", "regular", "relaxed", "oversized"];
 const STRETCH_TYPES = ["no_stretch", "slight_stretch", "medium_stretch", "high_stretch"];
@@ -23,9 +24,19 @@ async function getAllSizeCharts(req, res) {
     const db = req.db;
     const lang = req.query.lang;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.sizeCharts);
+    const search = (0, search_1.extractSearchTerm)(req);
+    const whereCondition = (0, search_1.buildJsonSearchCondition)([schema_1.sizeCharts.name, schema_1.sizeCharts.description], search);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.sizeCharts)
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
-    const list = await db.select().from(schema_1.sizeCharts).limit(limit).offset(offset);
+    const list = await db
+        .select()
+        .from(schema_1.sizeCharts)
+        .where(whereCondition)
+        .limit(limit)
+        .offset(offset);
     const formatted = list.map((item) => {
         const parsedImages = (0, localization_1.parseJsonIfNeeded)(item.images);
         return {

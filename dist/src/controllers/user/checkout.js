@@ -112,18 +112,15 @@ async function checkout(req, res) {
                 });
             }
         }
-        const { payment_method, payment_method_id, receipt, shiping, shiping_price, address_id, address, customer_name, customer_phone, customer_whats_app, wallet_phone, } = req.body;
-        // 1. Validate shipping & shiping_price
+        const { payment_method, payment_method_id, receipt, shiping, address_id, address, customer_name, customer_phone, customer_whats_app, wallet_phone, } = req.body;
+        // 1. Validate shipping flag (price is always calculated server-side)
         const shippingEnabled = hasShippingValue(shiping);
-        let resolvedShipping = null;
+        const resolvedShipping = shippingEnabled
+            ? typeof shiping === "boolean"
+                ? "true"
+                : String(shiping).trim()
+            : null;
         let resolvedShippingPrice = 0;
-        if (shippingEnabled) {
-            if (shiping_price === undefined || shiping_price === null || Number.isNaN(Number(shiping_price))) {
-                throw new Errors_1.BadRequest("shiping_price is required when shiping has a value");
-            }
-            resolvedShipping = typeof shiping === "boolean" ? "true" : String(shiping).trim();
-            resolvedShippingPrice = (0, pricing_1.round2)(Number(shiping_price));
-        }
         // 2. Validate payment_method_id and receipt (required as file if payment_method_id has value)
         const normalizedPaymentMethodId = payment_method_id ? payment_method_id.trim() : null;
         let resolvedReceipt = null;
@@ -272,13 +269,34 @@ async function checkout(req, res) {
             itemsTax += Number(item.tax) || 0;
             itemsFinalPrice += Number(item.final_price) || 0;
         }
+        const normalizedPaymentMethod = payment_method.trim();
+        if (shippingEnabled) {
+            if ((0, boostaService_1.isBoostaShipping)(resolvedShipping)) {
+                const isCod = normalizedPaymentMethod.toLowerCase() === "cash";
+                resolvedShippingPrice = await (0, boostaService_1.calculateBostaShippingPrice)({
+                    db,
+                    cityId: gatewayAddressInfo.city_id,
+                    codAmount: isCod ? itemsFinalPrice : 0,
+                });
+            }
+            else {
+                const [zoneRow] = await db
+                    .select({ price: schema_1.zones.price })
+                    .from(schema_1.zones)
+                    .where((0, drizzle_orm_1.eq)(schema_1.zones.id, gatewayAddressInfo.zone_id))
+                    .limit(1);
+                if (!zoneRow) {
+                    throw new Errors_1.NotFound("Zone not found");
+                }
+                resolvedShippingPrice = (0, pricing_1.round2)(Number(zoneRow.price) || 0);
+            }
+        }
         const totalPrice = (0, pricing_1.round2)(itemsPrice);
         const totalDiscount = (0, pricing_1.round2)(itemsDiscount);
         const totalTax = (0, pricing_1.round2)(itemsTax);
         const totalFinalPrice = (0, pricing_1.round2)(itemsFinalPrice + resolvedShippingPrice);
         // 5. Determine order status & initiate online payment gateway if applicable
         // Online gateway orders stay "faild" until payment is confirmed via callback.
-        const normalizedPaymentMethod = payment_method.trim();
         const gatewayName = (0, paymentGatewayService_1.resolveGatewayName)(normalizedPaymentMethod);
         const orderStatus = normalizedPaymentMethodId || normalizedPaymentMethod.toLowerCase() === "cash"
             ? "pending"

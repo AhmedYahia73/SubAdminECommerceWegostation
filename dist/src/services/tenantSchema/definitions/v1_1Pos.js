@@ -1,0 +1,244 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.V1_1_POS_TABLES = void 0;
+exports.V1_1_POS_TABLES = [
+    {
+        name: "point_of_sale",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "name", definition: "VARCHAR(255) NOT NULL" },
+            { name: "name_ar", definition: "VARCHAR(255) NOT NULL" },
+            { name: "branch_id", definition: "CHAR(36) NOT NULL" },
+            { name: "print_type", definition: "ENUM('usb','network') NOT NULL" },
+            { name: "printer_host", definition: "VARCHAR(255) NULL" },
+            { name: "status", definition: "ENUM('active','inactive') NOT NULL DEFAULT 'active'" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`point_of_sale\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL,
+        \`name_ar\` VARCHAR(255) NOT NULL,
+        \`branch_id\` CHAR(36) NOT NULL,
+        \`print_type\` ENUM('usb','network') NOT NULL,
+        \`printer_host\` VARCHAR(255) NULL,
+        \`status\` ENUM('active','inactive') NOT NULL DEFAULT 'active',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (\`branch_id\`) REFERENCES \`${db}\`.\`branch\`(\`id\`) ON DELETE RESTRICT
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    {
+        name: "point_of_sale_financial_account",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "point_of_sale_id", definition: "CHAR(36) NOT NULL" },
+            { name: "financial_account_id", definition: "CHAR(36) NOT NULL" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`point_of_sale_financial_account\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`point_of_sale_id\` CHAR(36) NOT NULL,
+        \`financial_account_id\` CHAR(36) NOT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY \`uq_pos_financial_account\` (\`point_of_sale_id\`, \`financial_account_id\`),
+        FOREIGN KEY (\`point_of_sale_id\`) REFERENCES \`${db}\`.\`point_of_sale\`(\`id\`) ON DELETE CASCADE,
+        FOREIGN KEY (\`financial_account_id\`) REFERENCES \`${db}\`.\`financial_account\`(\`id\`) ON DELETE RESTRICT
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    {
+        name: "shift",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "name", definition: "VARCHAR(255) NOT NULL" },
+            { name: "start_time", definition: "TIME NOT NULL" },
+            { name: "max_start_time", definition: "TIME NOT NULL" },
+            { name: "end_time", definition: "TIME NOT NULL" },
+            { name: "status", definition: "ENUM('active','inactive') NOT NULL DEFAULT 'active'" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`shift\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL,
+        \`start_time\` TIME NOT NULL,
+        \`max_start_time\` TIME NOT NULL,
+        \`end_time\` TIME NOT NULL,
+        \`status\` ENUM('active','inactive') NOT NULL DEFAULT 'active',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    {
+        name: "cashier",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "name", definition: "VARCHAR(255) NOT NULL" },
+            { name: "phone", definition: "VARCHAR(50) NOT NULL UNIQUE" },
+            { name: "password", definition: "VARCHAR(255) NOT NULL" },
+            { name: "doc_images", definition: "JSON NOT NULL" },
+            { name: "shift_id", definition: "CHAR(36) NULL" },
+            { name: "is_manager", definition: "BOOLEAN NOT NULL DEFAULT FALSE" },
+            { name: "report_access", definition: "ENUM('full','partial','none') NOT NULL DEFAULT 'none'" },
+            { name: "status", definition: "ENUM('active','inactive') NOT NULL DEFAULT 'active'" },
+            { name: "current_point_of_sale_id", definition: "CHAR(36) NULL" },
+            { name: "current_cashier_shift_id", definition: "CHAR(36) NULL" },
+            { name: "token_version", definition: "INT NOT NULL DEFAULT 0" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`cashier\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL,
+        \`phone\` VARCHAR(50) NOT NULL UNIQUE,
+        \`password\` VARCHAR(255) NOT NULL,
+        \`doc_images\` JSON NOT NULL,
+        \`shift_id\` CHAR(36) NULL,
+        \`is_manager\` BOOLEAN NOT NULL DEFAULT FALSE,
+        \`report_access\` ENUM('full','partial','none') NOT NULL DEFAULT 'none',
+        \`status\` ENUM('active','inactive') NOT NULL DEFAULT 'active',
+        \`current_point_of_sale_id\` CHAR(36) NULL,
+        \`current_cashier_shift_id\` CHAR(36) NULL,
+        \`token_version\` INT NOT NULL DEFAULT 0,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (\`shift_id\`) REFERENCES \`${db}\`.\`shift\`(\`id\`) ON DELETE RESTRICT
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    {
+        name: "cashier_shift",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "point_of_sale_id", definition: "CHAR(36) NOT NULL" },
+            { name: "point_of_sale_name", definition: "VARCHAR(255) NOT NULL" },
+            { name: "shift_id", definition: "CHAR(36) NULL" },
+            { name: "shift_name", definition: "VARCHAR(255) NULL" },
+            { name: "start_time", definition: "DATETIME NOT NULL" },
+            { name: "end_time", definition: "DATETIME NULL" },
+            { name: "balance", definition: "DECIMAL(14,2) NULL" },
+            { name: "cash_collected", definition: "DECIMAL(14,2) NULL" },
+            { name: "cash_gap", definition: "DECIMAL(14,2) NULL" },
+            { name: "closed_by", definition: "ENUM('cashier') NULL" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`cashier_shift\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`point_of_sale_id\` CHAR(36) NOT NULL,
+        \`point_of_sale_name\` VARCHAR(255) NOT NULL,
+        \`shift_id\` CHAR(36) NULL,
+        \`shift_name\` VARCHAR(255) NULL,
+        \`start_time\` DATETIME NOT NULL,
+        \`end_time\` DATETIME NULL,
+        \`balance\` DECIMAL(14,2) NULL,
+        \`cash_collected\` DECIMAL(14,2) NULL,
+        \`cash_gap\` DECIMAL(14,2) NULL,
+        \`closed_by\` ENUM('cashier') NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (\`point_of_sale_id\`) REFERENCES \`${db}\`.\`point_of_sale\`(\`id\`) ON DELETE RESTRICT,
+        FOREIGN KEY (\`shift_id\`) REFERENCES \`${db}\`.\`shift\`(\`id\`) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    {
+        name: "cashier_shift_cashier",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "cashier_shift_id", definition: "CHAR(36) NOT NULL" },
+            { name: "cashier_id", definition: "CHAR(36) NOT NULL" },
+            { name: "cashier_name", definition: "VARCHAR(255) NOT NULL" },
+            { name: "joined_at", definition: "DATETIME NOT NULL" },
+            { name: "left_at", definition: "DATETIME NULL" },
+            { name: "balance", definition: "DECIMAL(14,2) NULL" },
+            { name: "cash_collected", definition: "DECIMAL(14,2) NULL" },
+            { name: "cash_gap", definition: "DECIMAL(14,2) NULL" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`cashier_shift_cashier\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`cashier_shift_id\` CHAR(36) NOT NULL,
+        \`cashier_id\` CHAR(36) NOT NULL,
+        \`cashier_name\` VARCHAR(255) NOT NULL,
+        \`joined_at\` DATETIME NOT NULL,
+        \`left_at\` DATETIME NULL,
+        \`balance\` DECIMAL(14,2) NULL,
+        \`cash_collected\` DECIMAL(14,2) NULL,
+        \`cash_gap\` DECIMAL(14,2) NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY \`uq_cashier_shift_cashier\` (\`cashier_shift_id\`, \`cashier_id\`),
+        FOREIGN KEY (\`cashier_shift_id\`) REFERENCES \`${db}\`.\`cashier_shift\`(\`id\`) ON DELETE CASCADE,
+        FOREIGN KEY (\`cashier_id\`) REFERENCES \`${db}\`.\`cashier\`(\`id\`) ON DELETE RESTRICT
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    {
+        name: "expense_category",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "name", definition: "VARCHAR(255) NOT NULL" },
+            { name: "name_ar", definition: "VARCHAR(255) NOT NULL" },
+            { name: "status", definition: "ENUM('active','inactive') NOT NULL DEFAULT 'active'" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`expense_category\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL,
+        \`name_ar\` VARCHAR(255) NOT NULL,
+        \`status\` ENUM('active','inactive') NOT NULL DEFAULT 'active',
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+    {
+        name: "expense",
+        columns: [
+            { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+            { name: "name", definition: "VARCHAR(255) NOT NULL" },
+            { name: "name_ar", definition: "VARCHAR(255) NOT NULL" },
+            { name: "expense_category_id", definition: "CHAR(36) NOT NULL" },
+            { name: "amount", definition: "DECIMAL(14,2) NOT NULL" },
+            { name: "point_of_sale_id", definition: "CHAR(36) NOT NULL" },
+            { name: "cashier_shift_id", definition: "CHAR(36) NOT NULL" },
+            { name: "cashier_id", definition: "CHAR(36) NOT NULL" },
+            { name: "financial_account_id", definition: "CHAR(36) NOT NULL" },
+            { name: "note", definition: "TEXT NULL" },
+            { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+            { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+        ],
+        createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`expense\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` VARCHAR(255) NOT NULL,
+        \`name_ar\` VARCHAR(255) NOT NULL,
+        \`expense_category_id\` CHAR(36) NOT NULL,
+        \`amount\` DECIMAL(14,2) NOT NULL,
+        \`point_of_sale_id\` CHAR(36) NOT NULL,
+        \`cashier_shift_id\` CHAR(36) NOT NULL,
+        \`cashier_id\` CHAR(36) NOT NULL,
+        \`financial_account_id\` CHAR(36) NOT NULL,
+        \`note\` TEXT NULL,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (\`expense_category_id\`) REFERENCES \`${db}\`.\`expense_category\`(\`id\`) ON DELETE RESTRICT,
+        FOREIGN KEY (\`point_of_sale_id\`) REFERENCES \`${db}\`.\`point_of_sale\`(\`id\`) ON DELETE RESTRICT,
+        FOREIGN KEY (\`cashier_shift_id\`) REFERENCES \`${db}\`.\`cashier_shift\`(\`id\`) ON DELETE RESTRICT,
+        FOREIGN KEY (\`cashier_id\`) REFERENCES \`${db}\`.\`cashier\`(\`id\`) ON DELETE RESTRICT,
+        FOREIGN KEY (\`financial_account_id\`) REFERENCES \`${db}\`.\`financial_account\`(\`id\`) ON DELETE RESTRICT
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+    },
+];

@@ -19,13 +19,20 @@ async function getAllCategories(req, res) {
     const db = req.db;
     const lang = req.query.lang;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
+    const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+    const pattern = search ? `%${search.toLowerCase()}%` : null;
+    const whereCondition = pattern
+        ? (0, drizzle_orm_1.sql) `LOWER(COALESCE(CAST(JSON_EXTRACT(${schema_1.categories.name}, '$.*') AS CHAR), CAST(${schema_1.categories.name} AS CHAR))) LIKE ${pattern}`
+        : undefined;
     const [countResult] = await db
         .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
-        .from(schema_1.categories);
+        .from(schema_1.categories)
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
     const list = await db
         .select()
         .from(schema_1.categories)
+        .where(whereCondition)
         .limit(limit)
         .offset(offset);
     const formatted = list.map((item) => ({

@@ -15,6 +15,8 @@ exports.importProductsExcel = importProductsExcel;
 const schema_1 = require("../../models/schema");
 const drizzle_orm_1 = require("drizzle-orm");
 const Errors_1 = require("../../Errors");
+const productLocationStockService_1 = require("../../services/pos/productLocationStockService");
+const helpers_1 = require("../../services/pos/helpers");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const imageService_1 = require("../../services/imageService");
@@ -94,7 +96,21 @@ async function getAllProducts(req, res) {
     const db = req.db;
     const lang = req.query.lang;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.products);
+    const categoryId = typeof req.query.category_id === "string" ? req.query.category_id.trim() : "";
+    const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+    const conditions = [];
+    if (categoryId) {
+        conditions.push((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(schema_1.products.category_id, categoryId), (0, drizzle_orm_1.eq)(schema_1.products.sub_category_id, categoryId)));
+    }
+    if (search) {
+        const pattern = `%${search.toLowerCase()}%`;
+        conditions.push((0, drizzle_orm_1.or)((0, drizzle_orm_1.sql) `LOWER(COALESCE(CAST(JSON_EXTRACT(${schema_1.products.name}, '$.*') AS CHAR), CAST(${schema_1.products.name} AS CHAR))) LIKE ${pattern}`, (0, drizzle_orm_1.sql) `LOWER(COALESCE(CAST(JSON_EXTRACT(${schema_1.products.description}, '$.*') AS CHAR), CAST(${schema_1.products.description} AS CHAR))) LIKE ${pattern}`));
+    }
+    const whereCondition = conditions.length > 0 ? (0, drizzle_orm_1.and)(...conditions) : undefined;
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.products)
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
     const allProducts = await db
         .select({
@@ -133,6 +149,13 @@ async function getAllProducts(req, res) {
         related_stock: schema_1.products.related_stock,
         stock_status: schema_1.products.stock_status,
         specific_stock: schema_1.products.specific_stock,
+        code: schema_1.products.code,
+        scan_code: schema_1.products.scan_code,
+        unit_id: schema_1.products.unit_id,
+        has_serial: schema_1.products.has_serial,
+        alert_stock: schema_1.products.alert_stock,
+        alert_expiry_date_by_days: schema_1.products.alert_expiry_date_by_days,
+        visibility: schema_1.products.visibility,
         createdAt: schema_1.products.createdAt,
         updatedAt: schema_1.products.updatedAt,
     })
@@ -145,6 +168,7 @@ async function getAllProducts(req, res) {
         .leftJoin(schema_1.customLabels, (0, drizzle_orm_1.eq)(schema_1.products.custom_label_id, schema_1.customLabels.id))
         .leftJoin(schema_1.warranties, (0, drizzle_orm_1.eq)(schema_1.products.warrantly_id, schema_1.warranties.id))
         .leftJoin(schema_1.sizeCharts, (0, drizzle_orm_1.eq)(schema_1.products.size_chart_id, schema_1.sizeCharts.id))
+        .where(whereCondition)
         .limit(limit)
         .offset(offset);
     // Fetch all variants and recommended products for these products
@@ -400,6 +424,13 @@ async function getProductById(req, res) {
         related_stock: schema_1.products.related_stock,
         stock_status: schema_1.products.stock_status,
         specific_stock: schema_1.products.specific_stock,
+        code: schema_1.products.code,
+        scan_code: schema_1.products.scan_code,
+        unit_id: schema_1.products.unit_id,
+        has_serial: schema_1.products.has_serial,
+        alert_stock: schema_1.products.alert_stock,
+        alert_expiry_date_by_days: schema_1.products.alert_expiry_date_by_days,
+        visibility: schema_1.products.visibility,
         createdAt: schema_1.products.createdAt,
         updatedAt: schema_1.products.updatedAt,
     })
@@ -418,7 +449,7 @@ async function getProductById(req, res) {
         throw new Errors_1.NotFound("Product not found");
     const p = row[0];
     const recommIds = normalizeRecommendedIds(p.recomm_products_ids);
-    const [variants, allTiers, recommProductsMap] = await Promise.all([
+    const [variants, allTiers, recommProductsMap, locationStocks] = await Promise.all([
         db.select().from(schema_1.productValues).where((0, drizzle_orm_1.eq)(schema_1.productValues.product_id, id)),
         db
             .select()
@@ -426,6 +457,7 @@ async function getProductById(req, res) {
             .where((0, drizzle_orm_1.eq)(schema_1.productPriceTiers.product_id, id))
             .orderBy((0, drizzle_orm_1.asc)(schema_1.productPriceTiers.quantity)),
         loadRecommendedProductsMap(db, recommIds, lang),
+        (0, productLocationStockService_1.getProductLocationStocks)(db, id),
     ]);
     const { productTiersMap, variantTiersMap } = groupPriceTiers(allTiers);
     // Load all value names for variants
@@ -498,6 +530,15 @@ async function getProductById(req, res) {
         related_stock: p.related_stock,
         stock_status: p.stock_status,
         specific_stock: p.specific_stock,
+        code: p.code ?? null,
+        scanCode: p.scan_code ?? null,
+        unitId: p.unit_id ?? null,
+        hasSerial: Boolean(p.has_serial),
+        alertStock: (0, helpers_1.toNum)(p.alert_stock, 0),
+        alertExpiryDateByDays: p.alert_expiry_date_by_days ?? null,
+        visibility: p.visibility,
+        branchQuantity: locationStocks.branchQuantity,
+        warehouseStock: locationStocks.warehouseStock,
         price_tiers: productTiersMap.get(p.id) ?? [],
         variants: formattedVariants,
         createdAt: p.createdAt,
@@ -508,7 +549,7 @@ async function getProductById(req, res) {
 // 4. Create Product with Images, Gallery, and Variants
 async function createProduct(req, res) {
     const db = req.db;
-    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, custom_label_id, warrantly_id, warrantly_note, size_chart_id, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, image, gallery, price_tiers, product_values, } = req.body;
+    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, custom_label_id, warrantly_id, warrantly_note, size_chart_id, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, code, scanCode, unitId, hasSerial, alertStock, alertExpiryDateByDays, visibility, image, gallery, price_tiers, product_values, } = req.body;
     // Validate Category
     const catExists = await db.select({ id: schema_1.categories.id }).from(schema_1.categories).where((0, drizzle_orm_1.eq)(schema_1.categories.id, category_id)).limit(1);
     if (!catExists[0])
@@ -554,6 +595,13 @@ async function createProduct(req, res) {
         related_stock: Boolean(related_stock),
         stock_status,
         specific_stock: stock_status === "specific" ? Number(specific_stock) : null,
+        code: code ?? null,
+        scan_code: scanCode ?? null,
+        unit_id: unitId ?? null,
+        has_serial: Boolean(hasSerial),
+        alert_stock: alertStock !== undefined ? (0, helpers_1.toDecimalStr)(Number(alertStock), 3) : "0.000",
+        alert_expiry_date_by_days: alertExpiryDateByDays ?? null,
+        visibility: visibility ?? "all",
         image: mainImageUrl,
         gallery: galleryUrls,
     });
@@ -574,6 +622,7 @@ async function createProduct(req, res) {
                 product_id: productId,
                 value_ids: normalizeVariantValueIds(v.value_ids),
                 sku: v.sku ?? null,
+                scan_code: v.scan_code ?? null,
                 quantity: v.quantity !== undefined ? Number(v.quantity) : 1,
                 price: v.price !== undefined ? String(v.price) : "0.00",
                 image: variantImageUrl,
@@ -587,7 +636,7 @@ async function createProduct(req, res) {
 async function updateProduct(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, custom_label_id, warrantly_id, warrantly_note, size_chart_id, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, image, gallery, price_tiers, product_values, } = req.body;
+    const { name, description, category_id, sub_category_id, brand_id, discount_id, flash_discount_id, tax_id, custom_label_id, warrantly_id, warrantly_note, size_chart_id, today_deal, free_shipping, shipping_days, stock, price, published, is_featured, recomm_products_ids, related_stock, stock_status, specific_stock, code, scanCode, unitId, hasSerial, alertStock, alertExpiryDateByDays, visibility, image, gallery, price_tiers, product_values, } = req.body;
     const existing = await db.select().from(schema_1.products).where((0, drizzle_orm_1.eq)(schema_1.products.id, id)).limit(1);
     if (!existing[0])
         throw new Errors_1.NotFound("Product not found");
@@ -641,6 +690,29 @@ async function updateProduct(req, res) {
     }
     else if (specific_stock !== undefined) {
         updateData.specific_stock = specific_stock !== null ? Number(specific_stock) : null;
+    }
+    if (code !== undefined)
+        updateData.code = code ?? null;
+    if (scanCode !== undefined)
+        updateData.scan_code = scanCode ?? null;
+    if (unitId !== undefined)
+        updateData.unit_id = unitId ?? null;
+    if (alertStock !== undefined)
+        updateData.alert_stock = (0, helpers_1.toDecimalStr)(Number(alertStock), 3);
+    if (alertExpiryDateByDays !== undefined) {
+        updateData.alert_expiry_date_by_days = alertExpiryDateByDays ?? null;
+    }
+    if (visibility !== undefined)
+        updateData.visibility = visibility;
+    if (hasSerial !== undefined) {
+        const nextHasSerial = Boolean(hasSerial);
+        if (existing[0].has_serial && !nextHasSerial) {
+            const stillInStock = await (0, productLocationStockService_1.hasActiveSerials)(db, id);
+            if (stillInStock) {
+                throw new Errors_1.ConflictError("Cannot disable hasSerial while serials are still in stock");
+            }
+        }
+        updateData.has_serial = nextHasSerial;
     }
     // 1. Update Main Image if provided
     if (image !== undefined && image !== existing[0].image) {
@@ -709,6 +781,7 @@ async function updateProduct(req, res) {
                 product_id: id,
                 value_ids: normalizeVariantValueIds(v.value_ids),
                 sku: v.sku ?? null,
+                scan_code: v.scan_code ?? null,
                 quantity: v.quantity !== undefined ? Number(v.quantity) : 1,
                 price: v.price !== undefined ? String(v.price) : "0.00",
                 image: variantImageUrl,

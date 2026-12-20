@@ -14,6 +14,7 @@ exports.productValues = (0, mysql_core_1.mysqlTable)("product_values", {
         .references(() => products_1.products.id, { onDelete: "cascade" }),
     value_ids: (0, mysql_core_1.json)("value_ids").$type().notNull(),
     sku: (0, mysql_core_1.varchar)("sku", { length: 100 }),
+    scan_code: (0, mysql_core_1.varchar)("scan_code", { length: 100 }),
     quantity: (0, mysql_core_1.int)("quantity").default(1).notNull(),
     image: (0, mysql_core_1.varchar)("image", { length: 500 }),
     price: (0, mysql_core_1.decimal)("price", { precision: 10, scale: 2 }).default("0.00").notNull(),

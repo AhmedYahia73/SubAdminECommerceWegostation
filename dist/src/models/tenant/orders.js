@@ -37,9 +37,19 @@ exports.orders = (0, mysql_core_1.mysqlTable)("orders", {
     customer_id: (0, mysql_core_1.char)("customer_id", { length: 36 }).references(() => customers_1.customers.id, {
         onDelete: "set null",
     }),
-    address_id: (0, mysql_core_1.char)("address_id", { length: 36 })
-        .notNull()
-        .references(() => addresses_1.addresses.id, { onDelete: "restrict" }),
+    address_id: (0, mysql_core_1.char)("address_id", { length: 36 }).references(() => addresses_1.addresses.id, {
+        onDelete: "restrict",
+    }),
+    type: (0, mysql_core_1.mysqlEnum)("type", ["online", "pos"]).default("online").notNull(),
+    branch_id: (0, mysql_core_1.char)("branch_id", { length: 36 }),
+    branch_name: (0, mysql_core_1.varchar)("branch_name", { length: 255 }),
+    point_of_sale_id: (0, mysql_core_1.char)("point_of_sale_id", { length: 36 }),
+    point_of_sale_name: (0, mysql_core_1.varchar)("point_of_sale_name", { length: 255 }),
+    cashier_id: (0, mysql_core_1.char)("cashier_id", { length: 36 }),
+    cashier_name: (0, mysql_core_1.varchar)("cashier_name", { length: 255 }),
+    cashier_shift_id: (0, mysql_core_1.char)("cashier_shift_id", { length: 36 }),
+    shift_id: (0, mysql_core_1.char)("shift_id", { length: 36 }),
+    shift_name: (0, mysql_core_1.varchar)("shift_name", { length: 255 }),
     receipt: (0, mysql_core_1.varchar)("receipt", { length: 500 }),
     status: (0, mysql_core_1.mysqlEnum)("status", [
         "pending",

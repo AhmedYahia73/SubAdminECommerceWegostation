@@ -22,14 +22,25 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 // 1. Get All Attributes with their Values (Paginated)
 async function getAllAttributes(req, res) {
     const db = req.db;
     const lang = req.query.lang;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.attributes);
+    const search = (0, search_1.extractSearchTerm)(req);
+    const whereCondition = (0, search_1.buildJsonSearchCondition)([schema_1.attributes.name], search);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.attributes)
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
-    const pagedAttributes = await db.select().from(schema_1.attributes).limit(limit).offset(offset);
+    const pagedAttributes = await db
+        .select()
+        .from(schema_1.attributes)
+        .where(whereCondition)
+        .limit(limit)
+        .offset(offset);
     const attrIds = pagedAttributes.map((a) => a.id);
     const allValues = attrIds.length > 0
         ? await db.select().from(schema_1.values).where((0, drizzle_orm_1.inArray)(schema_1.values.attribute_id, attrIds))

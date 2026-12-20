@@ -57,8 +57,12 @@ async function getCustomerOrders(req, res) {
     const paymentMethod = typeof req.query.payment_method === "string" ? req.query.payment_method.trim() : "";
     const paymentMethodId = typeof req.query.payment_method_id === "string" ? req.query.payment_method_id.trim() : "";
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    // Scope strictly to the logged-in customer and exclude "faild" orders
-    const conditions = [(0, drizzle_orm_1.eq)(schema_1.orders.customer_id, customerId), (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild")];
+    // Scope strictly to the logged-in customer, online orders only, and exclude "faild" orders
+    const conditions = [
+        (0, drizzle_orm_1.eq)(schema_1.orders.customer_id, customerId),
+        (0, drizzle_orm_1.eq)(schema_1.orders.type, "online"),
+        (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild"),
+    ];
     if (statusFilter) {
         conditions.push((0, drizzle_orm_1.eq)(schema_1.orders.status, statusFilter));
     }
@@ -251,7 +255,7 @@ async function trackOrder(req, res) {
     })
         .from(schema_1.orders)
         .leftJoin(schema_1.paymentMethods, (0, drizzle_orm_1.eq)(schema_1.orders.payment_method_id, schema_1.paymentMethods.id))
-        .where((0, drizzle_orm_1.and)(searchCondition, (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild")))
+        .where((0, drizzle_orm_1.and)(searchCondition, (0, drizzle_orm_1.eq)(schema_1.orders.type, "online"), (0, drizzle_orm_1.ne)(schema_1.orders.status, "faild")))
         .orderBy((0, drizzle_orm_1.desc)(schema_1.orders.createdAt))
         .limit(1);
     if (!row) {

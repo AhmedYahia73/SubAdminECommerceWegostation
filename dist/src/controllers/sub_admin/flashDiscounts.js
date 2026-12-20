@@ -15,14 +15,25 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 const productBulkAssignService_1 = require("../../services/productBulkAssignService");
 async function getAllFlashDiscounts(req, res) {
     const db = req.db;
     const lang = req.query.lang;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.flashDiscounts);
+    const search = (0, search_1.extractSearchTerm)(req);
+    const whereCondition = (0, search_1.buildJsonSearchCondition)([schema_1.flashDiscounts.name], search);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.flashDiscounts)
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
-    const list = await db.select().from(schema_1.flashDiscounts).limit(limit).offset(offset);
+    const list = await db
+        .select()
+        .from(schema_1.flashDiscounts)
+        .where(whereCondition)
+        .limit(limit)
+        .offset(offset);
     const formatted = list.map((item) => ({
         ...item,
         name: (0, localization_1.getLocalizedText)(item.name, lang),

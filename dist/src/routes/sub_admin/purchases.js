@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const purchases_1 = require("../../controllers/sub_admin/purchases");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const upload_1 = require("../../middlewares/upload");
+const validation_1 = require("../../middlewares/validation");
+const purchases_2 = require("../../validators/sub_admin/purchases");
+const router = (0, express_1.Router)();
+router.get("/products", (0, checkpermission_1.checkPermission)("purchases", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(purchases_1.searchPurchaseProducts));
+router.get("/", (0, checkpermission_1.checkPermission)("purchases", "view"), (0, catchAsync_1.catchAsync)(purchases_1.listPurchases));
+router.get("/:id", (0, checkpermission_1.checkPermission)("purchases", "view"), (0, catchAsync_1.catchAsync)(purchases_1.getPurchaseById));
+router.post("/", (0, checkpermission_1.checkPermission)("purchases", "add"), (0, upload_1.uploadSingleImage)("receiptImage"), (0, validation_1.validate)(purchases_2.createPurchaseSchema), (0, catchAsync_1.catchAsync)(purchases_1.createPurchase));
+router.put("/:id", (0, checkpermission_1.checkPermission)("purchases", "edit"), (0, upload_1.uploadSingleImage)("receiptImage"), (0, validation_1.validate)(purchases_2.updatePurchaseSchema), (0, catchAsync_1.catchAsync)(purchases_1.updatePurchase));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("purchases", "delete"), (0, catchAsync_1.catchAsync)(purchases_1.deletePurchase));
+exports.default = router;

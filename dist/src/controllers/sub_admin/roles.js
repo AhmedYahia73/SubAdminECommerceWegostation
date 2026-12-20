@@ -17,15 +17,22 @@ const crypto_1 = require("crypto");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 const permissions_1 = require("../../utils/permissions");
+const posGate_1 = require("../../middlewares/posGate");
 const cascadeDeleteService_1 = require("../../services/cascadeDeleteService");
 // 1. Get All Roles with their Permissions (Paginated)
 async function getAllRoles(req, res) {
     const db = req.db;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.roles);
+    const search = (0, search_1.extractSearchTerm)(req);
+    const whereCondition = (0, search_1.buildTextSearchCondition)([schema_1.roles.name], search);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.roles)
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
-    const list = await db.select().from(schema_1.roles).limit(limit).offset(offset);
+    const list = await db.select().from(schema_1.roles).where(whereCondition).limit(limit).offset(offset);
     const roleIds = list.map((r) => r.id);
     const allPerms = roleIds.length > 0
         ? await db.select().from(schema_1.permissions).where((0, drizzle_orm_1.inArray)(schema_1.permissions.role_id, roleIds))
@@ -70,8 +77,12 @@ async function getRolesSelection(req, res) {
     return (0, response_1.SuccessResponse)(res, { roles: list }, 200);
 }
 // 2b. Get Available Sub-Admin Permissions & Actions Selection
-async function getPermissionsSelection(_req, res) {
-    return (0, response_1.SuccessResponse)(res, { permissions: permissions_1.SUB_ADMIN_PERMISSIONS }, 200);
+async function getPermissionsSelection(req, res) {
+    const posEnabled = await (0, posGate_1.isPosEnabled)(req.db);
+    const availablePermissions = posEnabled
+        ? [...permissions_1.SUB_ADMIN_PERMISSIONS, ...permissions_1.POS_SUB_ADMIN_PERMISSIONS]
+        : permissions_1.SUB_ADMIN_PERMISSIONS;
+    return (0, response_1.SuccessResponse)(res, { permissions: availablePermissions, posEnabled }, 200);
 }
 // 3. Get Role By ID with its Permissions
 async function getRoleById(req, res) {

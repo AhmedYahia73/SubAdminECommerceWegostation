@@ -2,6 +2,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const products_1 = require("../../controllers/sub_admin/products");
+const branchPrices_1 = require("../../controllers/sub_admin/branchPrices");
+const productMovements_1 = require("../../controllers/sub_admin/productMovements");
+const branchPrices_2 = require("../../validators/sub_admin/branchPrices");
 const catchAsync_1 = require("../../utils/catchAsync");
 const validation_1 = require("../../middlewares/validation");
 const checkpermission_1 = require("../../middlewares/checkpermission");
@@ -22,6 +25,9 @@ router.get("/select", (0, checkpermission_1.checkPermission)("products", ["view"
 router.get("/generate-sku", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.generateProductSku));
 router.get("/import/template", (0, checkpermission_1.checkPermission)("products", ["view", "add"]), (0, catchAsync_1.catchAsync)(products_1.downloadProductImportTemplate));
 router.post("/import", (0, checkpermission_1.checkPermission)("products", "add"), (0, upload_1.uploadExcelFile)("file"), (0, validation_1.validate)(products_2.importProductsSchema), (0, catchAsync_1.catchAsync)(products_1.importProductsExcel));
+router.get("/:id/branch-prices", (0, checkpermission_1.checkPermission)("products", "view"), (0, catchAsync_1.catchAsync)(branchPrices_1.getProductBranchPrices));
+router.put("/:id/branch-prices", (0, checkpermission_1.checkPermission)("products", "edit"), (0, validation_1.validate)(branchPrices_2.upsertBranchPriceSchema), (0, catchAsync_1.catchAsync)(branchPrices_1.upsertProductBranchPrice));
+router.get("/:id/movements", (0, checkpermission_1.checkPermission)("products", "view"), (0, catchAsync_1.catchAsync)(productMovements_1.getProductMovements));
 router.get("/:id", (0, checkpermission_1.checkPermission)("products", "view"), (0, validation_1.validate)(products_2.productIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getProductById));
 router.post("/", (0, checkpermission_1.checkPermission)("products", "add"), productUpload, (0, validation_1.validate)(products_2.createProductSchema), (0, catchAsync_1.catchAsync)(products_1.createProduct));
 router.put("/:id", (0, checkpermission_1.checkPermission)("products", "edit"), productUpload, (0, validation_1.validate)(products_2.updateProductSchema), (0, catchAsync_1.catchAsync)(products_1.updateProduct));

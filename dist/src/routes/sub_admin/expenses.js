@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const expenses_1 = require("../../controllers/sub_admin/expenses");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const expenses_2 = require("../../validators/sub_admin/expenses");
+const router = (0, express_1.Router)();
+router.get("/", (0, checkpermission_1.checkPermission)("expenses", "view"), (0, catchAsync_1.catchAsync)(expenses_1.listExpenses));
+router.get("/:id", (0, checkpermission_1.checkPermission)("expenses", "view"), (0, catchAsync_1.catchAsync)(expenses_1.getExpenseById));
+router.post("/", (0, checkpermission_1.checkPermission)("expenses", "add"), (0, validation_1.validate)(expenses_2.createExpenseSchema), (0, catchAsync_1.catchAsync)(expenses_1.createExpense));
+router.put("/:id", (0, checkpermission_1.checkPermission)("expenses", "edit"), (0, validation_1.validate)(expenses_2.updateExpenseSchema), (0, catchAsync_1.catchAsync)(expenses_1.updateExpense));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("expenses", "delete"), (0, catchAsync_1.catchAsync)(expenses_1.deleteExpense));
+exports.default = router;

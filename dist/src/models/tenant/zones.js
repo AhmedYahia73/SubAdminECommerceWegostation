@@ -13,6 +13,7 @@ exports.zones = (0, mysql_core_1.mysqlTable)("zone", {
     city_id: (0, mysql_core_1.char)("city_id", { length: 36 })
         .notNull()
         .references(() => cities_1.cities.id, { onDelete: "cascade" }),
+    price: (0, mysql_core_1.decimal)("price", { precision: 10, scale: 2 }).default("0.00").notNull(),
     status: (0, mysql_core_1.boolean)("status").default(true).notNull(),
     createdAt: (0, mysql_core_1.timestamp)("created_at").defaultNow().notNull(),
     updatedAt: (0, mysql_core_1.timestamp)("updated_at").defaultNow().onUpdateNow().notNull(),

@@ -134,7 +134,7 @@ async function customerLogin(req, res) {
         .from(schema_1.customers)
         .where((0, drizzle_orm_1.eq)(schema_1.customers.email, trimmedEmail))
         .limit(1);
-    if (!customer) {
+    if (!customer || !customer.password || !customer.email) {
         throw new Errors_1.UnauthorizedError("Invalid email or password");
     }
     const isMatch = await bcrypt_1.default.compare(password, customer.password);

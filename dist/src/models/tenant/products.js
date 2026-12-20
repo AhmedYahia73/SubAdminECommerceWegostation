@@ -11,6 +11,7 @@ const taxes_1 = require("./taxes");
 const customLabels_1 = require("./customLabels");
 const warranties_1 = require("./warranties");
 const sizeCharts_1 = require("./sizeCharts");
+const units_1 = require("./units");
 const productAttributes_1 = require("./productAttributes");
 const productValues_1 = require("./productValues");
 const productPriceTiers_1 = require("./productPriceTiers");
@@ -54,6 +55,13 @@ exports.products = (0, mysql_core_1.mysqlTable)("products", {
     related_stock: (0, mysql_core_1.boolean)("related_stock").default(true).notNull(),
     stock_status: (0, mysql_core_1.mysqlEnum)("stock_status", ["show", "hide", "specific"]).default("show").notNull(),
     specific_stock: (0, mysql_core_1.int)("specific_stock"),
+    code: (0, mysql_core_1.varchar)("code", { length: 100 }).unique(),
+    scan_code: (0, mysql_core_1.varchar)("scan_code", { length: 100 }).unique(),
+    unit_id: (0, mysql_core_1.char)("unit_id", { length: 36 }).references(() => units_1.units.id, { onDelete: "restrict" }),
+    has_serial: (0, mysql_core_1.boolean)("has_serial").default(false).notNull(),
+    alert_stock: (0, mysql_core_1.decimal)("alert_stock", { precision: 14, scale: 3 }).default("0.000").notNull(),
+    alert_expiry_date_by_days: (0, mysql_core_1.int)("alert_expiry_date_by_days"),
+    visibility: (0, mysql_core_1.mysqlEnum)("visibility", ["all", "pos", "online"]).default("all").notNull(),
     createdAt: (0, mysql_core_1.timestamp)("created_at").defaultNow().notNull(),
     updatedAt: (0, mysql_core_1.timestamp)("updated_at").defaultNow().onUpdateNow().notNull(),
 });

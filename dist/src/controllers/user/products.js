@@ -127,7 +127,10 @@ async function getUserProducts(req, res) {
     const lang = (0, localization_1.extractLang)(req);
     const categoryId = req.query.category_id;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const conditions = [(0, drizzle_orm_1.eq)(schema_1.products.published, true)];
+    const conditions = [
+        (0, drizzle_orm_1.eq)(schema_1.products.published, true),
+        (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"]),
+    ];
     if (categoryId) {
         conditions.push((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(schema_1.products.category_id, categoryId), (0, drizzle_orm_1.eq)(schema_1.products.sub_category_id, categoryId)));
     }
@@ -154,6 +157,7 @@ async function fetchDiscountedProducts(db, options) {
     const now = new Date();
     const conditions = [
         (0, drizzle_orm_1.eq)(schema_1.products.published, true),
+        (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"]),
         (0, drizzle_orm_1.isNotNull)(schema_1.products.discount_id),
         (0, drizzle_orm_1.eq)(schema_1.discounts.status, true),
         // Exclude products that currently have an active flash discount
@@ -225,7 +229,7 @@ async function getUserFlashDiscountProducts(req, res) {
     const lang = (0, localization_1.extractLang)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
     const now = new Date();
-    const whereClause = (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.isNotNull)(schema_1.products.flash_discount_id), (0, drizzle_orm_1.eq)(schema_1.flashDiscounts.status, true), (0, drizzle_orm_1.lte)(schema_1.flashDiscounts.start_date, now), (0, drizzle_orm_1.gte)(schema_1.flashDiscounts.end_date, now));
+    const whereClause = (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"]), (0, drizzle_orm_1.isNotNull)(schema_1.products.flash_discount_id), (0, drizzle_orm_1.eq)(schema_1.flashDiscounts.status, true), (0, drizzle_orm_1.lte)(schema_1.flashDiscounts.start_date, now), (0, drizzle_orm_1.gte)(schema_1.flashDiscounts.end_date, now));
     const [countResult] = await db
         .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
         .from(schema_1.products)
@@ -360,7 +364,7 @@ async function getUserProductById(req, res) {
         .from(schema_1.products)
         .leftJoin(schema_1.warranties, (0, drizzle_orm_1.eq)(schema_1.products.warrantly_id, schema_1.warranties.id))
         .leftJoin(schema_1.customLabels, (0, drizzle_orm_1.eq)(schema_1.products.custom_label_id, schema_1.customLabels.id))
-        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, id), (0, drizzle_orm_1.eq)(schema_1.products.published, true)))
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, id), (0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"])))
         .limit(1);
     if (!p)
         throw new Errors_1.NotFound("Product not found");
@@ -514,7 +518,7 @@ async function getPublicProducts(req, res) {
     })
         .from(schema_1.products)
         .leftJoin(schema_1.customLabels, (0, drizzle_orm_1.eq)(schema_1.products.custom_label_id, schema_1.customLabels.id))
-        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.gte)(schema_1.products.stock, 1)))
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"]), (0, drizzle_orm_1.gte)(schema_1.products.stock, 1)))
         .orderBy((0, drizzle_orm_1.desc)(schema_1.products.createdAt));
     const rows = rawRows.filter((p) => {
         if (p.stock_status === "specific" && p.specific_stock !== null && p.specific_stock < 1) {
@@ -624,7 +628,7 @@ async function getUserProductVariant(req, res) {
         flash_discount_id: schema_1.products.flash_discount_id,
     })
         .from(schema_1.products)
-        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, product_id), (0, drizzle_orm_1.eq)(schema_1.products.published, true)))
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, product_id), (0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"])))
         .limit(1);
     if (!p)
         throw new Errors_1.NotFound("Product not found");
@@ -671,7 +675,7 @@ async function getUserProductsByBrand(req, res) {
     const { brand_id } = req.params;
     const lang = (0, localization_1.extractLang)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const whereClause = (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.eq)(schema_1.products.brand_id, brand_id));
+    const whereClause = (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"]), (0, drizzle_orm_1.eq)(schema_1.products.brand_id, brand_id));
     const [countResult] = await db
         .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
         .from(schema_1.products)
@@ -791,7 +795,7 @@ async function getUserProductUpsaling(req, res) {
         recomm_products_ids: schema_1.products.recomm_products_ids,
     })
         .from(schema_1.products)
-        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, product_id), (0, drizzle_orm_1.eq)(schema_1.products.published, true)))
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, product_id), (0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"])))
         .limit(1);
     if (!product)
         throw new Errors_1.NotFound("Product not found");
@@ -804,7 +808,7 @@ async function getUserProductUpsaling(req, res) {
         const rows = await db
             .select({ id: schema_1.products.id, name: schema_1.products.name })
             .from(schema_1.products)
-            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.inArray)(schema_1.products.id, recommIds), (0, drizzle_orm_1.eq)(schema_1.products.published, true)));
+            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.inArray)(schema_1.products.id, recommIds), (0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"])));
         recommProducts = rows.map((rp) => ({
             id: rp.id,
             name: (0, localization_1.getLocalizedText)(rp.name, lang),
@@ -819,7 +823,7 @@ async function getUserBestSellerProducts(req, res) {
     const rows = await db
         .select(productCardSelectFields)
         .from(schema_1.products)
-        .where((0, drizzle_orm_1.eq)(schema_1.products.published, true))
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"])))
         .orderBy((0, drizzle_orm_1.desc)(schema_1.products.seller_count))
         .limit(10);
     const formatted = await formatProductCards(db, rows, lang);
@@ -830,7 +834,7 @@ async function getUserFeaturedProducts(req, res) {
     const db = req.db;
     const lang = (0, localization_1.extractLang)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const whereClause = (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.eq)(schema_1.products.is_featured, true));
+    const whereClause = (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"]), (0, drizzle_orm_1.eq)(schema_1.products.is_featured, true));
     const [countResult] = await db
         .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
         .from(schema_1.products)
@@ -863,7 +867,7 @@ async function reviewUserProduct(req, res) {
     const [product] = await db
         .select({ id: schema_1.products.id })
         .from(schema_1.products)
-        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, product_id), (0, drizzle_orm_1.eq)(schema_1.products.published, true)))
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.id, product_id), (0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"])))
         .limit(1);
     if (!product) {
         throw new Errors_1.NotFound("Product not found");

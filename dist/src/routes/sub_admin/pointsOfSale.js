@@ -1,0 +1,18 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const pointsOfSale_1 = require("../../controllers/sub_admin/pointsOfSale");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const posGate_1 = require("../../middlewares/posGate");
+const validation_1 = require("../../middlewares/validation");
+const pointsOfSale_2 = require("../../validators/sub_admin/pointsOfSale");
+const router = (0, express_1.Router)();
+router.use(posGate_1.requirePosEnabled);
+router.get("/select", (0, checkpermission_1.checkPermission)("points_of_sale", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(pointsOfSale_1.selectPointsOfSale));
+router.get("/", (0, checkpermission_1.checkPermission)("points_of_sale", "view"), (0, catchAsync_1.catchAsync)(pointsOfSale_1.listPointsOfSale));
+router.get("/:id", (0, checkpermission_1.checkPermission)("points_of_sale", "view"), (0, catchAsync_1.catchAsync)(pointsOfSale_1.getPointOfSaleById));
+router.post("/", (0, checkpermission_1.checkPermission)("points_of_sale", "add"), (0, validation_1.validate)(pointsOfSale_2.createPointOfSaleSchema), (0, catchAsync_1.catchAsync)(pointsOfSale_1.createPointOfSale));
+router.put("/:id", (0, checkpermission_1.checkPermission)("points_of_sale", "edit"), (0, validation_1.validate)(pointsOfSale_2.updatePointOfSaleSchema), (0, catchAsync_1.catchAsync)(pointsOfSale_1.updatePointOfSale));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("points_of_sale", "delete"), (0, catchAsync_1.catchAsync)(pointsOfSale_1.deletePointOfSale));
+exports.default = router;

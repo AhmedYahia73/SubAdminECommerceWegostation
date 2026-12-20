@@ -42,7 +42,7 @@ const customerAuth = async (req, _res, next) => {
         req.user = {
             id: customer.id,
             name: customer.name,
-            email: customer.email,
+            email: customer.email ?? undefined,
             phone: customer.phone,
             role: "customer",
         };

@@ -15,6 +15,7 @@ const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const imageService_1 = require("../../services/imageService");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 const crypto_1 = require("crypto");
 async function validateBundleRelations(db, taxId, items) {
     if (taxId) {
@@ -71,7 +72,12 @@ async function getAllBundles(req, res) {
     const db = req.db;
     const lang = (0, localization_1.extractLang)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.bundles);
+    const search = (0, search_1.extractSearchTerm)(req);
+    const whereCondition = (0, search_1.buildJsonSearchCondition)([schema_1.bundles.name, schema_1.bundles.description], search);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.bundles)
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
     const rows = await db
         .select({
@@ -84,6 +90,7 @@ async function getAllBundles(req, res) {
         tax_id: schema_1.bundles.tax_id,
     })
         .from(schema_1.bundles)
+        .where(whereCondition)
         .limit(limit)
         .offset(offset);
     const formatted = rows.map((b) => ({

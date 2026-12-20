@@ -1,0 +1,18 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const branches_1 = require("../../controllers/sub_admin/branches");
+const stock_1 = require("../../controllers/sub_admin/stock");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const branches_2 = require("../../validators/sub_admin/branches");
+const router = (0, express_1.Router)();
+router.get("/select", (0, checkpermission_1.checkPermission)("branches", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(branches_1.selectBranches));
+router.get("/", (0, checkpermission_1.checkPermission)("branches", "view"), (0, catchAsync_1.catchAsync)(branches_1.listBranches));
+router.get("/:id/stock", (0, checkpermission_1.checkPermission)("branches", "view"), (0, catchAsync_1.catchAsync)(stock_1.getBranchStock));
+router.get("/:id", (0, checkpermission_1.checkPermission)("branches", "view"), (0, catchAsync_1.catchAsync)(branches_1.getBranchById));
+router.post("/", (0, checkpermission_1.checkPermission)("branches", "add"), (0, validation_1.validate)(branches_2.createBranchSchema), (0, catchAsync_1.catchAsync)(branches_1.createBranch));
+router.put("/:id", (0, checkpermission_1.checkPermission)("branches", "edit"), (0, validation_1.validate)(branches_2.updateBranchSchema), (0, catchAsync_1.catchAsync)(branches_1.updateBranch));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("branches", "delete"), (0, catchAsync_1.catchAsync)(branches_1.deleteBranch));
+exports.default = router;

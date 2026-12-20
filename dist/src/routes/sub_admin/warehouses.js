@@ -1,0 +1,18 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const warehouses_1 = require("../../controllers/sub_admin/warehouses");
+const stock_1 = require("../../controllers/sub_admin/stock");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const warehouses_2 = require("../../validators/sub_admin/warehouses");
+const router = (0, express_1.Router)();
+router.get("/select", (0, checkpermission_1.checkPermission)("warehouses", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(warehouses_1.selectWarehouses));
+router.get("/", (0, checkpermission_1.checkPermission)("warehouses", "view"), (0, catchAsync_1.catchAsync)(warehouses_1.listWarehouses));
+router.get("/:id/stock", (0, checkpermission_1.checkPermission)("warehouses", "view"), (0, catchAsync_1.catchAsync)(stock_1.getWarehouseStock));
+router.get("/:id", (0, checkpermission_1.checkPermission)("warehouses", "view"), (0, catchAsync_1.catchAsync)(warehouses_1.getWarehouseById));
+router.post("/", (0, checkpermission_1.checkPermission)("warehouses", "add"), (0, validation_1.validate)(warehouses_2.createWarehouseSchema), (0, catchAsync_1.catchAsync)(warehouses_1.createWarehouse));
+router.put("/:id", (0, checkpermission_1.checkPermission)("warehouses", "edit"), (0, validation_1.validate)(warehouses_2.updateWarehouseSchema), (0, catchAsync_1.catchAsync)(warehouses_1.updateWarehouse));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("warehouses", "delete"), (0, catchAsync_1.catchAsync)(warehouses_1.deleteWarehouse));
+exports.default = router;

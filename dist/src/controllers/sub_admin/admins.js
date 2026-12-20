@@ -20,11 +20,18 @@ const qrcode_1 = __importDefault(require("qrcode"));
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 // 1. Get All Admins (Paginated, includes role_name, excludes password)
 async function getAllAdmins(req, res) {
     const db = req.db;
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const [countResult] = await db.select({ total: (0, drizzle_orm_1.sql) `count(*)` }).from(schema_1.admins);
+    const search = (0, search_1.extractSearchTerm)(req);
+    const whereCondition = (0, search_1.buildTextSearchCondition)([schema_1.admins.name, schema_1.admins.email, schema_1.admins.phone, schema_1.roles.name], search);
+    const [countResult] = await db
+        .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
+        .from(schema_1.admins)
+        .leftJoin(schema_1.roles, (0, drizzle_orm_1.eq)(schema_1.admins.role_id, schema_1.roles.id))
+        .where(whereCondition);
     const total = Number(countResult?.total || 0);
     const list = await db
         .select({
@@ -40,6 +47,7 @@ async function getAllAdmins(req, res) {
     })
         .from(schema_1.admins)
         .leftJoin(schema_1.roles, (0, drizzle_orm_1.eq)(schema_1.admins.role_id, schema_1.roles.id))
+        .where(whereCondition)
         .limit(limit)
         .offset(offset);
     return (0, response_1.SuccessResponse)(res, {

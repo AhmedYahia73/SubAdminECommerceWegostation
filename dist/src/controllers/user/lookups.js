@@ -40,6 +40,7 @@ async function getUserZones(req, res) {
         id: schema_1.zones.id,
         name: schema_1.zones.name,
         city_id: schema_1.zones.city_id,
+        price: schema_1.zones.price,
     })
         .from(schema_1.zones)
         .where((0, drizzle_orm_1.and)(...conditions));
@@ -47,6 +48,7 @@ async function getUserZones(req, res) {
         id: z.id,
         name: (0, localization_1.getLocalizedText)(z.name, lang),
         city_id: z.city_id,
+        price: Number(z.price),
     }));
     return (0, response_1.SuccessResponse)(res, { zones: formatted }, 200);
 }

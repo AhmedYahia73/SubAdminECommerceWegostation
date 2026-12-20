@@ -1,0 +1,16 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const expenseCategories_1 = require("../../controllers/sub_admin/expenseCategories");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const expenseCategories_2 = require("../../validators/sub_admin/expenseCategories");
+const router = (0, express_1.Router)();
+router.get("/select", (0, checkpermission_1.checkPermission)("expense_categories", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(expenseCategories_1.selectExpenseCategories));
+router.get("/", (0, checkpermission_1.checkPermission)("expense_categories", "view"), (0, catchAsync_1.catchAsync)(expenseCategories_1.listExpenseCategories));
+router.get("/:id", (0, checkpermission_1.checkPermission)("expense_categories", "view"), (0, catchAsync_1.catchAsync)(expenseCategories_1.getExpenseCategoryById));
+router.post("/", (0, checkpermission_1.checkPermission)("expense_categories", "add"), (0, validation_1.validate)(expenseCategories_2.createExpenseCategorySchema), (0, catchAsync_1.catchAsync)(expenseCategories_1.createExpenseCategory));
+router.put("/:id", (0, checkpermission_1.checkPermission)("expense_categories", "edit"), (0, validation_1.validate)(expenseCategories_2.updateExpenseCategorySchema), (0, catchAsync_1.catchAsync)(expenseCategories_1.updateExpenseCategory));
+router.delete("/:id", (0, checkpermission_1.checkPermission)("expense_categories", "delete"), (0, catchAsync_1.catchAsync)(expenseCategories_1.deleteExpenseCategory));
+exports.default = router;

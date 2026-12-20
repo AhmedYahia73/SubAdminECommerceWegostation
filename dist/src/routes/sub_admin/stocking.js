@@ -1,0 +1,14 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const stocking_1 = require("../../controllers/sub_admin/stocking");
+const catchAsync_1 = require("../../utils/catchAsync");
+const checkpermission_1 = require("../../middlewares/checkpermission");
+const validation_1 = require("../../middlewares/validation");
+const stocking_2 = require("../../validators/sub_admin/stocking");
+const router = (0, express_1.Router)();
+router.post("/preview", (0, checkpermission_1.checkPermission)("stocking", ["view", "add"]), (0, validation_1.validate)(stocking_2.previewStockingSchema), (0, catchAsync_1.catchAsync)(stocking_1.previewStocking));
+router.post("/", (0, checkpermission_1.checkPermission)("stocking", "add"), (0, validation_1.validate)(stocking_2.confirmStockingSchema), (0, catchAsync_1.catchAsync)(stocking_1.confirmStocking));
+router.get("/", (0, checkpermission_1.checkPermission)("stocking", "view"), (0, catchAsync_1.catchAsync)(stocking_1.listStockings));
+router.get("/:id", (0, checkpermission_1.checkPermission)("stocking", "view"), (0, catchAsync_1.catchAsync)(stocking_1.getStockingById));
+exports.default = router;
