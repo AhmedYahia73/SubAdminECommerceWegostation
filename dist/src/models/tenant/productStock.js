@@ -7,8 +7,7 @@ const products_1 = require("./products");
 const productValues_1 = require("./productValues");
 const branches_1 = require("./branches");
 const warehouses_1 = require("./warehouses");
-// NOTE: `location_key` and `variant_key` generated columns + UNIQUE(product_id, variant_key, location_key)
-// and CHECK(branch_id/warehouse_id) are defined in the canonical SQL table definition in tenantSchema.
+// NOTE: `idx_product_stock_loc` and CHECK(branch_id/warehouse_id) are defined in the canonical SQL table definition in tenantSchema.
 exports.productStock = (0, mysql_core_1.mysqlTable)("product_stock", {
     id: (0, mysql_core_1.char)("id", { length: 36 }).primaryKey().default((0, drizzle_orm_1.sql) `(UUID())`),
     product_id: (0, mysql_core_1.char)("product_id", { length: 36 })
