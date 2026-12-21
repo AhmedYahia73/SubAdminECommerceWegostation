@@ -678,6 +678,7 @@ export async function getUserProductById(req: Request, res: Response) {
       product: {
         id: p.id,
         name: getLocalizedText(p.name, lang),
+        description: p.description ? getLocalizedText(p.description, lang) : null,
         image: p.image,
         has_size_chart: Boolean(effectiveSizeChartId),
         size_chart_id: effectiveSizeChartId,
