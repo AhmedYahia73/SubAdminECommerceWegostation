@@ -494,8 +494,44 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
     const errors = [];
     const skipped = [];
     const parsedProducts = [];
+    const pendingNewCategories = [];
+    const pendingNewCategoryByKey = new Map();
     const seenFileKeys = new Set();
     const productLookupByName = new Map();
+    const buildCategoryNameObj = (rawName) => {
+        const trimmed = rawName.trim();
+        const obj = {};
+        if (allActiveLangs.length > 0) {
+            for (const l of allActiveLangs) {
+                obj[l.name] = trimmed;
+            }
+        }
+        else {
+            obj[primaryLang] = trimmed;
+        }
+        return obj;
+    };
+    const queueNewCategory = (rawName, parentId) => {
+        const key = `${parentId ?? "root"}::${normalizeSearchText(rawName)}`;
+        const existingId = pendingNewCategoryByKey.get(key);
+        if (existingId)
+            return existingId;
+        const id = (0, crypto_1.randomUUID)();
+        const name = buildCategoryNameObj(rawName);
+        pendingNewCategoryByKey.set(key, id);
+        pendingNewCategories.push({ id, name, category_id: parentId });
+        const newCandidates = buildCandidates([{ id, name }], (c) => c.name);
+        allCategoryCandidates.push(...newCandidates);
+        if (parentId === null) {
+            topLevelCategoryCandidates.push(...newCandidates);
+        }
+        else {
+            const list = subCategoryMapByParent.get(parentId) ?? [];
+            list.push(...newCandidates);
+            subCategoryMapByParent.set(parentId, list);
+        }
+        return id;
+    };
     const registerProductNameLookup = (normKey, item) => {
         if (!normKey)
             return;
@@ -543,6 +579,9 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
             if (catResolved.error && catResolved.error.endsWith("not found")) {
                 catResolved = resolveByNameLike(categoryInput, allCategoryCandidates, "Category");
             }
+            if (catResolved.error && catResolved.error.endsWith("not found")) {
+                catResolved = { id: queueNewCategory(categoryInput, null) };
+            }
         }
         if (categoryInput && catResolved.error) {
             errors.push({ sheet: "Products", row: rowNumber, column: "category", message: catResolved.error });
@@ -575,12 +614,15 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
                 continue;
             }
         }
-        // Sub-category lookup (scoped to resolved category)
+        // Sub-category lookup (scoped to resolved category; auto-created if not found)
         let subCategoryId = null;
         if (data.sub_category && catResolved.id) {
             const subCandidates = subCategoryMapByParent.get(catResolved.id) ?? [];
             const subRes = resolveByNameLike(data.sub_category, subCandidates, "Sub-category");
-            if (subRes.error) {
+            if (subRes.error && subRes.error.endsWith("not found")) {
+                subCategoryId = queueNewCategory(data.sub_category, catResolved.id);
+            }
+            else if (subRes.error) {
                 errors.push({ sheet: "Products", row: rowNumber, column: "sub_category", message: subRes.error });
             }
             else {
@@ -899,14 +941,24 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
                 errorCount: errors.length,
             },
             preview,
+            createdCategories: [],
             createdProducts: [],
             skipped,
             errors,
         };
     }
-    // Commit all valid products inside a single transaction
+    // Commit all new categories and valid products inside a single transaction
     const createdProducts = [];
     await db.transaction(async (tx) => {
+        const rootNewCategories = pendingNewCategories.filter((c) => !c.category_id);
+        const childNewCategories = pendingNewCategories.filter((c) => !!c.category_id);
+        for (const cat of [...rootNewCategories, ...childNewCategories]) {
+            await tx.insert(schema_1.categories).values({
+                id: cat.id,
+                name: cat.name,
+                category_id: cat.category_id,
+            });
+        }
         for (const item of parsedProducts) {
             const productId = (0, crypto_1.randomUUID)();
             await tx.insert(schema_1.products).values({
@@ -980,6 +1032,7 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
             errorCount: 0,
         },
         preview,
+        createdCategories: pendingNewCategories,
         createdProducts,
         skipped,
         errors: [],
