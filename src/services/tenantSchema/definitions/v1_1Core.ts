@@ -55,6 +55,7 @@ export const V1_1_CORE_TABLES: TableDef[] = [
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
       { name: "name", definition: "VARCHAR(255) NOT NULL" },
+      { name: "name_ar", definition: "VARCHAR(255) NOT NULL" },
       { name: "status", definition: "ENUM('active','inactive') NOT NULL DEFAULT 'active'" },
       { name: "lat", definition: "DECIMAL(10,7) NULL" },
       { name: "lng", definition: "DECIMAL(10,7) NULL" },
@@ -68,6 +69,7 @@ export const V1_1_CORE_TABLES: TableDef[] = [
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`branch\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
         \`name\` VARCHAR(255) NOT NULL,
+        \`name_ar\` VARCHAR(255) NOT NULL,
         \`status\` ENUM('active','inactive') NOT NULL DEFAULT 'active',
         \`lat\` DECIMAL(10,7) NULL,
         \`lng\` DECIMAL(10,7) NULL,

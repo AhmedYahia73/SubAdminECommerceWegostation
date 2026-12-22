@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 export const branches = mysqlTable("branch", {
   id: char("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
   name: varchar("name", { length: 255 }).notNull(),
+  name_ar: varchar("name_ar", { length: 255 }).notNull(),
   status: mysqlEnum("status", ["active", "inactive"]).default("active").notNull(),
   lat: decimal("lat", { precision: 10, scale: 7 }),
   lng: decimal("lng", { precision: 10, scale: 7 }),

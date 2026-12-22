@@ -37,6 +37,7 @@ async function formatBranch(db: Request["db"], row: typeof branches.$inferSelect
   return {
     id: row.id,
     name: row.name,
+    nameAr: row.name_ar,
     status: row.status,
     lat: row.lat !== null ? toNum(row.lat) : null,
     lng: row.lng !== null ? toNum(row.lng) : null,
@@ -53,7 +54,9 @@ async function formatBranch(db: Request["db"], row: typeof branches.$inferSelect
 export async function listBranches(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset, search } = getListPagination(req);
-  const whereClause = search ? like(branches.name, `%${search}%`) : undefined;
+  const whereClause = search
+    ? or(like(branches.name, `%${search}%`), like(branches.name_ar, `%${search}%`))
+    : undefined;
 
   const [countRow] = await db
     .select({ total: sql<number>`count(*)` })
@@ -75,7 +78,7 @@ export async function listBranches(req: Request, res: Response) {
 
 export async function selectBranches(req: Request, res: Response) {
   const rows = await req.db
-    .select({ id: branches.id, name: branches.name })
+    .select({ id: branches.id, name: branches.name, nameAr: branches.name_ar })
     .from(branches)
     .where(eq(branches.status, "active"))
     .orderBy(branches.name);
@@ -112,13 +115,14 @@ async function resolveBranchAccountIds(
 
 export async function createBranch(req: Request, res: Response) {
   const db = req.db;
-  const { name, financialAccountIds, status, lat, lng } = req.body;
+  const { name, nameAr, financialAccountIds, status, lat, lng } = req.body;
   const accountIds = await resolveBranchAccountIds(db, financialAccountIds);
 
   const id = randomUUID();
   await db.insert(branches).values({
     id,
     name,
+    name_ar: nameAr,
     status,
     lat: lat != null ? String(lat) : null,
     lng: lng != null ? String(lng) : null,
@@ -146,7 +150,7 @@ export async function updateBranch(req: Request, res: Response) {
   const [existing] = await db.select().from(branches).where(eq(branches.id, id)).limit(1);
   if (!existing) throw new NotFound("Branch not found");
 
-  const { name, financialAccountIds, status, lat, lng } = req.body;
+  const { name, nameAr, financialAccountIds, status, lat, lng } = req.body;
 
   if (financialAccountIds !== undefined) {
     const nextIds = await resolveBranchAccountIds(db, financialAccountIds);
@@ -196,6 +200,7 @@ export async function updateBranch(req: Request, res: Response) {
 
   const updateData: Partial<typeof branches.$inferInsert> = {};
   if (name !== undefined) updateData.name = name;
+  if (nameAr !== undefined) updateData.name_ar = nameAr;
   if (status !== undefined) updateData.status = status;
   if (lat !== undefined) updateData.lat = lat === null ? null : String(lat);
   if (lng !== undefined) updateData.lng = lng === null ? null : String(lng);
