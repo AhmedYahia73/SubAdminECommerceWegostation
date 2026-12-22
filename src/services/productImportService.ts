@@ -541,8 +541,10 @@ export async function importProductsFromExcel(
   const wb = new ExcelJS.Workbook();
   try {
     await wb.xlsx.load(fileBuffer as any);
-  } catch {
-    throw new BadRequest("Invalid or corrupted .xlsx Excel file");
+  } catch (err: any) {
+    console.error("[importProductsFromExcel] Failed to load .xlsx:", err);
+    const reason = err?.message ? `: ${err.message}` : "";
+    throw new BadRequest(`Invalid or corrupted .xlsx Excel file${reason}`);
   }
 
   const productsSheet = findWorksheet(wb, "Products");
