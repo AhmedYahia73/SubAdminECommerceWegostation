@@ -142,11 +142,15 @@ export async function getAllProducts(req: Request, res: Response) {
   const lang = req.query.lang as string | undefined;
   const { page, limit, offset } = getPaginationParams(req);
   const categoryId = typeof req.query.category_id === "string" ? req.query.category_id.trim() : "";
+  const brandId = typeof req.query.brand_id === "string" ? req.query.brand_id.trim() : "";
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
 
   const conditions = [];
   if (categoryId) {
     conditions.push(or(eq(products.category_id, categoryId), eq(products.sub_category_id, categoryId)));
+  }
+  if (brandId) {
+    conditions.push(eq(products.brand_id, brandId));
   }
   if (search) {
     const pattern = `%${search.toLowerCase()}%`;

@@ -236,20 +236,15 @@ async function getAllProducts(req, res) {
 async function getProductLists(req, res) {
     const db = req.db;
     const lang = req.query.lang;
-    // Categories (only categories that have at least one child category)
-    const allCategories = await db
+    // Categories (top-level categories where category_id IS NULL)
+    const categoriesRaw = await db
         .select({
         id: schema_1.categories.id,
         name: schema_1.categories.name,
-        category_id: schema_1.categories.category_id,
     })
-        .from(schema_1.categories);
-    const parentCategoryIds = new Set(allCategories
-        .map((c) => c.category_id)
-        .filter((id) => Boolean(id)));
-    const categoriesList = allCategories
-        .filter((c) => parentCategoryIds.has(c.id))
-        .map((c) => ({
+        .from(schema_1.categories)
+        .where((0, drizzle_orm_1.isNull)(schema_1.categories.category_id));
+    const categoriesList = categoriesRaw.map((c) => ({
         id: c.id,
         name: (0, localization_1.getLocalizedText)(c.name, lang),
     }));
