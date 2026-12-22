@@ -1,6 +1,7 @@
 import { mysqlTable, char, varchar, text, int, timestamp } from "drizzle-orm/mysql-core";
 import { sql, relations } from "drizzle-orm";
 import { addresses } from "./addresses";
+import { cities } from "./cities";
 import { customerGroups } from "./customerGroups";
 
 export const customers = mysqlTable("customer", {
@@ -12,8 +13,9 @@ export const customers = mysqlTable("customer", {
   whats_app: varchar("whats_app", { length: 50 }),
   email: varchar("email", { length: 255 }).unique(),
   address: varchar("address", { length: 255 }),
-  country: varchar("country", { length: 100 }),
-  city: varchar("city", { length: 100 }),
+  city_id: char("city_id", { length: 36 }).references(() => cities.id, {
+    onDelete: "set null",
+  }),
   note: text("note"),
   group_id: char("group_id", { length: 36 }).references(() => customerGroups.id, {
     onDelete: "set null",
@@ -31,6 +33,10 @@ export const customersRelations = relations(customers, ({ one, many }) => ({
   group: one(customerGroups, {
     fields: [customers.group_id],
     references: [customerGroups.id],
+  }),
+  city: one(cities, {
+    fields: [customers.city_id],
+    references: [cities.id],
   }),
   addresses: many(addresses),
 }));

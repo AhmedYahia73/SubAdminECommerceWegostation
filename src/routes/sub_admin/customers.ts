@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   getAllCustomers,
+  getCustomerLists,
   getCustomersSelection,
   getCustomerById,
   createCustomer,
@@ -25,6 +26,7 @@ router.post("/bulk-delete", checkPermission("customers", "delete"), validate(bul
 router.delete("/bulk", checkPermission("customers", "delete"), validate(bulkDeleteSchema), catchAsync(bulkDeleteCustomers));
 
 router.get("/", checkPermission("customers", "view"), catchAsync(getAllCustomers));
+router.get("/lists", checkPermission("customers", ["view", "add", "edit"]), catchAsync(getCustomerLists));
 router.get("/select", checkPermission("customers", ["view", "add", "edit"]), catchAsync(getCustomersSelection));
 router.get("/:id", checkPermission("customers", "view"), validate(customerIdParamSchema), catchAsync(getCustomerById));
 router.post("/", checkPermission("customers", "add"), uploadSingleImage("image"), validate(createCustomerSchema), catchAsync(createCustomer));

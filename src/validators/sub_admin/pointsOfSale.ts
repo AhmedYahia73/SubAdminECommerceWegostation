@@ -8,6 +8,8 @@ export const createPointOfSaleSchema = z.object({
       branchId: z.string().trim().min(1),
       printType: z.enum(["usb", "network"]),
       printerHost: z.string().trim().max(255).optional().nullable(),
+      printerName: z.string().trim().min(1, "printerName is required").max(255),
+      printerIp: z.string().trim().min(1, "printerIp is required").max(255),
       status: z.enum(["active", "inactive"]),
       financialAccountIds: z.array(z.string().trim().min(1)).min(1),
     })
@@ -29,6 +31,8 @@ export const updatePointOfSaleSchema = z.object({
       branchId: z.string().trim().min(1).optional(),
       printType: z.enum(["usb", "network"]).optional(),
       printerHost: z.string().trim().max(255).optional().nullable(),
+      printerName: z.string().trim().min(1).max(255).optional(),
+      printerIp: z.string().trim().min(1).max(255).optional(),
       status: z.enum(["active", "inactive"]).optional(),
       financialAccountIds: z.array(z.string().trim().min(1)).min(1).optional(),
     })

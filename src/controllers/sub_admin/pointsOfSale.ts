@@ -65,6 +65,8 @@ async function formatPos(db: Request["db"], row: typeof pointsOfSale.$inferSelec
     branchName: branchRow?.name ?? null,
     printType: row.print_type,
     printerHost: row.printer_host ?? null,
+    printerName: row.printer_name,
+    printerIp: row.printer_ip,
     status: row.status,
     financialAccountIds: accLinks.map((a) => a.id),
     financialAccounts: accLinks,
@@ -148,7 +150,7 @@ export async function getPointOfSaleById(req: Request, res: Response) {
 
 export async function createPointOfSale(req: Request, res: Response) {
   const db = req.db;
-  const { name, nameAr, branchId, printType, printerHost, status, financialAccountIds } = req.body;
+  const { name, nameAr, branchId, printType, printerHost, printerName, printerIp, status, financialAccountIds } = req.body;
 
   const [branch] = await db.select().from(branches).where(eq(branches.id, branchId)).limit(1);
   if (!branch) throw new BadRequest("Branch not found");
@@ -164,6 +166,8 @@ export async function createPointOfSale(req: Request, res: Response) {
     branch_id: branchId,
     print_type: printType,
     printer_host: printType === "network" ? printerHost : null,
+    printer_name: printerName,
+    printer_ip: printerIp,
     status,
   });
   await db
@@ -228,6 +232,8 @@ export async function updatePointOfSale(req: Request, res: Response) {
   if (req.body.printerHost !== undefined || req.body.printType === "usb") {
     updateData.printer_host = nextPrintType === "network" ? nextPrinterHost : null;
   }
+  if (req.body.printerName !== undefined) updateData.printer_name = req.body.printerName;
+  if (req.body.printerIp !== undefined) updateData.printer_ip = req.body.printerIp;
   if (req.body.status !== undefined) updateData.status = req.body.status;
 
   if (Object.keys(updateData).length > 0) {

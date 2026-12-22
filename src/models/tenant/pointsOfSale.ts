@@ -11,6 +11,8 @@ export const pointsOfSale = mysqlTable("point_of_sale", {
     .references(() => branches.id, { onDelete: "restrict" }),
   print_type: mysqlEnum("print_type", ["usb", "network"]).notNull(),
   printer_host: varchar("printer_host", { length: 255 }),
+  printer_name: varchar("printer_name", { length: 255 }).notNull(),
+  printer_ip: varchar("printer_ip", { length: 255 }).notNull(),
   status: mysqlEnum("status", ["active", "inactive"]).default("active").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),

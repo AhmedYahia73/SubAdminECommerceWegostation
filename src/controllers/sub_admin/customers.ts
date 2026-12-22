@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { customerGroups, customers } from "../../models/schema";
+import { cities, customerGroups, customers } from "../../models/schema";
 import { eq, and, ne, inArray, sql } from "drizzle-orm";
 import bcrypt from "bcrypt";
 import { BadRequest, ConflictError, NotFound } from "../../Errors";
@@ -7,9 +7,25 @@ import { SuccessResponse } from "../../utils/response";
 import { uploadImage, updateImage, deleteImage } from "../../services/imageService";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import { buildTextSearchCondition, extractSearchTerm } from "../../utils/search";
+import { extractLang, getLocalizedText } from "../../utils/localization";
+
+export async function getCustomerLists(req: Request, res: Response) {
+  const db = req.db;
+  const lang = extractLang(req);
+  const [citiesRaw, groupsRaw] = await Promise.all([
+    db.select({ id: cities.id, name: cities.name }).from(cities).where(eq(cities.status, true)),
+    db.select({ id: customerGroups.id, name: customerGroups.name }).from(customerGroups).where(eq(customerGroups.status, "active")),
+  ]);
+  const citiesList = citiesRaw.map((c) => ({
+    id: c.id,
+    name: getLocalizedText(c.name, lang),
+  }));
+  return SuccessResponse(res, { cities: citiesList, customer_groups: groupsRaw }, 200);
+}
 
 export async function getAllCustomers(req: Request, res: Response) {
   const db = req.db;
+  const lang = extractLang(req);
   const { page, limit, offset } = getPaginationParams(req);
   const search = extractSearchTerm(req);
   const whereCondition = buildTextSearchCondition(
@@ -23,7 +39,7 @@ export async function getAllCustomers(req: Request, res: Response) {
     .where(whereCondition);
   const total = Number(countResult?.total || 0);
 
-  const list = await db
+  const rawList = await db
     .select({
       id: customers.id,
       name: customers.name,
@@ -31,8 +47,8 @@ export async function getAllCustomers(req: Request, res: Response) {
       whats_app: customers.whats_app,
       email: customers.email,
       address: customers.address,
-      country: customers.country,
-      city: customers.city,
+      city_id: customers.city_id,
+      city_name_raw: cities.name,
       note: customers.note,
       groupId: customers.group_id,
       order_num: customers.order_num,
@@ -42,9 +58,17 @@ export async function getAllCustomers(req: Request, res: Response) {
       updatedAt: customers.updatedAt,
     })
     .from(customers)
+    .leftJoin(cities, eq(customers.city_id, cities.id))
     .where(whereCondition)
     .limit(limit)
     .offset(offset);
+
+  const list = rawList.map(({ city_name_raw, ...item }) => ({
+    ...item,
+    city: item.city_id
+      ? { id: item.city_id, name: city_name_raw ? getLocalizedText(city_name_raw, lang) : null }
+      : null,
+  }));
 
   return SuccessResponse(
     res,
@@ -70,6 +94,7 @@ export async function getCustomersSelection(req: Request, res: Response) {
 
 export async function getCustomerById(req: Request, res: Response) {
   const db = req.db;
+  const lang = extractLang(req);
   const { id } = req.params;
 
   const row = await db
@@ -80,8 +105,8 @@ export async function getCustomerById(req: Request, res: Response) {
       whats_app: customers.whats_app,
       email: customers.email,
       address: customers.address,
-      country: customers.country,
-      city: customers.city,
+      city_id: customers.city_id,
+      city_name_raw: cities.name,
       note: customers.note,
       groupId: customers.group_id,
       order_num: customers.order_num,
@@ -91,17 +116,30 @@ export async function getCustomerById(req: Request, res: Response) {
       updatedAt: customers.updatedAt,
     })
     .from(customers)
+    .leftJoin(cities, eq(customers.city_id, cities.id))
     .where(eq(customers.id, id))
     .limit(1);
 
   if (!row[0]) throw new NotFound("Customer not found");
 
-  return SuccessResponse(res, { customer: row[0] }, 200);
+  const { city_name_raw, ...customerData } = row[0];
+  return SuccessResponse(
+    res,
+    {
+      customer: {
+        ...customerData,
+        city: customerData.city_id
+          ? { id: customerData.city_id, name: city_name_raw ? getLocalizedText(city_name_raw, lang) : null }
+          : null,
+      },
+    },
+    200
+  );
 }
 
 export async function createCustomer(req: Request, res: Response) {
   const db = req.db;
-  const { name, phone, whats_app, email, address, country, city, note, groupId, image, password } =
+  const { name, phone, whats_app, email, address, city_id, note, groupId, image, password } =
     req.body;
   const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
   const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
@@ -113,6 +151,11 @@ export async function createCustomer(req: Request, res: Response) {
 
   const existingPhone = await db.select({ id: customers.id }).from(customers).where(eq(customers.phone, phone)).limit(1);
   if (existingPhone[0]) throw new ConflictError("Phone already exists");
+
+  if (city_id) {
+    const [cityExists] = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, city_id)).limit(1);
+    if (!cityExists) throw new NotFound("City not found");
+  }
 
   if (groupId) {
     const [g] = await db.select({ id: customerGroups.id }).from(customerGroups).where(eq(customerGroups.id, groupId)).limit(1);
@@ -132,8 +175,7 @@ export async function createCustomer(req: Request, res: Response) {
     whats_app: typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null,
     email: email ?? null,
     address: address ?? null,
-    country: country ?? null,
-    city: city ?? null,
+    city_id: city_id ?? null,
     note: note ?? null,
     group_id: groupId ?? null,
     order_num: order_num ?? 0,
@@ -148,7 +190,7 @@ export async function createCustomer(req: Request, res: Response) {
 export async function updateCustomer(req: Request, res: Response) {
   const db = req.db;
   const { id } = req.params;
-  const { name, phone, whats_app, email, address, country, city, note, groupId, image, password } =
+  const { name, phone, whats_app, email, address, city_id, note, groupId, image, password } =
     req.body;
   const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
   const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
@@ -166,6 +208,11 @@ export async function updateCustomer(req: Request, res: Response) {
     if (phoneTaken[0]) throw new ConflictError("Phone already exists");
   }
 
+  if (city_id !== undefined && city_id !== null) {
+    const [cityExists] = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, city_id)).limit(1);
+    if (!cityExists) throw new NotFound("City not found");
+  }
+
   if (groupId) {
     const [g] = await db.select({ id: customerGroups.id }).from(customerGroups).where(eq(customerGroups.id, groupId)).limit(1);
     if (!g) throw new BadRequest("Customer group not found");
@@ -179,8 +226,7 @@ export async function updateCustomer(req: Request, res: Response) {
   }
   if (email !== undefined) updateData.email = email;
   if (address !== undefined) updateData.address = address;
-  if (country !== undefined) updateData.country = country;
-  if (city !== undefined) updateData.city = city;
+  if (city_id !== undefined) updateData.city_id = city_id;
   if (note !== undefined) updateData.note = note;
   if (groupId !== undefined) updateData.group_id = groupId;
   if (order_num !== undefined) updateData.order_num = order_num;
