@@ -397,6 +397,30 @@ export async function getProductLists(req: Request, res: Response) {
   );
 }
 
+// 2. Relational Lists Endpoint for Creating / Editing Products
+export async function allCategories(req: Request, res: Response) {
+  const db = req.db;
+  const lang = req.query.lang as string | undefined;
+
+  // Categories (only categories that have at least one child category)
+  const allCategories = await db
+    .select({
+      id: categories.id,
+      name: categories.name,
+      category_id: categories.category_id,
+    })
+    .from(categories);
+      
+
+  return SuccessResponse(
+    res,
+    {
+      allCategories 
+    },
+    200
+  );
+}
+
 // 2.0.1 Leaf Child Categories by Category ID (for Product Create/Edit Cascading Select)
 export async function getProductCategoryChildren(req: Request, res: Response) {
   const db = req.db;

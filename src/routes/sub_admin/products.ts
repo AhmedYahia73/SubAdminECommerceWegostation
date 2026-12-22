@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  allCategories,
   getAllProducts,
   getProductLists,
   getProductCategoryChildren,
@@ -47,6 +48,7 @@ router.get(
   validate(productCategoryIdParamSchema),
   catchAsync(getProductCategoryChildren)
 );
+router.get("/category", checkPermission("products", ["view", "add", "edit"]), catchAsync(allCategories));
 router.get("/select", checkPermission("products", ["view", "add", "edit"]), catchAsync(getProductsSelection));
 router.get("/generate-sku", checkPermission("products", ["view", "add", "edit"]), catchAsync(generateProductSku));
 router.get("/import/template", checkPermission("products", ["view", "add"]), catchAsync(downloadProductImportTemplate));
