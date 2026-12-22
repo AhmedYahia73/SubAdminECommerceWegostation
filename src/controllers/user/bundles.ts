@@ -15,6 +15,7 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 import {
   areValueIdSetsEqual,
   calculateProductPricing,
@@ -232,9 +233,15 @@ async function loadAndFormatBundles(
 export async function getUserBundles(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req);
+  const search = extractSearchTerm(req);
   const { page, limit, offset } = getPaginationParams(req);
 
-  const activeBundles = await db.select().from(bundles).where(eq(bundles.status, true));
+  const searchCondition = buildJsonSearchCondition([bundles.name, bundles.description], search);
+  const whereClause = searchCondition
+    ? and(eq(bundles.status, true), searchCondition)
+    : eq(bundles.status, true);
+
+  const activeBundles = await db.select().from(bundles).where(whereClause);
   const eligible = await loadAndFormatBundles(db, activeBundles, lang, false);
 
   const total = eligible.length;

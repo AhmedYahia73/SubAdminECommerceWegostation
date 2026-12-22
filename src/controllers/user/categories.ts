@@ -1,15 +1,22 @@
 import { Request, Response } from "express";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql, SQL } from "drizzle-orm";
 import { categories } from "../../models/schema";
 import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, extractLang } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildJsonSearchCondition, extractSearchTerm } from "../../utils/search";
 
 async function fetchUserCategories(req: Request, res: Response, featuredOnly: boolean) {
   const db = req.db;
   const lang = extractLang(req);
   const { page, limit, offset } = getPaginationParams(req);
-  const whereClause = featuredOnly ? eq(categories.featured, true) : undefined;
+  const search = extractSearchTerm(req);
+
+  const conditions: SQL[] = [];
+  if (featuredOnly) conditions.push(eq(categories.featured, true));
+  const searchCondition = buildJsonSearchCondition([categories.name], search);
+  if (searchCondition) conditions.push(searchCondition);
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })

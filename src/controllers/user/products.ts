@@ -26,6 +26,24 @@ import { SuccessResponse } from "../../utils/response";
 import { getLocalizedText, extractLang, parseJsonIfNeeded } from "../../utils/localization";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
 import {
+  buildJsonSearchCondition,
+  buildTextSearchCondition,
+  extractSearchTerm,
+} from "../../utils/search";
+
+function buildProductSearchCondition(search: string, extraColumns: { json?: any[]; text?: any[] } = {}): SQL | undefined {
+  if (!search) return undefined;
+  const jsonCond = buildJsonSearchCondition(
+    [products.name, products.description, ...(extraColumns.json ?? [])],
+    search
+  );
+  const textCond = buildTextSearchCondition(
+    [products.code, products.scan_code, ...(extraColumns.text ?? [])],
+    search
+  );
+  return or(jsonCond, textCond);
+}
+import {
   calculateProductPricing,
   findMatchingVariant,
   loadApplicablePriceTiers,
@@ -206,11 +224,12 @@ const productCardSelectFields = {
   custom_label_id: products.custom_label_id,
 };
 
-// 1. Products (optionally filtered by category_id, paginated)
+// 1. Products (optionally filtered by category_id and search, paginated)
 export async function getUserProducts(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req);
   const categoryId = req.query.category_id as string | undefined;
+  const search = extractSearchTerm(req);
   const { page, limit, offset } = getPaginationParams(req);
 
   const conditions: SQL[] = [
@@ -221,6 +240,10 @@ export async function getUserProducts(req: Request, res: Response) {
     conditions.push(
       or(eq(products.category_id, categoryId), eq(products.sub_category_id, categoryId))!
     );
+  }
+  const searchCondition = buildProductSearchCondition(search);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
   const whereClause = and(...conditions);
 
@@ -351,17 +374,25 @@ export async function getUserProductsByDiscount(req: Request, res: Response) {
 export async function getUserFlashDiscountProducts(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req);
+  const search = extractSearchTerm(req);
   const { page, limit, offset } = getPaginationParams(req);
   const now = new Date();
 
-  const whereClause = and(
+  const conditions: SQL[] = [
     eq(products.published, true),
     inArray(products.visibility, ["online", "all"]),
     isNotNull(products.flash_discount_id),
     eq(flashDiscounts.status, true),
     lte(flashDiscounts.start_date, now),
-    gte(flashDiscounts.end_date, now)
-  );
+    gte(flashDiscounts.end_date, now),
+  ];
+  const searchCondition = buildProductSearchCondition(search, {
+    json: [flashDiscounts.name],
+  });
+  if (searchCondition) {
+    conditions.push(searchCondition);
+  }
+  const whereClause = and(...conditions);
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })

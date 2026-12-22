@@ -4,6 +4,7 @@ const paginationFields = {
   page: z.string().regex(/^\d+$/).optional(),
   limit: z.string().regex(/^\d+$/).optional(),
   lang: z.string().min(1).optional(),
+  search: z.string().optional(),
 };
 
 export const userPaginationQuerySchema = z.object({

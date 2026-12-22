@@ -1,13 +1,20 @@
 import { Request, Response } from "express";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql, SQL } from "drizzle-orm";
 import { brands } from "../../models/schema";
 import { SuccessResponse } from "../../utils/response";
 import { getPaginationParams, buildPaginationMeta } from "../../utils/pagination";
+import { buildTextSearchCondition, extractSearchTerm } from "../../utils/search";
 
 async function fetchUserBrands(req: Request, res: Response, featuredOnly: boolean) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
-  const whereClause = featuredOnly ? eq(brands.featured, true) : undefined;
+  const search = extractSearchTerm(req);
+
+  const conditions: SQL[] = [];
+  if (featuredOnly) conditions.push(eq(brands.featured, true));
+  const searchCondition = buildTextSearchCondition([brands.name], search);
+  if (searchCondition) conditions.push(searchCondition);
+  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
   const [countResult] = await db
     .select({ total: sql<number>`count(*)` })
