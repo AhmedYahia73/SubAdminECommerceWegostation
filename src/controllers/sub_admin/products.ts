@@ -402,24 +402,24 @@ export async function allCategories(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
 
-  // Categories (only categories that have at least one child category)
-  const allCategories = await db
+  const rows = await db
     .select({
       id: categories.id,
       name: categories.name,
       category_id: categories.category_id,
     })
     .from(categories);
-    const allCategoriesList = allCategories.map((d) => ({
-    id: d.id,
-    name: getLocalizedText(d.name, lang),
+
+  const allCategoriesList = rows.map((c) => ({
+    id: c.id,
+    name: getLocalizedText(c.name, lang),
+    category_id: c.category_id,
   }));
-      
 
   return SuccessResponse(
     res,
     {
-      allCategoriesList 
+      allCategoriesList,
     },
     200
   );
