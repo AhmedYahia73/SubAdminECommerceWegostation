@@ -8,8 +8,7 @@ export const createSupplierSchema = z.object({
       companyName: z.string().trim().max(255).optional().nullable(),
       email: z.string().trim().email("Invalid email").max(255).optional().nullable(),
       address: z.string().trim().max(255).optional().nullable(),
-      country: z.string().trim().max(100).optional().nullable(),
-      city: z.string().trim().max(100).optional().nullable(),
+      city_id: z.string().trim().min(1).max(36).optional().nullable(),
       debit: z.number().min(0).optional(),
       credit: z.number().min(0).optional(),
     })
@@ -25,8 +24,7 @@ export const updateSupplierSchema = z.object({
       companyName: z.string().trim().max(255).optional().nullable(),
       email: z.string().trim().email("Invalid email").max(255).optional().nullable(),
       address: z.string().trim().max(255).optional().nullable(),
-      country: z.string().trim().max(100).optional().nullable(),
-      city: z.string().trim().max(100).optional().nullable(),
+      city_id: z.string().trim().min(1).max(36).optional().nullable(),
     })
     .strict(),
 });

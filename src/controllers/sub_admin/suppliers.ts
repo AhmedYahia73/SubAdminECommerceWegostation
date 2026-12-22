@@ -1,10 +1,11 @@
 import { randomUUID } from "crypto";
 import { Request, Response } from "express";
 import { desc, eq, like, or, sql } from "drizzle-orm";
-import { purchases, suppliers } from "../../models/schema";
+import { cities, purchases, suppliers } from "../../models/schema";
 import { ConflictError, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getListPagination, round2, toDecimalStr, toNum } from "../../services/pos/helpers";
+import { extractLang, getLocalizedText } from "../../utils/localization";
 
 function formatSupplier(row: typeof suppliers.$inferSelect) {
   const debit = toNum(row.debit, 0);
@@ -16,14 +17,27 @@ function formatSupplier(row: typeof suppliers.$inferSelect) {
     companyName: row.company_name ?? null,
     email: row.email ?? null,
     address: row.address ?? null,
-    country: row.country ?? null,
-    city: row.city ?? null,
+    city_id: row.city_id ?? null,
     debit: round2(debit),
     credit: round2(credit),
     balance: round2(credit - debit),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+export async function getSupplierLists(req: Request, res: Response) {
+  const db = req.db;
+  const lang = extractLang(req);
+  const citiesRaw = await db
+    .select({ id: cities.id, name: cities.name })
+    .from(cities)
+    .where(eq(cities.status, true));
+  const citiesList = citiesRaw.map((c) => ({
+    id: c.id,
+    name: getLocalizedText(c.name, lang),
+  }));
+  return SuccessResponse(res, { cities: citiesList }, 200);
 }
 
 export async function listSuppliers(req: Request, res: Response) {
@@ -70,7 +84,11 @@ export async function getSupplierById(req: Request, res: Response) {
 
 export async function createSupplier(req: Request, res: Response) {
   const db = req.db;
-  const { name, phone, companyName, email, address, country, city, debit, credit } = req.body;
+  const { name, phone, companyName, email, address, city_id, debit, credit } = req.body;
+  if (city_id) {
+    const [cityExists] = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, city_id)).limit(1);
+    if (!cityExists) throw new NotFound("City not found");
+  }
   const id = randomUUID();
   await db.insert(suppliers).values({
     id,
@@ -79,8 +97,7 @@ export async function createSupplier(req: Request, res: Response) {
     company_name: companyName ?? null,
     email: email ?? null,
     address: address ?? null,
-    country: country ?? null,
-    city: city ?? null,
+    city_id: city_id ?? null,
     debit: toDecimalStr(toNum(debit, 0), 2),
     credit: toDecimalStr(toNum(credit, 0), 2),
   });
@@ -94,15 +111,18 @@ export async function updateSupplier(req: Request, res: Response) {
   const [existing] = await db.select().from(suppliers).where(eq(suppliers.id, id)).limit(1);
   if (!existing) throw new NotFound("Supplier not found");
 
-  const { name, phone, companyName, email, address, country, city } = req.body;
+  const { name, phone, companyName, email, address, city_id } = req.body;
+  if (city_id !== undefined && city_id !== null) {
+    const [cityExists] = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, city_id)).limit(1);
+    if (!cityExists) throw new NotFound("City not found");
+  }
   const updateData: Partial<typeof suppliers.$inferInsert> = {};
   if (name !== undefined) updateData.name = name;
   if (phone !== undefined) updateData.phone = phone;
   if (companyName !== undefined) updateData.company_name = companyName;
   if (email !== undefined) updateData.email = email;
   if (address !== undefined) updateData.address = address;
-  if (country !== undefined) updateData.country = country;
-  if (city !== undefined) updateData.city = city;
+  if (city_id !== undefined) updateData.city_id = city_id;
 
   if (Object.keys(updateData).length > 0) {
     await db.update(suppliers).set(updateData).where(eq(suppliers.id, id));

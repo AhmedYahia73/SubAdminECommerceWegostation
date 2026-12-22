@@ -139,8 +139,7 @@ export const V1_1_CORE_TABLES: TableDef[] = [
       { name: "company_name", definition: "VARCHAR(255) NULL" },
       { name: "email", definition: "VARCHAR(255) NULL" },
       { name: "address", definition: "VARCHAR(255) NULL" },
-      { name: "country", definition: "VARCHAR(100) NULL" },
-      { name: "city", definition: "VARCHAR(100) NULL" },
+      { name: "city_id", definition: "CHAR(36) NULL" },
       { name: "debit", definition: "DECIMAL(14,2) NOT NULL DEFAULT 0.00" },
       { name: "credit", definition: "DECIMAL(14,2) NOT NULL DEFAULT 0.00" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
@@ -154,12 +153,12 @@ export const V1_1_CORE_TABLES: TableDef[] = [
         \`company_name\` VARCHAR(255) NULL,
         \`email\` VARCHAR(255) NULL,
         \`address\` VARCHAR(255) NULL,
-        \`country\` VARCHAR(100) NULL,
-        \`city\` VARCHAR(100) NULL,
+        \`city_id\` CHAR(36) NULL,
         \`debit\` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
         \`credit\` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (\`city_id\`) REFERENCES \`${db}\`.\`city\`(\`id\`) ON DELETE SET NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },

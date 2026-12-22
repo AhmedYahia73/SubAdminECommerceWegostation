@@ -3,6 +3,7 @@ import {
   createSupplier,
   deleteSupplier,
   getSupplierById,
+  getSupplierLists,
   listSuppliers,
   selectSuppliers,
   updateSupplier,
@@ -13,6 +14,7 @@ import { validate } from "../../middlewares/validation";
 import { createSupplierSchema, updateSupplierSchema } from "../../validators/sub_admin/suppliers";
 
 const router = Router();
+router.get("/lists", checkPermission("suppliers", ["view", "add", "edit"]), catchAsync(getSupplierLists));
 router.get("/select", checkPermission("suppliers", ["view", "add", "edit"]), catchAsync(selectSuppliers));
 router.get("/", checkPermission("suppliers", "view"), catchAsync(listSuppliers));
 router.get("/:id", checkPermission("suppliers", "view"), catchAsync(getSupplierById));
