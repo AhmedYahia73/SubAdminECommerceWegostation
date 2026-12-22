@@ -410,12 +410,16 @@ export async function allCategories(req: Request, res: Response) {
       category_id: categories.category_id,
     })
     .from(categories);
+    const allCategoriesList = allCategories.map((d) => ({
+    id: d.id,
+    name: getLocalizedText(d.name, lang),
+  }));
       
 
   return SuccessResponse(
     res,
     {
-      allCategories 
+      allCategoriesList 
     },
     200
   );
