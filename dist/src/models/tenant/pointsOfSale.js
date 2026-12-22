@@ -13,6 +13,8 @@ exports.pointsOfSale = (0, mysql_core_1.mysqlTable)("point_of_sale", {
         .references(() => branches_1.branches.id, { onDelete: "restrict" }),
     print_type: (0, mysql_core_1.mysqlEnum)("print_type", ["usb", "network"]).notNull(),
     printer_host: (0, mysql_core_1.varchar)("printer_host", { length: 255 }),
+    printer_name: (0, mysql_core_1.varchar)("printer_name", { length: 255 }).notNull(),
+    printer_ip: (0, mysql_core_1.varchar)("printer_ip", { length: 255 }).notNull(),
     status: (0, mysql_core_1.mysqlEnum)("status", ["active", "inactive"]).default("active").notNull(),
     createdAt: (0, mysql_core_1.timestamp)("created_at").defaultNow().notNull(),
     updatedAt: (0, mysql_core_1.timestamp)("updated_at").defaultNow().onUpdateNow().notNull(),

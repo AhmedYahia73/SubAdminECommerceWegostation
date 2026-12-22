@@ -9,6 +9,7 @@ exports.createBranchSchema = zod_1.default.object({
     body: zod_1.default
         .object({
         name: zod_1.default.string().trim().min(1, "name is required").max(255),
+        nameAr: zod_1.default.string().trim().min(1, "nameAr is required").max(255),
         financialAccountIds: zod_1.default.array(zod_1.default.string().trim().min(1)),
         status: zod_1.default.enum(["active", "inactive"]),
         lat: zod_1.default.number().optional().nullable(),
@@ -25,6 +26,7 @@ exports.updateBranchSchema = zod_1.default.object({
     body: zod_1.default
         .object({
         name: zod_1.default.string().trim().min(1).max(255).optional(),
+        nameAr: zod_1.default.string().trim().min(1).max(255).optional(),
         financialAccountIds: zod_1.default.array(zod_1.default.string().trim().min(1)).optional(),
         status: zod_1.default.enum(["active", "inactive"]).optional(),
         lat: zod_1.default.number().optional().nullable(),

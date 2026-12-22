@@ -403,8 +403,10 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
     try {
         await wb.xlsx.load(fileBuffer);
     }
-    catch {
-        throw new Errors_1.BadRequest("Invalid or corrupted .xlsx Excel file");
+    catch (err) {
+        console.error("[importProductsFromExcel] Failed to load .xlsx:", err);
+        const reason = err?.message ? `: ${err.message}` : "";
+        throw new Errors_1.BadRequest(`Invalid or corrupted .xlsx Excel file${reason}`);
     }
     const productsSheet = findWorksheet(wb, "Products");
     if (!productsSheet) {

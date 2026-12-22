@@ -4,6 +4,7 @@ exports.customersRelations = exports.customers = void 0;
 const mysql_core_1 = require("drizzle-orm/mysql-core");
 const drizzle_orm_1 = require("drizzle-orm");
 const addresses_1 = require("./addresses");
+const cities_1 = require("./cities");
 const customerGroups_1 = require("./customerGroups");
 exports.customers = (0, mysql_core_1.mysqlTable)("customer", {
     id: (0, mysql_core_1.char)("id", { length: 36 })
@@ -14,8 +15,9 @@ exports.customers = (0, mysql_core_1.mysqlTable)("customer", {
     whats_app: (0, mysql_core_1.varchar)("whats_app", { length: 50 }),
     email: (0, mysql_core_1.varchar)("email", { length: 255 }).unique(),
     address: (0, mysql_core_1.varchar)("address", { length: 255 }),
-    country: (0, mysql_core_1.varchar)("country", { length: 100 }),
-    city: (0, mysql_core_1.varchar)("city", { length: 100 }),
+    city_id: (0, mysql_core_1.char)("city_id", { length: 36 }).references(() => cities_1.cities.id, {
+        onDelete: "set null",
+    }),
     note: (0, mysql_core_1.text)("note"),
     group_id: (0, mysql_core_1.char)("group_id", { length: 36 }).references(() => customerGroups_1.customerGroups.id, {
         onDelete: "set null",
@@ -32,6 +34,10 @@ exports.customersRelations = (0, drizzle_orm_1.relations)(exports.customers, ({ 
     group: one(customerGroups_1.customerGroups, {
         fields: [exports.customers.group_id],
         references: [customerGroups_1.customerGroups.id],
+    }),
+    city: one(cities_1.cities, {
+        fields: [exports.customers.city_id],
+        references: [cities_1.cities.id],
     }),
     addresses: many(addresses_1.addresses),
 }));

@@ -19,6 +19,14 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
+function buildProductSearchCondition(search, extraColumns = {}) {
+    if (!search)
+        return undefined;
+    const jsonCond = (0, search_1.buildJsonSearchCondition)([schema_1.products.name, schema_1.products.description, ...(extraColumns.json ?? [])], search);
+    const textCond = (0, search_1.buildTextSearchCondition)([schema_1.products.code, schema_1.products.scan_code, ...(extraColumns.text ?? [])], search);
+    return (0, drizzle_orm_1.or)(jsonCond, textCond);
+}
 const pricing_1 = require("../../utils/pricing");
 const sizeChartService_1 = require("../../services/sizeChartService");
 function resolveVisibleStock(stock, stockStatus, specificStock) {
@@ -121,11 +129,12 @@ const productCardSelectFields = {
     flash_discount_id: schema_1.products.flash_discount_id,
     custom_label_id: schema_1.products.custom_label_id,
 };
-// 1. Products (optionally filtered by category_id, paginated)
+// 1. Products (optionally filtered by category_id and search, paginated)
 async function getUserProducts(req, res) {
     const db = req.db;
     const lang = (0, localization_1.extractLang)(req);
     const categoryId = req.query.category_id;
+    const search = (0, search_1.extractSearchTerm)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
     const conditions = [
         (0, drizzle_orm_1.eq)(schema_1.products.published, true),
@@ -133,6 +142,10 @@ async function getUserProducts(req, res) {
     ];
     if (categoryId) {
         conditions.push((0, drizzle_orm_1.or)((0, drizzle_orm_1.eq)(schema_1.products.category_id, categoryId), (0, drizzle_orm_1.eq)(schema_1.products.sub_category_id, categoryId)));
+    }
+    const searchCondition = buildProductSearchCondition(search);
+    if (searchCondition) {
+        conditions.push(searchCondition);
     }
     const whereClause = (0, drizzle_orm_1.and)(...conditions);
     const [countResult] = await db
@@ -227,9 +240,24 @@ async function getUserProductsByDiscount(req, res) {
 async function getUserFlashDiscountProducts(req, res) {
     const db = req.db;
     const lang = (0, localization_1.extractLang)(req);
+    const search = (0, search_1.extractSearchTerm)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
     const now = new Date();
-    const whereClause = (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.products.published, true), (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"]), (0, drizzle_orm_1.isNotNull)(schema_1.products.flash_discount_id), (0, drizzle_orm_1.eq)(schema_1.flashDiscounts.status, true), (0, drizzle_orm_1.lte)(schema_1.flashDiscounts.start_date, now), (0, drizzle_orm_1.gte)(schema_1.flashDiscounts.end_date, now));
+    const conditions = [
+        (0, drizzle_orm_1.eq)(schema_1.products.published, true),
+        (0, drizzle_orm_1.inArray)(schema_1.products.visibility, ["online", "all"]),
+        (0, drizzle_orm_1.isNotNull)(schema_1.products.flash_discount_id),
+        (0, drizzle_orm_1.eq)(schema_1.flashDiscounts.status, true),
+        (0, drizzle_orm_1.lte)(schema_1.flashDiscounts.start_date, now),
+        (0, drizzle_orm_1.gte)(schema_1.flashDiscounts.end_date, now),
+    ];
+    const searchCondition = buildProductSearchCondition(search, {
+        json: [schema_1.flashDiscounts.name],
+    });
+    if (searchCondition) {
+        conditions.push(searchCondition);
+    }
+    const whereClause = (0, drizzle_orm_1.and)(...conditions);
     const [countResult] = await db
         .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
         .from(schema_1.products)
@@ -471,6 +499,7 @@ async function getUserProductById(req, res) {
         product: {
             id: p.id,
             name: (0, localization_1.getLocalizedText)(p.name, lang),
+            description: p.description ? (0, localization_1.getLocalizedText)(p.description, lang) : null,
             image: p.image,
             has_size_chart: Boolean(effectiveSizeChartId),
             size_chart_id: effectiveSizeChartId,

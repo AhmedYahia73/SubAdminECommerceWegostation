@@ -12,6 +12,7 @@ const router = (0, express_1.Router)();
 router.post("/bulk-delete", (0, checkpermission_1.checkPermission)("customers", "delete"), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(customers_1.bulkDeleteCustomers));
 router.delete("/bulk", (0, checkpermission_1.checkPermission)("customers", "delete"), (0, validation_1.validate)(common_1.bulkDeleteSchema), (0, catchAsync_1.catchAsync)(customers_1.bulkDeleteCustomers));
 router.get("/", (0, checkpermission_1.checkPermission)("customers", "view"), (0, catchAsync_1.catchAsync)(customers_1.getAllCustomers));
+router.get("/lists", (0, checkpermission_1.checkPermission)("customers", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(customers_1.getCustomerLists));
 router.get("/select", (0, checkpermission_1.checkPermission)("customers", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(customers_1.getCustomersSelection));
 router.get("/:id", (0, checkpermission_1.checkPermission)("customers", "view"), (0, validation_1.validate)(customers_2.customerIdParamSchema), (0, catchAsync_1.catchAsync)(customers_1.getCustomerById));
 router.post("/", (0, checkpermission_1.checkPermission)("customers", "add"), (0, upload_1.uploadSingleImage)("image"), (0, validation_1.validate)(customers_2.createCustomerSchema), (0, catchAsync_1.catchAsync)(customers_1.createCustomer));

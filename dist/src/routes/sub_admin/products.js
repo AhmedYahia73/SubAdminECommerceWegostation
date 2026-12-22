@@ -21,6 +21,7 @@ router.delete("/bulk", (0, checkpermission_1.checkPermission)("products", "delet
 router.get("/", (0, checkpermission_1.checkPermission)("products", "view"), (0, catchAsync_1.catchAsync)(products_1.getAllProducts));
 router.get("/lists", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.getProductLists));
 router.get("/lists/categories/:category_id", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, validation_1.validate)(products_2.productCategoryIdParamSchema), (0, catchAsync_1.catchAsync)(products_1.getProductCategoryChildren));
+router.get("/category", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.allCategories));
 router.get("/select", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.getProductsSelection));
 router.get("/generate-sku", (0, checkpermission_1.checkPermission)("products", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(products_1.generateProductSku));
 router.get("/import/template", (0, checkpermission_1.checkPermission)("products", ["view", "add"]), (0, catchAsync_1.catchAsync)(products_1.downloadProductImportTemplate));

@@ -8,6 +8,7 @@ const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const localization_1 = require("../../utils/localization");
 const pagination_1 = require("../../utils/pagination");
+const search_1 = require("../../utils/search");
 const pricing_1 = require("../../utils/pricing");
 async function loadAndFormatBundles(db, bundleRows, lang, includeGallery) {
     if (bundleRows.length === 0)
@@ -162,8 +163,13 @@ async function loadAndFormatBundles(db, bundleRows, lang, includeGallery) {
 async function getUserBundles(req, res) {
     const db = req.db;
     const lang = (0, localization_1.extractLang)(req);
+    const search = (0, search_1.extractSearchTerm)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
-    const activeBundles = await db.select().from(schema_1.bundles).where((0, drizzle_orm_1.eq)(schema_1.bundles.status, true));
+    const searchCondition = (0, search_1.buildJsonSearchCondition)([schema_1.bundles.name, schema_1.bundles.description], search);
+    const whereClause = searchCondition
+        ? (0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.bundles.status, true), searchCondition)
+        : (0, drizzle_orm_1.eq)(schema_1.bundles.status, true);
+    const activeBundles = await db.select().from(schema_1.bundles).where(whereClause);
     const eligible = await loadAndFormatBundles(db, activeBundles, lang, false);
     const total = eligible.length;
     const paginated = eligible.slice(offset, offset + limit);

@@ -9,6 +9,7 @@ const paginationFields = {
     page: zod_1.default.string().regex(/^\d+$/).optional(),
     limit: zod_1.default.string().regex(/^\d+$/).optional(),
     lang: zod_1.default.string().min(1).optional(),
+    search: zod_1.default.string().optional(),
 };
 exports.userPaginationQuerySchema = zod_1.default.object({
     query: zod_1.default.object(paginationFields),

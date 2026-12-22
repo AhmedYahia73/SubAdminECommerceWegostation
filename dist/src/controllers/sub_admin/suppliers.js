@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.getSupplierLists = getSupplierLists;
 exports.listSuppliers = listSuppliers;
 exports.selectSuppliers = selectSuppliers;
 exports.getSupplierById = getSupplierById;
@@ -12,6 +13,7 @@ const schema_1 = require("../../models/schema");
 const Errors_1 = require("../../Errors");
 const response_1 = require("../../utils/response");
 const helpers_1 = require("../../services/pos/helpers");
+const localization_1 = require("../../utils/localization");
 function formatSupplier(row) {
     const debit = (0, helpers_1.toNum)(row.debit, 0);
     const credit = (0, helpers_1.toNum)(row.credit, 0);
@@ -22,14 +24,26 @@ function formatSupplier(row) {
         companyName: row.company_name ?? null,
         email: row.email ?? null,
         address: row.address ?? null,
-        country: row.country ?? null,
-        city: row.city ?? null,
+        city_id: row.city_id ?? null,
         debit: (0, helpers_1.round2)(debit),
         credit: (0, helpers_1.round2)(credit),
         balance: (0, helpers_1.round2)(credit - debit),
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
     };
+}
+async function getSupplierLists(req, res) {
+    const db = req.db;
+    const lang = (0, localization_1.extractLang)(req);
+    const citiesRaw = await db
+        .select({ id: schema_1.cities.id, name: schema_1.cities.name })
+        .from(schema_1.cities)
+        .where((0, drizzle_orm_1.eq)(schema_1.cities.status, true));
+    const citiesList = citiesRaw.map((c) => ({
+        id: c.id,
+        name: (0, localization_1.getLocalizedText)(c.name, lang),
+    }));
+    return (0, response_1.SuccessResponse)(res, { cities: citiesList }, 200);
 }
 async function listSuppliers(req, res) {
     const db = req.db;
@@ -70,7 +84,12 @@ async function getSupplierById(req, res) {
 }
 async function createSupplier(req, res) {
     const db = req.db;
-    const { name, phone, companyName, email, address, country, city, debit, credit } = req.body;
+    const { name, phone, companyName, email, address, city_id, debit, credit } = req.body;
+    if (city_id) {
+        const [cityExists] = await db.select({ id: schema_1.cities.id }).from(schema_1.cities).where((0, drizzle_orm_1.eq)(schema_1.cities.id, city_id)).limit(1);
+        if (!cityExists)
+            throw new Errors_1.NotFound("City not found");
+    }
     const id = (0, crypto_1.randomUUID)();
     await db.insert(schema_1.suppliers).values({
         id,
@@ -79,8 +98,7 @@ async function createSupplier(req, res) {
         company_name: companyName ?? null,
         email: email ?? null,
         address: address ?? null,
-        country: country ?? null,
-        city: city ?? null,
+        city_id: city_id ?? null,
         debit: (0, helpers_1.toDecimalStr)((0, helpers_1.toNum)(debit, 0), 2),
         credit: (0, helpers_1.toDecimalStr)((0, helpers_1.toNum)(credit, 0), 2),
     });
@@ -93,7 +111,12 @@ async function updateSupplier(req, res) {
     const [existing] = await db.select().from(schema_1.suppliers).where((0, drizzle_orm_1.eq)(schema_1.suppliers.id, id)).limit(1);
     if (!existing)
         throw new Errors_1.NotFound("Supplier not found");
-    const { name, phone, companyName, email, address, country, city } = req.body;
+    const { name, phone, companyName, email, address, city_id } = req.body;
+    if (city_id !== undefined && city_id !== null) {
+        const [cityExists] = await db.select({ id: schema_1.cities.id }).from(schema_1.cities).where((0, drizzle_orm_1.eq)(schema_1.cities.id, city_id)).limit(1);
+        if (!cityExists)
+            throw new Errors_1.NotFound("City not found");
+    }
     const updateData = {};
     if (name !== undefined)
         updateData.name = name;
@@ -105,10 +128,8 @@ async function updateSupplier(req, res) {
         updateData.email = email;
     if (address !== undefined)
         updateData.address = address;
-    if (country !== undefined)
-        updateData.country = country;
-    if (city !== undefined)
-        updateData.city = city;
+    if (city_id !== undefined)
+        updateData.city_id = city_id;
     if (Object.keys(updateData).length > 0) {
         await db.update(schema_1.suppliers).set(updateData).where((0, drizzle_orm_1.eq)(schema_1.suppliers.id, id));
     }

@@ -28,6 +28,7 @@ async function formatBranch(db, row) {
     return {
         id: row.id,
         name: row.name,
+        nameAr: row.name_ar,
         status: row.status,
         lat: row.lat !== null ? (0, helpers_1.toNum)(row.lat) : null,
         lng: row.lng !== null ? (0, helpers_1.toNum)(row.lng) : null,
@@ -43,7 +44,9 @@ async function formatBranch(db, row) {
 async function listBranches(req, res) {
     const db = req.db;
     const { page, limit, offset, search } = (0, helpers_1.getListPagination)(req);
-    const whereClause = search ? (0, drizzle_orm_1.like)(schema_1.branches.name, `%${search}%`) : undefined;
+    const whereClause = search
+        ? (0, drizzle_orm_1.or)((0, drizzle_orm_1.like)(schema_1.branches.name, `%${search}%`), (0, drizzle_orm_1.like)(schema_1.branches.name_ar, `%${search}%`))
+        : undefined;
     const [countRow] = await db
         .select({ total: (0, drizzle_orm_1.sql) `count(*)` })
         .from(schema_1.branches)
@@ -61,7 +64,7 @@ async function listBranches(req, res) {
 }
 async function selectBranches(req, res) {
     const rows = await req.db
-        .select({ id: schema_1.branches.id, name: schema_1.branches.name })
+        .select({ id: schema_1.branches.id, name: schema_1.branches.name, nameAr: schema_1.branches.name_ar })
         .from(schema_1.branches)
         .where((0, drizzle_orm_1.eq)(schema_1.branches.status, "active"))
         .orderBy(schema_1.branches.name);
@@ -93,12 +96,13 @@ async function resolveBranchAccountIds(db, requestedIds) {
 }
 async function createBranch(req, res) {
     const db = req.db;
-    const { name, financialAccountIds, status, lat, lng } = req.body;
+    const { name, nameAr, financialAccountIds, status, lat, lng } = req.body;
     const accountIds = await resolveBranchAccountIds(db, financialAccountIds);
     const id = (0, crypto_1.randomUUID)();
     await db.insert(schema_1.branches).values({
         id,
         name,
+        name_ar: nameAr,
         status,
         lat: lat != null ? String(lat) : null,
         lng: lng != null ? String(lng) : null,
@@ -121,7 +125,7 @@ async function updateBranch(req, res) {
     const [existing] = await db.select().from(schema_1.branches).where((0, drizzle_orm_1.eq)(schema_1.branches.id, id)).limit(1);
     if (!existing)
         throw new Errors_1.NotFound("Branch not found");
-    const { name, financialAccountIds, status, lat, lng } = req.body;
+    const { name, nameAr, financialAccountIds, status, lat, lng } = req.body;
     if (financialAccountIds !== undefined) {
         const nextIds = await resolveBranchAccountIds(db, financialAccountIds);
         const currentLinks = await db
@@ -156,6 +160,8 @@ async function updateBranch(req, res) {
     const updateData = {};
     if (name !== undefined)
         updateData.name = name;
+    if (nameAr !== undefined)
+        updateData.name_ar = nameAr;
     if (status !== undefined)
         updateData.status = status;
     if (lat !== undefined)

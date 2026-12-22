@@ -7,6 +7,7 @@ const checkpermission_1 = require("../../middlewares/checkpermission");
 const validation_1 = require("../../middlewares/validation");
 const suppliers_2 = require("../../validators/sub_admin/suppliers");
 const router = (0, express_1.Router)();
+router.get("/lists", (0, checkpermission_1.checkPermission)("suppliers", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(suppliers_1.getSupplierLists));
 router.get("/select", (0, checkpermission_1.checkPermission)("suppliers", ["view", "add", "edit"]), (0, catchAsync_1.catchAsync)(suppliers_1.selectSuppliers));
 router.get("/", (0, checkpermission_1.checkPermission)("suppliers", "view"), (0, catchAsync_1.catchAsync)(suppliers_1.listSuppliers));
 router.get("/:id", (0, checkpermission_1.checkPermission)("suppliers", "view"), (0, catchAsync_1.catchAsync)(suppliers_1.getSupplierById));

@@ -13,8 +13,7 @@ exports.createSupplierSchema = zod_1.default.object({
         companyName: zod_1.default.string().trim().max(255).optional().nullable(),
         email: zod_1.default.string().trim().email("Invalid email").max(255).optional().nullable(),
         address: zod_1.default.string().trim().max(255).optional().nullable(),
-        country: zod_1.default.string().trim().max(100).optional().nullable(),
-        city: zod_1.default.string().trim().max(100).optional().nullable(),
+        city_id: zod_1.default.string().trim().min(1).max(36).optional().nullable(),
         debit: zod_1.default.number().min(0).optional(),
         credit: zod_1.default.number().min(0).optional(),
     })
@@ -29,8 +28,7 @@ exports.updateSupplierSchema = zod_1.default.object({
         companyName: zod_1.default.string().trim().max(255).optional().nullable(),
         email: zod_1.default.string().trim().email("Invalid email").max(255).optional().nullable(),
         address: zod_1.default.string().trim().max(255).optional().nullable(),
-        country: zod_1.default.string().trim().max(100).optional().nullable(),
-        city: zod_1.default.string().trim().max(100).optional().nullable(),
+        city_id: zod_1.default.string().trim().min(1).max(36).optional().nullable(),
     })
         .strict(),
 });

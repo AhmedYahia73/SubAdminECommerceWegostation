@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.getCustomerLists = getCustomerLists;
 exports.getAllCustomers = getAllCustomers;
 exports.getCustomersSelection = getCustomersSelection;
 exports.getCustomerById = getCustomerById;
@@ -18,8 +19,23 @@ const response_1 = require("../../utils/response");
 const imageService_1 = require("../../services/imageService");
 const pagination_1 = require("../../utils/pagination");
 const search_1 = require("../../utils/search");
+const localization_1 = require("../../utils/localization");
+async function getCustomerLists(req, res) {
+    const db = req.db;
+    const lang = (0, localization_1.extractLang)(req);
+    const [citiesRaw, groupsRaw] = await Promise.all([
+        db.select({ id: schema_1.cities.id, name: schema_1.cities.name }).from(schema_1.cities).where((0, drizzle_orm_1.eq)(schema_1.cities.status, true)),
+        db.select({ id: schema_1.customerGroups.id, name: schema_1.customerGroups.name }).from(schema_1.customerGroups).where((0, drizzle_orm_1.eq)(schema_1.customerGroups.status, "active")),
+    ]);
+    const citiesList = citiesRaw.map((c) => ({
+        id: c.id,
+        name: (0, localization_1.getLocalizedText)(c.name, lang),
+    }));
+    return (0, response_1.SuccessResponse)(res, { cities: citiesList, customer_groups: groupsRaw }, 200);
+}
 async function getAllCustomers(req, res) {
     const db = req.db;
+    const lang = (0, localization_1.extractLang)(req);
     const { page, limit, offset } = (0, pagination_1.getPaginationParams)(req);
     const search = (0, search_1.extractSearchTerm)(req);
     const whereCondition = (0, search_1.buildTextSearchCondition)([schema_1.customers.name, schema_1.customers.phone, schema_1.customers.whats_app, schema_1.customers.email], search);
@@ -28,7 +44,7 @@ async function getAllCustomers(req, res) {
         .from(schema_1.customers)
         .where(whereCondition);
     const total = Number(countResult?.total || 0);
-    const list = await db
+    const rawList = await db
         .select({
         id: schema_1.customers.id,
         name: schema_1.customers.name,
@@ -36,8 +52,8 @@ async function getAllCustomers(req, res) {
         whats_app: schema_1.customers.whats_app,
         email: schema_1.customers.email,
         address: schema_1.customers.address,
-        country: schema_1.customers.country,
-        city: schema_1.customers.city,
+        city_id: schema_1.customers.city_id,
+        city_name_raw: schema_1.cities.name,
         note: schema_1.customers.note,
         groupId: schema_1.customers.group_id,
         order_num: schema_1.customers.order_num,
@@ -47,9 +63,16 @@ async function getAllCustomers(req, res) {
         updatedAt: schema_1.customers.updatedAt,
     })
         .from(schema_1.customers)
+        .leftJoin(schema_1.cities, (0, drizzle_orm_1.eq)(schema_1.customers.city_id, schema_1.cities.id))
         .where(whereCondition)
         .limit(limit)
         .offset(offset);
+    const list = rawList.map(({ city_name_raw, ...item }) => ({
+        ...item,
+        city: item.city_id
+            ? { id: item.city_id, name: city_name_raw ? (0, localization_1.getLocalizedText)(city_name_raw, lang) : null }
+            : null,
+    }));
     return (0, response_1.SuccessResponse)(res, {
         customers: list,
         pagination: (0, pagination_1.buildPaginationMeta)(total, page, limit),
@@ -67,6 +90,7 @@ async function getCustomersSelection(req, res) {
 }
 async function getCustomerById(req, res) {
     const db = req.db;
+    const lang = (0, localization_1.extractLang)(req);
     const { id } = req.params;
     const row = await db
         .select({
@@ -76,8 +100,8 @@ async function getCustomerById(req, res) {
         whats_app: schema_1.customers.whats_app,
         email: schema_1.customers.email,
         address: schema_1.customers.address,
-        country: schema_1.customers.country,
-        city: schema_1.customers.city,
+        city_id: schema_1.customers.city_id,
+        city_name_raw: schema_1.cities.name,
         note: schema_1.customers.note,
         groupId: schema_1.customers.group_id,
         order_num: schema_1.customers.order_num,
@@ -87,15 +111,24 @@ async function getCustomerById(req, res) {
         updatedAt: schema_1.customers.updatedAt,
     })
         .from(schema_1.customers)
+        .leftJoin(schema_1.cities, (0, drizzle_orm_1.eq)(schema_1.customers.city_id, schema_1.cities.id))
         .where((0, drizzle_orm_1.eq)(schema_1.customers.id, id))
         .limit(1);
     if (!row[0])
         throw new Errors_1.NotFound("Customer not found");
-    return (0, response_1.SuccessResponse)(res, { customer: row[0] }, 200);
+    const { city_name_raw, ...customerData } = row[0];
+    return (0, response_1.SuccessResponse)(res, {
+        customer: {
+            ...customerData,
+            city: customerData.city_id
+                ? { id: customerData.city_id, name: city_name_raw ? (0, localization_1.getLocalizedText)(city_name_raw, lang) : null }
+                : null,
+        },
+    }, 200);
 }
 async function createCustomer(req, res) {
     const db = req.db;
-    const { name, phone, whats_app, email, address, country, city, note, groupId, image, password } = req.body;
+    const { name, phone, whats_app, email, address, city_id, note, groupId, image, password } = req.body;
     const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
     const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
     if (email) {
@@ -106,6 +139,11 @@ async function createCustomer(req, res) {
     const existingPhone = await db.select({ id: schema_1.customers.id }).from(schema_1.customers).where((0, drizzle_orm_1.eq)(schema_1.customers.phone, phone)).limit(1);
     if (existingPhone[0])
         throw new Errors_1.ConflictError("Phone already exists");
+    if (city_id) {
+        const [cityExists] = await db.select({ id: schema_1.cities.id }).from(schema_1.cities).where((0, drizzle_orm_1.eq)(schema_1.cities.id, city_id)).limit(1);
+        if (!cityExists)
+            throw new Errors_1.NotFound("City not found");
+    }
     if (groupId) {
         const [g] = await db.select({ id: schema_1.customerGroups.id }).from(schema_1.customerGroups).where((0, drizzle_orm_1.eq)(schema_1.customerGroups.id, groupId)).limit(1);
         if (!g)
@@ -122,8 +160,7 @@ async function createCustomer(req, res) {
         whats_app: typeof whats_app === "string" && whats_app.trim() ? whats_app.trim() : null,
         email: email ?? null,
         address: address ?? null,
-        country: country ?? null,
-        city: city ?? null,
+        city_id: city_id ?? null,
         note: note ?? null,
         group_id: groupId ?? null,
         order_num: order_num ?? 0,
@@ -136,7 +173,7 @@ async function createCustomer(req, res) {
 async function updateCustomer(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, phone, whats_app, email, address, country, city, note, groupId, image, password } = req.body;
+    const { name, phone, whats_app, email, address, city_id, note, groupId, image, password } = req.body;
     const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
     const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
     const existing = await db.select().from(schema_1.customers).where((0, drizzle_orm_1.eq)(schema_1.customers.id, id)).limit(1);
@@ -151,6 +188,11 @@ async function updateCustomer(req, res) {
         const phoneTaken = await db.select({ id: schema_1.customers.id }).from(schema_1.customers).where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.customers.phone, phone), (0, drizzle_orm_1.ne)(schema_1.customers.id, id))).limit(1);
         if (phoneTaken[0])
             throw new Errors_1.ConflictError("Phone already exists");
+    }
+    if (city_id !== undefined && city_id !== null) {
+        const [cityExists] = await db.select({ id: schema_1.cities.id }).from(schema_1.cities).where((0, drizzle_orm_1.eq)(schema_1.cities.id, city_id)).limit(1);
+        if (!cityExists)
+            throw new Errors_1.NotFound("City not found");
     }
     if (groupId) {
         const [g] = await db.select({ id: schema_1.customerGroups.id }).from(schema_1.customerGroups).where((0, drizzle_orm_1.eq)(schema_1.customerGroups.id, groupId)).limit(1);
@@ -169,10 +211,8 @@ async function updateCustomer(req, res) {
         updateData.email = email;
     if (address !== undefined)
         updateData.address = address;
-    if (country !== undefined)
-        updateData.country = country;
-    if (city !== undefined)
-        updateData.city = city;
+    if (city_id !== undefined)
+        updateData.city_id = city_id;
     if (note !== undefined)
         updateData.note = note;
     if (groupId !== undefined)

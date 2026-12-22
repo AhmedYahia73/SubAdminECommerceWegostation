@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getAllProducts = getAllProducts;
 exports.getProductLists = getProductLists;
+exports.allCategories = allCategories;
 exports.getProductCategoryChildren = getProductCategoryChildren;
 exports.getProductsSelection = getProductsSelection;
 exports.getProductById = getProductById;
@@ -317,6 +318,26 @@ async function getProductLists(req, res) {
         warranties: warrantiesList,
         custom_labels: customLabelsList,
         size_charts: sizeChartsList,
+    }, 200);
+}
+// 2. Relational Lists Endpoint for Creating / Editing Products
+async function allCategories(req, res) {
+    const db = req.db;
+    const lang = req.query.lang;
+    const rows = await db
+        .select({
+        id: schema_1.categories.id,
+        name: schema_1.categories.name,
+        category_id: schema_1.categories.category_id,
+    })
+        .from(schema_1.categories);
+    const allCategoriesList = rows.map((c) => ({
+        id: c.id,
+        name: (0, localization_1.getLocalizedText)(c.name, lang),
+        category_id: c.category_id,
+    }));
+    return (0, response_1.SuccessResponse)(res, {
+        allCategoriesList,
     }, 200);
 }
 // 2.0.1 Leaf Child Categories by Category ID (for Product Create/Edit Cascading Select)

@@ -13,6 +13,8 @@ exports.createPointOfSaleSchema = zod_1.default.object({
         branchId: zod_1.default.string().trim().min(1),
         printType: zod_1.default.enum(["usb", "network"]),
         printerHost: zod_1.default.string().trim().max(255).optional().nullable(),
+        printerName: zod_1.default.string().trim().min(1, "printerName is required").max(255),
+        printerIp: zod_1.default.string().trim().min(1, "printerIp is required").max(255),
         status: zod_1.default.enum(["active", "inactive"]),
         financialAccountIds: zod_1.default.array(zod_1.default.string().trim().min(1)).min(1),
     })
@@ -29,6 +31,8 @@ exports.updatePointOfSaleSchema = zod_1.default.object({
         branchId: zod_1.default.string().trim().min(1).optional(),
         printType: zod_1.default.enum(["usb", "network"]).optional(),
         printerHost: zod_1.default.string().trim().max(255).optional().nullable(),
+        printerName: zod_1.default.string().trim().min(1).max(255).optional(),
+        printerIp: zod_1.default.string().trim().min(1).max(255).optional(),
         status: zod_1.default.enum(["active", "inactive"]).optional(),
         financialAccountIds: zod_1.default.array(zod_1.default.string().trim().min(1)).min(1).optional(),
     })

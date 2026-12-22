@@ -6,6 +6,7 @@ const drizzle_orm_1 = require("drizzle-orm");
 exports.branches = (0, mysql_core_1.mysqlTable)("branch", {
     id: (0, mysql_core_1.char)("id", { length: 36 }).primaryKey().default((0, drizzle_orm_1.sql) `(UUID())`),
     name: (0, mysql_core_1.varchar)("name", { length: 255 }).notNull(),
+    name_ar: (0, mysql_core_1.varchar)("name_ar", { length: 255 }).notNull(),
     status: (0, mysql_core_1.mysqlEnum)("status", ["active", "inactive"]).default("active").notNull(),
     lat: (0, mysql_core_1.decimal)("lat", { precision: 10, scale: 7 }),
     lng: (0, mysql_core_1.decimal)("lng", { precision: 10, scale: 7 }),

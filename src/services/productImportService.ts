@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import { randomUUID } from "crypto";
 import { eq } from "drizzle-orm";
 import { MySql2Database } from "drizzle-orm/mysql2";
@@ -531,6 +532,36 @@ export async function generateProductImportTemplateBuffer(
 }
 
 /**
+ * Strips worksheet comment/vmlDrawing relationships that trigger an ExcelJS v4.4.0 bug
+ * ("Cannot read properties of undefined (reading 'comments')") when comment XML paths
+ * or targets don't match ExcelJS's hardcoded `../comments<N>.xml` pattern.
+ */
+async function sanitizeXlsxBuffer(fileBuffer: Buffer): Promise<Buffer> {
+  const zip = await JSZip.loadAsync(fileBuffer);
+  const relsFiles = Object.keys(zip.files).filter((name) =>
+    /^xl\/worksheets\/_rels\/sheet\d+\.xml\.rels$/i.test(name)
+  );
+
+  let modified = false;
+  for (const relsPath of relsFiles) {
+    const file = zip.file(relsPath);
+    if (!file) continue;
+    const xml = await file.async("string");
+    const cleaned = xml.replace(
+      /<Relationship\b[^>]*Type=["'][^"']*\/(comments|threadedComment|vmlDrawing)["'][^>]*\/?>(\s*<\/Relationship>)?/gi,
+      ""
+    );
+    if (cleaned !== xml) {
+      zip.file(relsPath, cleaned);
+      modified = true;
+    }
+  }
+
+  if (!modified) return fileBuffer;
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
+/**
  * Parses, validates (with LIKE '%...%' name resolution), and optionally commits bulk products from an .xlsx buffer.
  */
 export async function importProductsFromExcel(
@@ -540,7 +571,8 @@ export async function importProductsFromExcel(
 ): Promise<ProductImportResult> {
   const wb = new ExcelJS.Workbook();
   try {
-    await wb.xlsx.load(fileBuffer as any);
+    const sanitizedBuffer = await sanitizeXlsxBuffer(fileBuffer);
+    await wb.xlsx.load(sanitizedBuffer as any);
   } catch (err: any) {
     console.error("[importProductsFromExcel] Failed to load .xlsx:", err);
     const reason = err?.message ? `: ${err.message}` : "";
