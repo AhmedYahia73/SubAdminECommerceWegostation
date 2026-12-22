@@ -101,6 +101,7 @@ export interface ProductImportResult {
     errorCount: number;
   };
   preview: ProductImportPreviewItem[];
+  createdCategories: Array<{ id: string; name: Record<string, string>; category_id: string | null }>;
   createdProducts: Array<{ id: string; name: Record<string, string>; row: number }>;
   skipped: SkippedProductRow[];
   errors: ImportRowError[];
@@ -660,8 +661,45 @@ export async function importProductsFromExcel(
   const errors: ImportRowError[] = [];
   const skipped: SkippedProductRow[] = [];
   const parsedProducts: ParsedProductInput[] = [];
+  const pendingNewCategories: Array<{ id: string; name: Record<string, string>; category_id: string | null }> = [];
+  const pendingNewCategoryByKey = new Map<string, string>();
   const seenFileKeys = new Set<string>();
   const productLookupByName = new Map<string, ParsedProductInput[]>();
+
+  const buildCategoryNameObj = (rawName: string): Record<string, string> => {
+    const trimmed = rawName.trim();
+    const obj: Record<string, string> = {};
+    if (allActiveLangs.length > 0) {
+      for (const l of allActiveLangs) {
+        obj[l.name] = trimmed;
+      }
+    } else {
+      obj[primaryLang] = trimmed;
+    }
+    return obj;
+  };
+
+  const queueNewCategory = (rawName: string, parentId: string | null): string => {
+    const key = `${parentId ?? "root"}::${normalizeSearchText(rawName)}`;
+    const existingId = pendingNewCategoryByKey.get(key);
+    if (existingId) return existingId;
+
+    const id = randomUUID();
+    const name = buildCategoryNameObj(rawName);
+    pendingNewCategoryByKey.set(key, id);
+    pendingNewCategories.push({ id, name, category_id: parentId });
+
+    const newCandidates = buildCandidates([{ id, name }], (c) => c.name);
+    allCategoryCandidates.push(...newCandidates);
+    if (parentId === null) {
+      topLevelCategoryCandidates.push(...newCandidates);
+    } else {
+      const list = subCategoryMapByParent.get(parentId) ?? [];
+      list.push(...newCandidates);
+      subCategoryMapByParent.set(parentId, list);
+    }
+    return id;
+  };
 
   const registerProductNameLookup = (normKey: string, item: ParsedProductInput) => {
     if (!normKey) return;
@@ -717,6 +755,9 @@ export async function importProductsFromExcel(
       if (catResolved.error && catResolved.error.endsWith("not found")) {
         catResolved = resolveByNameLike(categoryInput, allCategoryCandidates, "Category");
       }
+      if (catResolved.error && catResolved.error.endsWith("not found")) {
+        catResolved = { id: queueNewCategory(categoryInput, null) };
+      }
     }
     if (categoryInput && catResolved.error) {
       errors.push({ sheet: "Products", row: rowNumber, column: "category", message: catResolved.error });
@@ -754,12 +795,14 @@ export async function importProductsFromExcel(
       }
     }
 
-    // Sub-category lookup (scoped to resolved category)
+    // Sub-category lookup (scoped to resolved category; auto-created if not found)
     let subCategoryId: string | null = null;
     if (data.sub_category && catResolved.id) {
       const subCandidates = subCategoryMapByParent.get(catResolved.id) ?? [];
       const subRes = resolveByNameLike(data.sub_category, subCandidates, "Sub-category");
-      if (subRes.error) {
+      if (subRes.error && subRes.error.endsWith("not found")) {
+        subCategoryId = queueNewCategory(data.sub_category, catResolved.id);
+      } else if (subRes.error) {
         errors.push({ sheet: "Products", row: rowNumber, column: "sub_category", message: subRes.error });
       } else {
         subCategoryId = subRes.id ?? null;
@@ -1100,16 +1143,27 @@ export async function importProductsFromExcel(
         errorCount: errors.length,
       },
       preview,
+      createdCategories: [],
       createdProducts: [],
       skipped,
       errors,
     };
   }
 
-  // Commit all valid products inside a single transaction
+  // Commit all new categories and valid products inside a single transaction
   const createdProducts: Array<{ id: string; name: Record<string, string>; row: number }> = [];
 
   await db.transaction(async (tx) => {
+    const rootNewCategories = pendingNewCategories.filter((c) => !c.category_id);
+    const childNewCategories = pendingNewCategories.filter((c) => !!c.category_id);
+    for (const cat of [...rootNewCategories, ...childNewCategories]) {
+      await tx.insert(categories).values({
+        id: cat.id,
+        name: cat.name,
+        category_id: cat.category_id,
+      });
+    }
+
     for (const item of parsedProducts) {
       const productId = randomUUID();
       await tx.insert(products).values({
@@ -1192,6 +1246,7 @@ export async function importProductsFromExcel(
       errorCount: 0,
     },
     preview,
+    createdCategories: pendingNewCategories,
     createdProducts,
     skipped,
     errors: [],

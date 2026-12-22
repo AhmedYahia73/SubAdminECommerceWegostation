@@ -7,6 +7,7 @@ exports.normalizeSearchText = normalizeSearchText;
 exports.generateProductImportTemplateBuffer = generateProductImportTemplateBuffer;
 exports.importProductsFromExcel = importProductsFromExcel;
 const exceljs_1 = __importDefault(require("exceljs"));
+const jszip_1 = __importDefault(require("jszip"));
 const crypto_1 = require("crypto");
 const drizzle_orm_1 = require("drizzle-orm");
 const schema_1 = require("../models/schema");
@@ -396,12 +397,37 @@ async function generateProductImportTemplateBuffer(db, lang) {
     return Buffer.from(out);
 }
 /**
+ * Strips worksheet comment/vmlDrawing relationships that trigger an ExcelJS v4.4.0 bug
+ * ("Cannot read properties of undefined (reading 'comments')") when comment XML paths
+ * or targets don't match ExcelJS's hardcoded `../comments<N>.xml` pattern.
+ */
+async function sanitizeXlsxBuffer(fileBuffer) {
+    const zip = await jszip_1.default.loadAsync(fileBuffer);
+    const relsFiles = Object.keys(zip.files).filter((name) => /^xl\/worksheets\/_rels\/sheet\d+\.xml\.rels$/i.test(name));
+    let modified = false;
+    for (const relsPath of relsFiles) {
+        const file = zip.file(relsPath);
+        if (!file)
+            continue;
+        const xml = await file.async("string");
+        const cleaned = xml.replace(/<Relationship\b[^>]*Type=["'][^"']*\/(comments|threadedComment|vmlDrawing)["'][^>]*\/?>(\s*<\/Relationship>)?/gi, "");
+        if (cleaned !== xml) {
+            zip.file(relsPath, cleaned);
+            modified = true;
+        }
+    }
+    if (!modified)
+        return fileBuffer;
+    return zip.generateAsync({ type: "nodebuffer" });
+}
+/**
  * Parses, validates (with LIKE '%...%' name resolution), and optionally commits bulk products from an .xlsx buffer.
  */
 async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
     const wb = new exceljs_1.default.Workbook();
     try {
-        await wb.xlsx.load(fileBuffer);
+        const sanitizedBuffer = await sanitizeXlsxBuffer(fileBuffer);
+        await wb.xlsx.load(sanitizedBuffer);
     }
     catch (err) {
         console.error("[importProductsFromExcel] Failed to load .xlsx:", err);
