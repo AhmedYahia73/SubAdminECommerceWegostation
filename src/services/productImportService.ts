@@ -16,6 +16,7 @@ import {
   customLabels,
   warranties,
   sizeCharts,
+  attributes,
   values,
   languages,
 } from "../models/schema";
@@ -102,6 +103,8 @@ export interface ProductImportResult {
   };
   preview: ProductImportPreviewItem[];
   createdCategories: Array<{ id: string; name: Record<string, string>; category_id: string | null }>;
+  createdAttributes: Array<{ id: string; name: Record<string, string> }>;
+  createdValues: Array<{ id: string; attribute_id: string; name: Record<string, string>; value: string }>;
   createdProducts: Array<{ id: string; name: Record<string, string>; row: number }>;
   skipped: SkippedProductRow[];
   errors: ImportRowError[];
@@ -610,6 +613,7 @@ export async function importProductsFromExcel(
     allCustomLabels,
     allWarranties,
     allSizeCharts,
+    allAttributes,
     allValues,
     allActiveLangs,
     existingProducts,
@@ -622,6 +626,7 @@ export async function importProductsFromExcel(
     db.select({ id: customLabels.id, name: customLabels.name }).from(customLabels).where(eq(customLabels.status, true)),
     db.select({ id: warranties.id, text: warranties.text }).from(warranties),
     db.select({ id: sizeCharts.id, name: sizeCharts.name }).from(sizeCharts),
+    db.select({ id: attributes.id, name: attributes.name }).from(attributes),
     db.select({ id: values.id, name: values.name, value: values.value }).from(values),
     db.select({ name: languages.name }).from(languages).where(eq(languages.status, true)),
     db.select({ id: products.id, name: products.name, category_id: products.category_id }).from(products),
@@ -647,6 +652,7 @@ export async function importProductsFromExcel(
   const customLabelCandidates = buildCandidates(allCustomLabels, (cl) => cl.name);
   const warrantyCandidates = buildCandidates(allWarranties, (w) => w.text);
   const sizeChartCandidates = buildCandidates(allSizeCharts, (sc) => sc.name);
+  const attributeCandidates = buildCandidates(allAttributes, (a) => a.name);
   const valueCandidates = buildCandidates(allValues, (v) => v.name, (v) => (v.value ? [v.value] : []));
   const existingProductCandidates = buildCandidates(existingProducts, (p) => p.name);
 
@@ -663,6 +669,10 @@ export async function importProductsFromExcel(
   const parsedProducts: ParsedProductInput[] = [];
   const pendingNewCategories: Array<{ id: string; name: Record<string, string>; category_id: string | null }> = [];
   const pendingNewCategoryByKey = new Map<string, string>();
+  const pendingNewAttributes: Array<{ id: string; name: Record<string, string> }> = [];
+  const pendingNewAttributeByKey = new Map<string, string>();
+  const pendingNewValues: Array<{ id: string; attribute_id: string; name: Record<string, string>; value: string }> = [];
+  const pendingNewValueByKey = new Map<string, string>();
   const seenFileKeys = new Set<string>();
   const productLookupByName = new Map<string, ParsedProductInput[]>();
 
@@ -677,6 +687,58 @@ export async function importProductsFromExcel(
       obj[primaryLang] = trimmed;
     }
     return obj;
+  };
+
+  const getOrQueueAttribute = (rawAttrName?: string): string => {
+    const trimmed = (rawAttrName || "").trim();
+    if (trimmed) {
+      const existing = resolveByNameLike(trimmed, attributeCandidates, "Attribute");
+      if (existing.id) return existing.id;
+
+      const key = normalizeSearchText(trimmed);
+      const queued = pendingNewAttributeByKey.get(key);
+      if (queued) return queued;
+
+      const id = randomUUID();
+      const name = buildCategoryNameObj(trimmed);
+      pendingNewAttributeByKey.set(key, id);
+      pendingNewAttributes.push({ id, name });
+      attributeCandidates.push(...buildCandidates([{ id, name }], (a) => a.name));
+      return id;
+    }
+
+    // Default attribute ("Options" / "خيارات") when no explicit attribute column is provided
+    for (const fallback of ["Options", "خيارات"]) {
+      const existing = resolveByNameLike(fallback, attributeCandidates, "Attribute");
+      if (existing.id) return existing.id;
+    }
+    const defaultKey = "__default_options__";
+    const queuedDefault = pendingNewAttributeByKey.get(defaultKey);
+    if (queuedDefault) return queuedDefault;
+
+    const id = randomUUID();
+    const name: Record<string, string> = { ar: "خيارات", en: "Options" };
+    for (const l of allActiveLangs) {
+      if (!name[l.name]) name[l.name] = "Options";
+    }
+    pendingNewAttributeByKey.set(defaultKey, id);
+    pendingNewAttributes.push({ id, name });
+    attributeCandidates.push(...buildCandidates([{ id, name }], (a) => a.name));
+    return id;
+  };
+
+  const queueNewValue = (rawValName: string, attributeId: string): string => {
+    const trimmed = rawValName.trim();
+    const key = normalizeSearchText(trimmed);
+    const queued = pendingNewValueByKey.get(key);
+    if (queued) return queued;
+
+    const id = randomUUID();
+    const name = buildCategoryNameObj(trimmed);
+    pendingNewValueByKey.set(key, id);
+    pendingNewValues.push({ id, attribute_id: attributeId, name, value: trimmed });
+    valueCandidates.push(...buildCandidates([{ id, name, value: trimmed }], (v) => v.name, (v) => [v.value]));
+    return id;
   };
 
   const queueNewCategory = (rawName: string, parentId: string | null): string => {
@@ -1013,10 +1075,14 @@ export async function importProductsFromExcel(
     }
 
     const valueParts = rawValues.split(",").map((s) => s.trim()).filter(Boolean);
+    const rowAttributeName = (data.attribute || "").trim();
     const valueIds: string[] = [];
     for (const valName of valueParts) {
       const res = resolveByNameLike(valName, valueCandidates, "Attribute value");
-      if (res.error) {
+      if (res.error && res.error.endsWith("not found")) {
+        const attrId = getOrQueueAttribute(rowAttributeName || undefined);
+        valueIds.push(queueNewValue(valName, attrId));
+      } else if (res.error) {
         errors.push({ sheet: "Variants", row: rowNumber, column: "values", message: res.error });
       } else if (res.id) {
         valueIds.push(res.id);
@@ -1144,13 +1210,15 @@ export async function importProductsFromExcel(
       },
       preview,
       createdCategories: [],
+      createdAttributes: [],
+      createdValues: [],
       createdProducts: [],
       skipped,
       errors,
     };
   }
 
-  // Commit all new categories and valid products inside a single transaction
+  // Commit all new categories, attributes/values, and valid products inside a single transaction
   const createdProducts: Array<{ id: string; name: Record<string, string>; row: number }> = [];
 
   await db.transaction(async (tx) => {
@@ -1161,6 +1229,22 @@ export async function importProductsFromExcel(
         id: cat.id,
         name: cat.name,
         category_id: cat.category_id,
+      });
+    }
+
+    for (const attr of pendingNewAttributes) {
+      await tx.insert(attributes).values({
+        id: attr.id,
+        name: attr.name,
+      });
+    }
+
+    for (const val of pendingNewValues) {
+      await tx.insert(values).values({
+        id: val.id,
+        attribute_id: val.attribute_id,
+        name: val.name,
+        value: val.value,
       });
     }
 
@@ -1247,6 +1331,8 @@ export async function importProductsFromExcel(
     },
     preview,
     createdCategories: pendingNewCategories,
+    createdAttributes: pendingNewAttributes,
+    createdValues: pendingNewValues,
     createdProducts,
     skipped,
     errors: [],
