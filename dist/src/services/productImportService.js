@@ -450,7 +450,7 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
         throw new Errors_1.BadRequest(`Each sheet can contain at most ${MAX_ROWS_PER_SHEET} rows`);
     }
     // Load lookup tables once
-    const [allCategories, allBrands, allDiscounts, allFlashDiscounts, allTaxes, allCustomLabels, allWarranties, allSizeCharts, allValues, allActiveLangs, existingProducts,] = await Promise.all([
+    const [allCategories, allBrands, allDiscounts, allFlashDiscounts, allTaxes, allCustomLabels, allWarranties, allSizeCharts, allAttributes, allValues, allActiveLangs, existingProducts,] = await Promise.all([
         db.select({ id: schema_1.categories.id, name: schema_1.categories.name, category_id: schema_1.categories.category_id }).from(schema_1.categories),
         db.select({ id: schema_1.brands.id, name: schema_1.brands.name }).from(schema_1.brands),
         db.select({ id: schema_1.discounts.id, name: schema_1.discounts.name }).from(schema_1.discounts).where((0, drizzle_orm_1.eq)(schema_1.discounts.status, true)),
@@ -459,6 +459,7 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
         db.select({ id: schema_1.customLabels.id, name: schema_1.customLabels.name }).from(schema_1.customLabels).where((0, drizzle_orm_1.eq)(schema_1.customLabels.status, true)),
         db.select({ id: schema_1.warranties.id, text: schema_1.warranties.text }).from(schema_1.warranties),
         db.select({ id: schema_1.sizeCharts.id, name: schema_1.sizeCharts.name }).from(schema_1.sizeCharts),
+        db.select({ id: schema_1.attributes.id, name: schema_1.attributes.name }).from(schema_1.attributes),
         db.select({ id: schema_1.values.id, name: schema_1.values.name, value: schema_1.values.value }).from(schema_1.values),
         db.select({ name: schema_1.languages.name }).from(schema_1.languages).where((0, drizzle_orm_1.eq)(schema_1.languages.status, true)),
         db.select({ id: schema_1.products.id, name: schema_1.products.name, category_id: schema_1.products.category_id }).from(schema_1.products),
@@ -482,6 +483,7 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
     const customLabelCandidates = buildCandidates(allCustomLabels, (cl) => cl.name);
     const warrantyCandidates = buildCandidates(allWarranties, (w) => w.text);
     const sizeChartCandidates = buildCandidates(allSizeCharts, (sc) => sc.name);
+    const attributeCandidates = buildCandidates(allAttributes, (a) => a.name);
     const valueCandidates = buildCandidates(allValues, (v) => v.name, (v) => (v.value ? [v.value] : []));
     const existingProductCandidates = buildCandidates(existingProducts, (p) => p.name);
     // Build existing (category_id + normalized_name) set to skip duplicates
@@ -496,6 +498,10 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
     const parsedProducts = [];
     const pendingNewCategories = [];
     const pendingNewCategoryByKey = new Map();
+    const pendingNewAttributes = [];
+    const pendingNewAttributeByKey = new Map();
+    const pendingNewValues = [];
+    const pendingNewValueByKey = new Map();
     const seenFileKeys = new Set();
     const productLookupByName = new Map();
     const buildCategoryNameObj = (rawName) => {
@@ -510,6 +516,57 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
             obj[primaryLang] = trimmed;
         }
         return obj;
+    };
+    const getOrQueueAttribute = (rawAttrName) => {
+        const trimmed = (rawAttrName || "").trim();
+        if (trimmed) {
+            const existing = resolveByNameLike(trimmed, attributeCandidates, "Attribute");
+            if (existing.id)
+                return existing.id;
+            const key = normalizeSearchText(trimmed);
+            const queued = pendingNewAttributeByKey.get(key);
+            if (queued)
+                return queued;
+            const id = (0, crypto_1.randomUUID)();
+            const name = buildCategoryNameObj(trimmed);
+            pendingNewAttributeByKey.set(key, id);
+            pendingNewAttributes.push({ id, name });
+            attributeCandidates.push(...buildCandidates([{ id, name }], (a) => a.name));
+            return id;
+        }
+        // Default attribute ("Options" / "خيارات") when no explicit attribute column is provided
+        for (const fallback of ["Options", "خيارات"]) {
+            const existing = resolveByNameLike(fallback, attributeCandidates, "Attribute");
+            if (existing.id)
+                return existing.id;
+        }
+        const defaultKey = "__default_options__";
+        const queuedDefault = pendingNewAttributeByKey.get(defaultKey);
+        if (queuedDefault)
+            return queuedDefault;
+        const id = (0, crypto_1.randomUUID)();
+        const name = { ar: "خيارات", en: "Options" };
+        for (const l of allActiveLangs) {
+            if (!name[l.name])
+                name[l.name] = "Options";
+        }
+        pendingNewAttributeByKey.set(defaultKey, id);
+        pendingNewAttributes.push({ id, name });
+        attributeCandidates.push(...buildCandidates([{ id, name }], (a) => a.name));
+        return id;
+    };
+    const queueNewValue = (rawValName, attributeId) => {
+        const trimmed = rawValName.trim();
+        const key = normalizeSearchText(trimmed);
+        const queued = pendingNewValueByKey.get(key);
+        if (queued)
+            return queued;
+        const id = (0, crypto_1.randomUUID)();
+        const name = buildCategoryNameObj(trimmed);
+        pendingNewValueByKey.set(key, id);
+        pendingNewValues.push({ id, attribute_id: attributeId, name, value: trimmed });
+        valueCandidates.push(...buildCandidates([{ id, name, value: trimmed }], (v) => v.name, (v) => [v.value]));
+        return id;
     };
     const queueNewCategory = (rawName, parentId) => {
         const key = `${parentId ?? "root"}::${normalizeSearchText(rawName)}`;
@@ -818,10 +875,15 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
             continue;
         }
         const valueParts = rawValues.split(",").map((s) => s.trim()).filter(Boolean);
+        const rowAttributeName = (data.attribute || "").trim();
         const valueIds = [];
         for (const valName of valueParts) {
             const res = resolveByNameLike(valName, valueCandidates, "Attribute value");
-            if (res.error) {
+            if (res.error && res.error.endsWith("not found")) {
+                const attrId = getOrQueueAttribute(rowAttributeName || undefined);
+                valueIds.push(queueNewValue(valName, attrId));
+            }
+            else if (res.error) {
                 errors.push({ sheet: "Variants", row: rowNumber, column: "values", message: res.error });
             }
             else if (res.id) {
@@ -942,12 +1004,14 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
             },
             preview,
             createdCategories: [],
+            createdAttributes: [],
+            createdValues: [],
             createdProducts: [],
             skipped,
             errors,
         };
     }
-    // Commit all new categories and valid products inside a single transaction
+    // Commit all new categories, attributes/values, and valid products inside a single transaction
     const createdProducts = [];
     await db.transaction(async (tx) => {
         const rootNewCategories = pendingNewCategories.filter((c) => !c.category_id);
@@ -957,6 +1021,20 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
                 id: cat.id,
                 name: cat.name,
                 category_id: cat.category_id,
+            });
+        }
+        for (const attr of pendingNewAttributes) {
+            await tx.insert(schema_1.attributes).values({
+                id: attr.id,
+                name: attr.name,
+            });
+        }
+        for (const val of pendingNewValues) {
+            await tx.insert(schema_1.values).values({
+                id: val.id,
+                attribute_id: val.attribute_id,
+                name: val.name,
+                value: val.value,
             });
         }
         for (const item of parsedProducts) {
@@ -1033,6 +1111,8 @@ async function importProductsFromExcel(db, fileBuffer, mode = "commit") {
         },
         preview,
         createdCategories: pendingNewCategories,
+        createdAttributes: pendingNewAttributes,
+        createdValues: pendingNewValues,
         createdProducts,
         skipped,
         errors: [],

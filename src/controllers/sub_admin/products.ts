@@ -298,25 +298,18 @@ export async function getProductLists(req: Request, res: Response) {
   const db = req.db;
   const lang = req.query.lang as string | undefined;
 
-  // Categories (only categories that have at least one child category)
-  const allCategories = await db
+  // Categories (top-level categories where category_id IS NULL)
+  const categoriesRaw = await db
     .select({
       id: categories.id,
       name: categories.name,
-      category_id: categories.category_id,
     })
-    .from(categories);
-  const parentCategoryIds = new Set(
-    allCategories
-      .map((c) => c.category_id)
-      .filter((id): id is string => Boolean(id))
-  );
-  const categoriesList = allCategories
-    .filter((c) => parentCategoryIds.has(c.id))
-    .map((c) => ({
-      id: c.id,
-      name: getLocalizedText(c.name, lang),
-    }));
+    .from(categories)
+    .where(isNull(categories.category_id));
+  const categoriesList = categoriesRaw.map((c) => ({
+    id: c.id,
+    name: getLocalizedText(c.name, lang),
+  }));
 
   // Brands
   const brandsList = await db
