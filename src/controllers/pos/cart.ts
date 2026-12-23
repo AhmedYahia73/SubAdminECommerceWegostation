@@ -275,9 +275,10 @@ export async function addToPosCart(req: Request, res: Response) {
         and(eq(orderProduct.order_cart_id, cart.id), eq(orderProduct.product_id, product_id))
       );
 
-    const match = existingLines.find((l) =>
-      sameSortedIds(Array.isArray(l.value_ids) ? l.value_ids : [], valIds)
-    );
+    const match = existingLines.find((l) => {
+      const parsed = parseJsonIfNeeded(l.value_ids);
+      return sameSortedIds(Array.isArray(parsed) ? parsed.map(String) : [], valIds);
+    });
 
     const nextQty = (match?.quantity ?? 0) + qty;
     if (info.availableQty < nextQty) {
@@ -379,7 +380,8 @@ export async function updatePosCartItem(req: Request, res: Response) {
 
   const nextQty = Math.trunc(Number(quantity));
   if (line.product_id) {
-    const valIds = Array.isArray(line.value_ids) ? line.value_ids : [];
+    const parsedLineIds = parseJsonIfNeeded(line.value_ids);
+    const valIds = Array.isArray(parsedLineIds) ? parsedLineIds.map(String) : [];
     const info = await resolveBranchUnitPricing(db, branchId, line.product_id, valIds);
     if (info.availableQty < nextQty) {
       throw new ConflictError("Insufficient branch stock for requested quantity");

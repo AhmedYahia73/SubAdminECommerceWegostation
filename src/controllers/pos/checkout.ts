@@ -381,7 +381,8 @@ export async function posCheckout(req: Request, res: Response) {
           .from(productValues)
           .where(eq(productValues.product_id, line.product_id));
         if (pvs.length > 0) {
-          const valIds = Array.isArray(line.value_ids) ? line.value_ids : [];
+          const parsedLineValIds = parseJsonIfNeeded(line.value_ids);
+          const valIds = Array.isArray(parsedLineValIds) ? parsedLineValIds.map(String) : [];
           const foundPv = pvs.find((pv) => {
             const parsed = parseJsonIfNeeded(pv.value_ids);
             return sameSortedIds(Array.isArray(parsed) ? parsed.map(String) : [], valIds);
@@ -452,7 +453,10 @@ export async function posCheckout(req: Request, res: Response) {
         product_id: line.product_id ?? null,
         product_value_id: pvId,
         bundle_id: line.bundle_id ?? null,
-        value_ids: Array.isArray(line.value_ids) ? line.value_ids : [],
+        value_ids: (() => {
+          const parsed = parseJsonIfNeeded(line.value_ids);
+          return Array.isArray(parsed) ? parsed.map(String) : [];
+        })(),
         quantity: line.quantity,
         price: line.price,
         discount: line.discount,
