@@ -1,5 +1,6 @@
 import { Router } from "express";
 import subAdminRoute from "./sub_admin";
+import posRoute from "./pos";
 import userRoute from "./user";
 import uploadRoute from "./upload";
 import callbacksRoute from "./callbacks";
@@ -29,5 +30,8 @@ route.use("/user", userRoute);
 
 // Mount SubAdmin multi-tenancy routes
 route.use("/sub_admin", subAdminRoute);
+
+// Mount POS multi-tenancy routes
+route.use("/pos", posRoute);
 
 export default route;

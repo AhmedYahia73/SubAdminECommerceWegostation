@@ -56,6 +56,16 @@ export function getTenantAdminRoom(subdomain: string): string {
   return `tenant:${normalized}:admin`;
 }
 
+export function getTenantBranchRoom(subdomain: string, branchId: string): string {
+  const normalized = normalizeSubdomain(subdomain);
+  return `tenant:${normalized}:branch:${branchId}`;
+}
+
+export function getTenantPosRoom(subdomain: string, pointOfSaleId: string): string {
+  const normalized = normalizeSubdomain(subdomain);
+  return `tenant:${normalized}:pos:${pointOfSaleId}`;
+}
+
 export function initSocket(io: Server): void {
   ioInstance = io;
 
@@ -75,6 +85,24 @@ export function initSocket(io: Server): void {
       const canonical = await resolveCanonicalTenantSubdomain(rawSubdomain);
       if (canonical) {
         socket.join(getTenantAdminRoom(canonical));
+        const rawBranchId =
+          typeof socket.handshake.query?.branchId === "string"
+            ? socket.handshake.query.branchId.trim()
+            : typeof socket.handshake.auth?.branchId === "string"
+              ? socket.handshake.auth.branchId.trim()
+              : "";
+        if (rawBranchId) {
+          socket.join(getTenantBranchRoom(canonical, rawBranchId));
+        }
+        const rawPosId =
+          typeof socket.handshake.query?.pointOfSaleId === "string"
+            ? socket.handshake.query.pointOfSaleId.trim()
+            : typeof socket.handshake.auth?.pointOfSaleId === "string"
+              ? socket.handshake.auth.pointOfSaleId.trim()
+              : "";
+        if (rawPosId) {
+          socket.join(getTenantPosRoom(canonical, rawPosId));
+        }
       }
     }
 
@@ -82,6 +110,22 @@ export function initSocket(io: Server): void {
       const canonical = await resolveCanonicalTenantSubdomain(rawInput);
       if (canonical) {
         socket.join(getTenantAdminRoom(canonical));
+      }
+    });
+
+    socket.on("join_pos_branch", async (payload: { subdomain?: string; branchId?: string }) => {
+      const canonical = await resolveCanonicalTenantSubdomain(payload?.subdomain || "");
+      const branchId = typeof payload?.branchId === "string" ? payload.branchId.trim() : "";
+      if (canonical && branchId) {
+        socket.join(getTenantBranchRoom(canonical, branchId));
+      }
+    });
+
+    socket.on("join_pos", async (payload: { subdomain?: string; pointOfSaleId?: string }) => {
+      const canonical = await resolveCanonicalTenantSubdomain(payload?.subdomain || "");
+      const posId = typeof payload?.pointOfSaleId === "string" ? payload.pointOfSaleId.trim() : "";
+      if (canonical && posId) {
+        socket.join(getTenantPosRoom(canonical, posId));
       }
     });
   });
@@ -103,4 +147,40 @@ export function emitNewNotification(
 ): void {
   if (!ioInstance || !subdomain) return;
   ioInstance.to(getTenantAdminRoom(subdomain)).emit("new_notification", notification);
+}
+
+export function emitBranchOnlineOrderCreated(
+  subdomain: string,
+  branchId: string,
+  order: Record<string, unknown>
+): void {
+  if (!ioInstance || !subdomain || !branchId) return;
+  ioInstance.to(getTenantBranchRoom(subdomain, branchId)).emit("online_order:created", order);
+}
+
+export function emitBranchOnlineOrderClaimed(
+  subdomain: string,
+  branchId: string,
+  payload: { orderId: string; handledByCashierId: string; status: string }
+): void {
+  if (!ioInstance || !subdomain || !branchId) return;
+  ioInstance.to(getTenantBranchRoom(subdomain, branchId)).emit("online_order:claimed", payload);
+}
+
+export function emitBranchOnlineOrderUpdated(
+  subdomain: string,
+  branchId: string,
+  order: Record<string, unknown>
+): void {
+  if (!ioInstance || !subdomain || !branchId) return;
+  ioInstance.to(getTenantBranchRoom(subdomain, branchId)).emit("online_order:updated", order);
+}
+
+export function emitPosShiftHandoverPrompt(
+  subdomain: string,
+  pointOfSaleId: string,
+  payload: Record<string, unknown>
+): void {
+  if (!ioInstance || !subdomain || !pointOfSaleId) return;
+  ioInstance.to(getTenantPosRoom(subdomain, pointOfSaleId)).emit("shift:handover_prompt", payload);
 }
