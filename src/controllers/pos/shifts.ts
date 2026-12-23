@@ -74,6 +74,21 @@ function hasNextShiftPassedMaxStart(
   if (allActiveWindows.length === 0) return null;
   const curMin = nowMinutes(now);
 
+  // If the open main shift's own window is still active, stay in it (do not roll over on overlapping windows)
+  if (openMainShift.shift_id) {
+    const ownWindow = allActiveWindows.find((w) => w.id === openMainShift.shift_id);
+    if (
+      ownWindow &&
+      isTimeInWindow(
+        curMin,
+        parseTimeToMinutes(ownWindow.start_time),
+        parseTimeToMinutes(ownWindow.end_time)
+      )
+    ) {
+      return null;
+    }
+  }
+
   for (const w of allActiveWindows) {
     if (openMainShift.shift_id && w.id === openMainShift.shift_id) continue;
     const startMin = parseTimeToMinutes(w.start_time);
@@ -81,7 +96,6 @@ function hasNextShiftPassedMaxStart(
     const endMin = parseTimeToMinutes(w.end_time);
 
     if (isTimeInWindow(curMin, startMin, endMin)) {
-      // Check if we passed max_start_time for this next shift window
       const passedMax =
         maxStartMin >= startMin
           ? curMin >= maxStartMin

@@ -207,16 +207,23 @@ export async function installmentPreview(req: Request, res: Response) {
 export async function posCheckout(req: Request, res: Response) {
   const db = req.db;
   const c = req.cashier!;
-  const { unique_key, paymentType, customer_id, downPayment, months, payments, serials } =
-    req.body as {
-      unique_key: string;
-      paymentType: "full" | "installment" | "due";
-      customer_id?: string | null;
-      downPayment?: number;
-      months?: number;
-      payments: Array<{ method: "cash" | "visa"; financialAccountId: string; amount: number }>;
-      serials: Array<{ orderProductId: string; serials: string[] }>;
-    };
+  const {
+    unique_key,
+    paymentType,
+    customer_id,
+    downPayment,
+    months,
+    payments = [],
+    serials = [],
+  } = req.body as {
+    unique_key: string;
+    paymentType: "full" | "installment" | "due";
+    customer_id?: string | null;
+    downPayment?: number;
+    months?: number;
+    payments?: Array<{ method: "cash" | "visa"; financialAccountId: string; amount: number }>;
+    serials?: Array<{ orderProductId: string; serials: string[] }>;
+  };
 
   const orderId = await db.transaction(async (rawTx) => {
     const tx = rawTx as unknown as Request["db"];

@@ -2091,6 +2091,44 @@ export async function migrateTenantSchema(subdomain: string): Promise<MigrationS
       `);
     }
 
+    // Ensure v2.2 ENUM values ('return') exist on ledger_entry & stock_movement
+    try {
+      await connection.query(
+        `ALTER TABLE \`${subdomain}\`.\`ledger_entry\` MODIFY COLUMN \`transaction_type\` ENUM('purchase','sale','expense','waste','adjustment','return') NOT NULL;`
+      );
+    } catch {
+      // Ignore if table does not exist yet
+    }
+    try {
+      await connection.query(
+        `ALTER TABLE \`${subdomain}\`.\`stock_movement\` MODIFY COLUMN \`type\` ENUM('sale','purchase','transfer','waste','adjustment','return') NOT NULL;`
+      );
+    } catch {
+      // Ignore if table does not exist yet
+    }
+
+    // Repair pos_return_line FK if an older run referenced singular `product` instead of `products`
+    try {
+      const [brokenReturnFks] = (await connection.query(
+        `SELECT CONSTRAINT_NAME
+         FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'pos_return_line' AND COLUMN_NAME = 'product_id' AND REFERENCED_TABLE_NAME = 'product';`,
+        [subdomain]
+      )) as any[];
+      if (Array.isArray(brokenReturnFks) && brokenReturnFks.length > 0) {
+        for (const fk of brokenReturnFks) {
+          await connection.query(
+            `ALTER TABLE \`${subdomain}\`.\`pos_return_line\` DROP FOREIGN KEY \`${fk.CONSTRAINT_NAME}\`;`
+          );
+        }
+        await connection.query(
+          `ALTER TABLE \`${subdomain}\`.\`pos_return_line\` ADD CONSTRAINT \`fk_pos_return_line_product_${subdomain}\` FOREIGN KEY (\`product_id\`) REFERENCES \`${subdomain}\`.\`products\`(\`id\`) ON DELETE RESTRICT;`
+        );
+      }
+    } catch {
+      // Ignore if table does not exist yet
+    }
+
     // Ensure default "Color" attribute and its values exist for existing tenants
     await ensureDefaultColorAttribute(connection, subdomain);
 

@@ -381,7 +381,7 @@ export const V1_1_POS_TABLES: TableDef[] = [
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (\`return_id\`) REFERENCES \`${db}\`.\`pos_return\`(\`id\`) ON DELETE CASCADE,
         FOREIGN KEY (\`order_item_id\`) REFERENCES \`${db}\`.\`order_items\`(\`id\`) ON DELETE RESTRICT,
-        FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`product\`(\`id\`) ON DELETE RESTRICT
+        FOREIGN KEY (\`product_id\`) REFERENCES \`${db}\`.\`products\`(\`id\`) ON DELETE RESTRICT
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
