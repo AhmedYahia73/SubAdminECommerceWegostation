@@ -1,0 +1,534 @@
+# WEGOSTORES API CONTRACT — V2.2 ADDITIONS & UPDATES
+
+This document specifies all new endpoints, fields, business rules, accounting protections, and real-time Socket.IO events added on top of the base v2.2 contract.
+
+| App | Base path |
+| :--- | :--- |
+| Store admin dashboard | `/api/sub_admin` |
+| POS | `/api/pos` |
+
+### Headers
+
+| Header | Required | Meaning |
+| :--- | :--- | :--- |
+| `Authorization` | yes, except `POST /api/pos/login` | `Bearer <token>` |
+| `x-subdomain` | yes, unless the host already names the store | Store subdomain, for example `ahmed` |
+| `Content-Type` | on POST, PUT, and PATCH | `application/json` |
+
+### Envelope & Status Codes
+
+**Success:**
+```json
+{
+  "success": true,
+  "data": {}
+}
+```
+
+**Failure:**
+```json
+{
+  "success": false,
+  "message": "Error message"
+}
+```
+
+| Status | When |
+| :--- | :--- |
+| `400` | Missing or invalid field, or a business rule fails |
+| `401` | Missing/invalid token, or wrong password on shift close / profile password change |
+| `403` | POS is disabled, customer lacks `allowDue`/`allowInstallment`, cashier lacks `isManager: true`, or online order is claimed by another cashier |
+| `404` | Resource does not exist in this store |
+| `409` | Open sub-shifts block main-shift close, online order already claimed by another cashier, or stock/balance conflict |
+
+---
+
+## 1. Store Settings — Installment Policy
+
+Base path: `/api/sub_admin`  
+Endpoints: `GET /settings`, `POST /settings`, `PUT /settings`
+
+Changing any of these keys requires `posSettings.enabled === true` (`403` with `POS is not enabled` otherwise). The POS cannot modify them.
+
+| Key | Type | Default | Meaning |
+| :--- | :--- | :--- | :--- |
+| `installmentInterestRate` | number (`0` to `100`) | `0` | Flat percentage increase applied to the total order `final_price` on installment sales |
+| `installmentMinDownPaymentPercent` | number (`0` to `100`) | `0` | Minimum required down payment percentage of `final_price` enforced at preview and checkout |
+| `installmentMaxMonths` | integer (`>= 1`) | `12` | Maximum allowed installment duration in months; no installment due date may exceed this limit |
+
+**Example response fragment:**
+```json
+{
+  "stockPurchase": false,
+  "onlineWithPos": true,
+  "installmentInterestRate": 10,
+  "installmentMinDownPaymentPercent": 20,
+  "installmentMaxMonths": 12,
+  "posEnabled": true
+}
+```
+
+---
+
+## 2. Customer Permissions (`allowDue` & `allowInstallment`)
+
+Base path: `/api/sub_admin`  
+Endpoints: `POST /customers`, `PUT /customers/{id}`, `GET /customers`, `GET /customers/{id}`
+
+| Key | Type | Default | Meaning |
+| :--- | :--- | :--- | :--- |
+| `allowDue` | boolean | `false` | Must be `true` for the customer to use `paymentType: "due"` in POS checkout |
+| `allowInstallment` | boolean | `false` | Must be `true` for the customer to use installment preview and `paymentType: "installment"` in POS checkout |
+
+Customers created from the POS (`POST /api/pos/customers`) default to `allowDue: false` and `allowInstallment: false` and can only be enabled from the admin dashboard.
+
+---
+
+## 3. Admin Order Stats Clarification
+
+Base path: `/api/sub_admin`  
+Endpoint: `GET /orders/stats` (requires POS enabled)
+
+| Key | Formula / Meaning |
+| :--- | :--- |
+| `totalSales` | Sum of `final_price + interestAmount` across matching POS orders (includes unpaid `due` amounts and installment interest) |
+| `totalPaid` | Sum of `paidAmount` actually collected from customers (includes cash/card sales, installment down payments, and later due/installment payments) |
+| `totalOrders` | Count of matching POS orders |
+| `totalDiscount` | Sum of `discount` |
+| `totalTax` | Sum of `tax` |
+
+---
+
+## 4. POS Financial Accounts Select (No Balances Exposed)
+
+Base path: `/api/pos`  
+Requires open sub-shift.
+
+### `GET /financial-accounts/select`
+Returns active financial accounts linked to the cashier's current point of sale. Account balances (`balance`, `startCash`) are never returned to the POS.
+
+```json
+[
+  {
+    "id": "fa1",
+    "name": "Cash",
+    "nameAr": "نقدي",
+    "isDefault": true
+  },
+  {
+    "id": "fa2",
+    "name": "Visa - CIB",
+    "nameAr": "فيزا CIB",
+    "isDefault": false
+  }
+]
+```
+
+---
+
+## 5. Main Shift vs Sub-Shift Lifecycle & Closing Reports
+
+Base path: `/api/pos`
+
+### Lifecycle Rules
+1. A **main shift** (`cashier_shift`) belongs to a point of sale. Multiple cashiers may open and close their individual **sub-shifts** (`cashier_shift_cashier`) inside the same main shift.
+2. **Auto-open main shift:** When the first cashier calls `POST /shifts/start` on a POS with no open main shift, the main shift opens automatically.
+3. **Auto-rollover on `maxStartTime`:** If an open main shift exists, but the next active shift window's `maxStartTime` has already passed, `POST /shifts/start` automatically opens a new main shift for that next window.
+4. **Handover notification at `endTime`:** When the active main shift reaches its shift window's `endTime`, the server emits a one-time Socket.IO `shift:handover_prompt` event to the POS room asking whether to continue in the current main shift or close it and open the next one.
+5. **Main shift persistence:** Closing a sub-shift (`POST /shifts/end`) does **not** automatically close the main shift. The main shift stays open until explicitly closed via `POST /shifts/main/close` or rolled over after the next shift's `maxStartTime`.
+6. **Admin logout (`POST /api/sub_admin/cashiers/{id}/logout`):** Invalidates the cashier's token and clears `pointOfSaleId`/`cashierShiftId` without marking `endedAt`, so on next POS login the cashier receives `continueShift: true` and can properly close their drawer.
+
+### `POST /shifts/end` (Close Sub-Shift)
+Requires open sub-shift.
+
+**Request:**
+```json
+{
+  "password": "123456",
+  "cashCollected": 540
+}
+```
+
+| Key | Type | Rule |
+| :--- | :--- | :--- |
+| `password` | string | Required. Must match the logged-in cashier's password (`401` otherwise) |
+| `cashCollected` | number | Required, `>= 0` |
+
+**Response (strictly gated by `cashier.reportAccess`):**  
+`reportAccess` applies **only** to this closing response.
+
+* **`reportAccess: "none"`**
+```json
+{
+  "cashGap": -10
+}
+```
+
+* **`reportAccess: "partial"`**
+```json
+{
+  "cashGap": -10,
+  "totalAmount": 1200,
+  "financialAccounts": [
+    { "financialName": "Cash", "amount": 550 },
+    { "financialName": "Visa - CIB", "amount": 650 }
+  ]
+}
+```
+
+* **`reportAccess: "full"`**
+```json
+{
+  "cashGap": -10,
+  "totalAmount": 1200,
+  "totalInstallments": 300,
+  "totalDue": 150,
+  "financialAccounts": [
+    { "financialName": "Cash", "amount": 550 },
+    { "financialName": "Visa - CIB", "amount": 650 }
+  ]
+}
+```
+
+### `POST /shifts/main/close` (Close Main Shift)
+Does **not** require `isManager: true`.
+
+**Request:**
+```json
+{
+  "pointOfSaleId": "pos1"
+}
+```
+`pointOfSaleId` is optional if the cashier has a current POS context.
+
+**Rules:**
+* Returns `409 Conflict` if any cashier still has an open sub-shift (`left_at IS NULL`) inside that main shift.
+* When all sub-shifts are closed, sets `endTime`, writes the summed totals (`startingBalance`, `returnsBalance`, `expensesBalance`, `balance`, `cashCollected`, `cashGap`), and sets `closedBy: "cashier"`.
+
+**Response:**
+```json
+{
+  "id": "cs1",
+  "pointOfSaleId": "pos1",
+  "pointOfSaleName": "Counter 1",
+  "startTime": "2026-12-23T08:00:00.000Z",
+  "endTime": "2026-12-23T16:05:00.000Z",
+  "startingBalance": 350,
+  "returnsBalance": 30,
+  "expensesBalance": 20,
+  "balance": 900,
+  "cashCollected": 910,
+  "cashGap": -10,
+  "closedBy": "cashier"
+}
+```
+
+---
+
+## 6. POS Checkout, Installment Rules, Serials & Due Customers
+
+Base path: `/api/pos`  
+Requires open sub-shift.
+
+### Product `hasSerial` Flag
+`GET /products` and `GET /products/{id}` include `"hasSerial": true | false` so the POS knows when to prompt for serial numbers before checkout.
+
+### Structured Serials on `POST /checkout`
+```json
+{
+  "unique_key": "guest-13e4a67f-01e4-4f1f-8e43-a83bb8abde70",
+  "paymentType": "full",
+  "payments": [
+    { "method": "cash", "financialAccountId": "fa1", "amount": 100 }
+  ],
+  "serials": [
+    { "orderProductId": "line1", "serials": ["SN-001", "SN-002"] }
+  ]
+}
+```
+Each entry maps a specific cart line (`orderProductId`) to its sold serial numbers. Cash payments (`method: "cash"`) must reference the default Cash account (`isDefault: true`).
+
+### Installment Formula (Flat Rate on Total `final_price`)
+Enforced in both `POST /checkout/installment-preview` and `POST /checkout` (`paymentType: "installment"`):
+* Customer is required and must have `allowInstallment: true` (`403` otherwise).
+* `months` must be an integer between `1` and `settings.installmentMaxMonths` (`400` otherwise).
+* `minDownPayment = round2(final_price * settings.installmentMinDownPaymentPercent / 100)`. `downPayment` must be `>= minDownPayment` and `< totalWithInterest` (`400` otherwise).
+* `interestAmount = round2(final_price * settings.installmentInterestRate / 100)`.
+* `totalWithInterest = round2(final_price + interestAmount)`.
+* `financedAmount = round2(totalWithInterest - downPayment)`.
+* Schedule rows sum exactly to `financedAmount` (last month absorbs rounding difference).
+
+**Preview response:**
+```json
+{
+  "final_price": 1000,
+  "interestRate": 10,
+  "interestAmount": 100,
+  "totalWithInterest": 1100,
+  "downPayment": 200,
+  "minDownPayment": 200,
+  "months": 3,
+  "maxMonths": 12,
+  "financedAmount": 900,
+  "monthlyAmount": 300,
+  "schedule": [
+    { "month": 1, "amount": 300, "dueDate": "2027-01-23" },
+    { "month": 2, "amount": 300, "dueDate": "2027-02-23" },
+    { "month": 3, "amount": 300, "dueDate": "2027-03-23" }
+  ]
+}
+```
+
+### Due Checkout Permission
+* `POST /checkout` with `paymentType: "due"` requires a customer with `allowDue: true` (`403` otherwise).
+
+### Paginated Due Customers (`GET /due-customers`)
+Query: `page` (default `1`), `limit` (default `10`), `search` (customer `name` or `phone`).
+```json
+{
+  "items": [
+    {
+      "customerId": "cust1",
+      "name": "Mohamed Ali",
+      "phone": "01012345678",
+      "dueAmount": 900,
+      "orders": [
+        {
+          "id": "ord1",
+          "order_number": "594652275818",
+          "dueAmount": 900,
+          "paymentStatus": "partial"
+        }
+      ]
+    }
+  ],
+  "page": 1,
+  "limit": 10,
+  "total": 1
+}
+```
+
+### FIFO Installment Allocation on `POST /orders/{id}/pay`
+When paying an installment order via `POST /orders/{id}/pay`, the paid amount is automatically allocated FIFO across unpaid/partial `order_installment` rows ordered by `month_number`, updating each row's `paidAmount`, `status` (`partial` / `paid`), and `paidAt`.
+
+---
+
+## 7. Manager-Only Operations & Due-First Refund Protection
+
+Base path: `/api/pos`
+
+### Manager Permission (`isManager: true`)
+These endpoints require `cashier.isManager === true` (`403 Forbidden` otherwise) in addition to an open sub-shift:
+* `GET /returns/orders/{order_number}`
+* `POST /returns`
+* `POST /wasted-products`
+
+### Due-First Refund Protection (`POST /returns`)
+When returning items from a POS order (especially `due` or `installment` orders):
+1. `totalReturnAmount = sum(line.final_price / line.quantity * returnQty)`.
+2. `dueDeductedAmount = min(totalReturnAmount, order.dueAmount)` — reduces the unpaid `dueAmount` (and unpaid installment rows) first.
+3. `refundedAmount = min(totalReturnAmount - dueDeductedAmount, order.paidAmount)` — only this amount is deducted from `financialAccountId` and added to `returnsBalance` on the cashier and shift.
+
+**Response:**
+```json
+{
+  "id": "ret1",
+  "orderId": "ord1",
+  "order_number": "594652275818",
+  "totalAmount": 500,
+  "dueDeductedAmount": 500,
+  "refundedAmount": 0,
+  "financialAccountId": "fa1"
+}
+```
+
+---
+
+## 8. POS Profile
+
+Base path: `/api/pos`  
+Requires cashier authentication (open shift not required).
+
+### `GET /profile`
+```json
+{
+  "id": "c1",
+  "name": "Omar",
+  "phone": "01000000000",
+  "docImage": [],
+  "shiftId": "sh1",
+  "isManager": true,
+  "reportAccess": "full",
+  "status": "active",
+  "pointOfSaleId": "pos1",
+  "pointOfSaleName": "Counter 1",
+  "branchId": "b1",
+  "cashierShiftId": "cs1"
+}
+```
+
+### `PUT /profile`
+**Request:**
+```json
+{
+  "name": "Omar Hassan",
+  "phone": "01000000001",
+  "currentPassword": "oldPassword",
+  "password": "newPassword123"
+}
+```
+
+| Key | Type | Rule |
+| :--- | :--- | :--- |
+| `name` | string | Optional |
+| `phone` | string | Optional. Must be unique (`409` if taken) |
+| `password` | string | Optional, min 6 chars. Requires `currentPassword` (`400` if missing, `401` if incorrect) |
+| `currentPassword` | string | Required when `password` is sent |
+
+`isManager`, `reportAccess`, `shiftId`, and `status` cannot be modified here.
+
+---
+
+## 9. POS Orders (Default Today)
+
+Base path: `/api/pos`  
+Requires open sub-shift.
+
+### `GET /orders`
+Lists POS orders (`type = "pos"`) for the cashier's branch.
+
+| Query | Default / Meaning |
+| :--- | :--- |
+| `dateFrom`, `dateTo` | `YYYY-MM-DD`. **When both are omitted, defaults to today only** |
+| `paymentStatus` | `paid`, `partial`, or `due` |
+| `search` | Matches `order_number` |
+| `page`, `limit` | Pagination (default `1`, `10`) |
+
+**Response:**
+```json
+{
+  "orders": [
+    {
+      "id": "ord1",
+      "order_number": "594652275818",
+      "price": 222,
+      "discount": 61.75,
+      "tax": 25,
+      "final_price": 185.25,
+      "interestAmount": 0,
+      "paidAmount": 185.25,
+      "dueAmount": 0,
+      "paymentStatus": "paid",
+      "payment_method": "cash",
+      "status": "delivered",
+      "branchId": "b1",
+      "branchName": "Nasr City",
+      "pointOfSaleId": "pos1",
+      "pointOfSaleName": "Counter 1",
+      "cashierId": "c1",
+      "cashierName": "Omar",
+      "createdAt": "2026-12-23T10:15:00.000Z"
+    }
+  ],
+  "page": 1,
+  "limit": 10,
+  "total": 1
+}
+```
+
+### `GET /orders/{id}`
+Returns the full POS order detail (including `products`, `payments`, and `installment` schedule if any) for the cashier's branch.
+
+---
+
+## 10. POS Branch Online Orders & Real-Time Socket.IO
+
+Base path: `/api/pos`  
+Requires open sub-shift.
+
+Lists online orders (`type = "online"`) assigned to the cashier's current branch (`branch_id = shift.branchId`) where either:
+* No cashier has handled the order yet (`handledByCashierId === null`), **OR**
+* The logged-in cashier is the one who handled it (`handledByCashierId === cashier.id`).
+
+### List Endpoints
+All support query params: `dateFrom`, `dateTo`, `search` (`order_number`), `page`, `limit`.
+
+| Method | Path | Filter |
+| :--- | :--- | :--- |
+| `GET` | `/online-orders` | All statuses |
+| `GET` | `/online-orders/pending` | `status = "pending"` |
+| `GET` | `/online-orders/confirmed` | `status = "confirmed"` |
+| `GET` | `/online-orders/approve` | `status = "approve"` |
+| `GET` | `/online-orders/reject` | `status = "reject"` |
+| `GET` | `/online-orders/faild` | `status = "faild"` |
+| `GET` | `/online-orders/canceled` | `status = "canceled"` |
+| `GET` | `/online-orders/returned` | `status = "returned"` |
+| `GET` | `/online-orders/out_for_deliver` | `status = "out_for_deliver"` |
+| `GET` | `/online-orders/delivered` | `status = "delivered"` |
+
+**List response:**
+```json
+{
+  "orders": [
+    {
+      "id": "ord2",
+      "order_number": "994652275819",
+      "price": 300,
+      "discount": 0,
+      "tax": 42,
+      "final_price": 342,
+      "shiping_price": 30,
+      "payment_method": "cash",
+      "customer_name": "Ahmed Ali",
+      "customer_phone": "01012345678",
+      "status": "pending",
+      "reject_reason": null,
+      "branchId": "b1",
+      "branchName": "Nasr City",
+      "handledByCashierId": null,
+      "createdAt": "2026-12-23T11:00:00.000Z",
+      "updatedAt": "2026-12-23T11:00:00.000Z"
+    }
+  ],
+  "page": 1,
+  "limit": 10,
+  "total": 1
+}
+```
+
+### `GET /online-orders/{id}`
+Returns full order details if unclaimed or claimed by this cashier. Returns `403` if claimed by another cashier.
+
+### `PATCH /online-orders/{id}/status`
+Atomically claims the order for this cashier (if unclaimed) and updates its status.
+
+**Request:**
+```json
+{
+  "status": "confirmed",
+  "reject_reason": null
+}
+```
+
+**Rules:**
+* Allowed `status` values: `pending`, `confirmed`, `approve`, `reject`, `faild`, `canceled`, `returned`, `out_for_deliver`, `delivered`.
+* Returns `409 Conflict` if another cashier has already claimed the order (race-condition protected via atomic conditional update).
+* On success, broadcasts real-time Socket.IO events so other cashiers in the branch immediately remove the order from their UI.
+
+---
+
+## 11. Socket.IO Rooms & Real-Time Events
+
+### Joining Rooms
+Connect with `subdomain`, `branchId`, and `pointOfSaleId` in handshake `query` or `auth`, OR emit after connecting:
+* `socket.emit("join_pos_branch", { subdomain: "ahmed", branchId: "b1" })` → joins `tenant:ahmed:branch:b1`
+* `socket.emit("join_pos", { subdomain: "ahmed", pointOfSaleId: "pos1" })` → joins `tenant:ahmed:pos:pos1`
+
+### Server-Emitted Events
+
+| Event | Room | Payload | Meaning |
+| :--- | :--- | :--- | :--- |
+| `online_order:created` | `tenant:{subdomain}:branch:{branchId}` | Order summary object | A new online order was assigned to this branch |
+| `online_order:claimed` | `tenant:{subdomain}:branch:{branchId}` | `{ "orderId", "handledByCashierId", "status" }` | A cashier handled/claimed the order; all other cashiers in this branch remove it from their list immediately |
+| `online_order:updated` | `tenant:{subdomain}:branch:{branchId}` | Full order object | Status or details of a branch online order changed |
+| `shift:handover_prompt` | `tenant:{subdomain}:pos:{pointOfSaleId}` | `{ "cashierShiftId", "pointOfSaleId", "shiftId", "shiftName", "endTime", "message" }` | The active main shift reached `endTime`; prompt cashier to continue or call `POST /api/pos/shifts/main/close` |
