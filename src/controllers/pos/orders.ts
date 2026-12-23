@@ -16,8 +16,8 @@ export async function listPosMyOrders(req: Request, res: Response) {
   const { page, limit, offset, search } = getListPagination(req);
 
   const hasCustomDate = Boolean(req.query.dateFrom || req.query.dateTo);
-  let start: Date | undefined;
-  let end: Date | undefined;
+  let start: Date | null = null;
+  let end: Date | null = null;
 
   if (hasCustomDate) {
     const parsed = parseDateRange(req.query.dateFrom, req.query.dateTo);

@@ -7,7 +7,7 @@ export async function writeLedgerEntry(
   db: Request["db"],
   entry: {
     date?: Date | string;
-    transactionType: "purchase" | "sale" | "expense" | "waste" | "adjustment";
+    transactionType: "purchase" | "sale" | "expense" | "waste" | "adjustment" | "return";
     actionType: "debit" | "credit";
     amount: number;
     reference: string;

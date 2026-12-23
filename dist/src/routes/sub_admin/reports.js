@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const reports_1 = require("../../controllers/sub_admin/reports");
+const posReports_1 = require("../../controllers/sub_admin/posReports");
+const posGate_1 = require("../../middlewares/posGate");
 const catchAsync_1 = require("../../utils/catchAsync");
 const validation_1 = require("../../middlewares/validation");
 const checkpermission_1 = require("../../middlewares/checkpermission");
@@ -14,4 +16,8 @@ router.get("/payment_method_sales", (0, checkpermission_1.checkPermission)("repo
 router.get("/sales", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getSalesReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getSalesReport));
 router.get("/product_stock", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getProductStockReportQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getProductStockReport));
 router.get("/product_stock/lists", (0, checkpermission_1.checkPermission)("reports", "view"), (0, validation_1.validate)(reports_2.getProductStockListsQuerySchema), (0, catchAsync_1.catchAsync)(reports_1.getProductStockLists));
+// POS-gated v2.2 reports (Sections 20, 21, 22)
+router.get("/products", posGate_1.requirePosEnabled, (0, checkpermission_1.checkPermission)("reports", "view"), (0, catchAsync_1.catchAsync)(posReports_1.getPosProductsReport));
+router.get("/financial", posGate_1.requirePosEnabled, (0, checkpermission_1.checkPermission)("reports", "view"), (0, catchAsync_1.catchAsync)(posReports_1.getPosFinancialReport));
+router.get("/returns", posGate_1.requirePosEnabled, (0, checkpermission_1.checkPermission)("reports", "view"), (0, catchAsync_1.catchAsync)(posReports_1.getPosReturnsReport));
 exports.default = router;

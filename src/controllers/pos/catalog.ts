@@ -24,12 +24,12 @@ import { getListPagination, round2, toNum } from "../../services/pos/helpers";
 
 function computeTaxAndDiscount(
   basePrice: number,
-  discountRow: { type: string; value: string | number } | null | undefined,
-  taxRow: { type: string; value: string | number } | null | undefined
+  discountRow: { type: string; amount: string | number } | null | undefined,
+  taxRow: { type: string; amount: string | number } | null | undefined
 ) {
   let discountAmt = 0;
   if (discountRow) {
-    const val = toNum(discountRow.value, 0);
+    const val = toNum(discountRow.amount, 0);
     discountAmt =
       discountRow.type === "percentage" ? round2((basePrice * val) / 100) : round2(val);
     if (discountAmt > basePrice) discountAmt = basePrice;
@@ -37,7 +37,7 @@ function computeTaxAndDiscount(
   const afterDisc = Math.max(0, round2(basePrice - discountAmt));
   let taxAmt = 0;
   if (taxRow) {
-    const val = toNum(taxRow.value, 0);
+    const val = toNum(taxRow.amount, 0);
     taxAmt = taxRow.type === "percentage" ? round2((afterDisc * val) / 100) : round2(val);
   }
   const finalPrice = round2(afterDisc + taxAmt);
@@ -46,13 +46,12 @@ function computeTaxAndDiscount(
 
 export async function getPosCategories(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const search = typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
 
   const rows = await db
     .select()
     .from(categories)
-    .where(eq(categories.status, true))
     .orderBy(categories.order_number);
 
   const items = rows
@@ -71,10 +70,10 @@ export async function getPosCategories(req: Request, res: Response) {
 
 export async function getPosBrands(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const search = typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
 
-  const rows = await db.select().from(brands).where(eq(brands.status, true));
+  const rows = await db.select().from(brands);
   const items = rows
     .map((b) => ({
       id: b.id,
@@ -88,7 +87,7 @@ export async function getPosBrands(req: Request, res: Response) {
 
 export async function getPosBundles(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const branchId = req.cashier!.branchId!;
   const search = typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
 
@@ -130,6 +129,9 @@ export async function getPosBundles(req: Request, res: Response) {
     itemsByBundle.set(it.bundle_id, arr);
   }
 
+  const allTaxRows = await db.select().from(taxes);
+  const bundleTaxMap = new Map(allTaxRows.map((t) => [t.id, t]));
+
   const result = allBundles
     .filter((b) => {
       const bItems = itemsByBundle.get(b.id) ?? [];
@@ -141,15 +143,16 @@ export async function getPosBundles(req: Request, res: Response) {
       const description = b.description ? getLocalizedText(b.description, lang) : "";
       const bItems = itemsByBundle.get(b.id) ?? [];
       const price = toNum(b.price, 0);
-      const taxVal = toNum(b.tax_val, 0);
+      const taxRow = b.tax_id ? bundleTaxMap.get(b.tax_id) : null;
+      const pricing = computeTaxAndDiscount(price, null, taxRow);
       return {
         id: b.id,
         name,
         description,
         image: b.image ?? null,
-        price,
-        tax_val: taxVal,
-        final_price: round2(price + taxVal),
+        price: pricing.price,
+        tax_val: pricing.tax,
+        final_price: pricing.final_price,
         bundle_items: bItems.map((it) => ({
           product: { id: it.product_id, name: prodMap.get(it.product_id) ?? "" },
           attributes: [],
@@ -289,7 +292,7 @@ async function formatPosProducts(
                 values: [],
               };
               if (!existing.values.some((x) => x.id === v.id)) {
-                existing.values.push({ id: v.id, name: vName, value: v.color ?? null });
+                existing.values.push({ id: v.id, name: vName, value: v.value ?? null });
               }
               attrGroupMap.set(a.id, existing);
             }
@@ -367,7 +370,7 @@ async function formatPosProducts(
 
 export async function getPosFeaturedProducts(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const branchId = req.cashier!.branchId!;
   const search = typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
 
@@ -393,7 +396,7 @@ export async function getPosFeaturedProducts(req: Request, res: Response) {
 
 export async function getPosProducts(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const branchId = req.cashier!.branchId!;
   const { page, limit, offset, search } = getListPagination(req);
   const categoryId = typeof req.query.category_id === "string" ? req.query.category_id.trim() : "";
@@ -437,7 +440,7 @@ export async function getPosProducts(req: Request, res: Response) {
 
 export async function getPosProductById(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const branchId = req.cashier!.branchId!;
 
   const [row] = await db

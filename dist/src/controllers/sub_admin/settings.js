@@ -35,11 +35,14 @@ function normalizeCurrency(value) {
 }
 function formatSettings(row, lang, includeApiKey = false, posEnabled = false) {
     const brandNameObj = row.brand_name ? (0, localization_1.parseJsonIfNeeded)(row.brand_name) : null;
-    const { api_key, stock_purchase, online_with_pos, ...rest } = row;
+    const { api_key, stock_purchase, online_with_pos, installment_interest_rate, installment_min_down_payment_percent, installment_max_months, ...rest } = row;
     return {
         ...rest,
         stockPurchase: Boolean(stock_purchase),
         onlineWithPos: Boolean(online_with_pos),
+        installmentInterestRate: Number(installment_interest_rate ?? 0),
+        installmentMinDownPaymentPercent: Number(installment_min_down_payment_percent ?? 0),
+        installmentMaxMonths: Number(installment_max_months ?? 12),
         posEnabled: Boolean(posEnabled),
         currency: normalizeCurrency(row.currency),
         ...(includeApiKey ? { api_key: api_key || null } : {}),
@@ -73,7 +76,7 @@ async function getSettings(req, res) {
 async function createOrUpdateSettings(req, res) {
     const db = req.db;
     const lang = (0, localization_1.extractLang)(req);
-    const { whatsapp, instagram, tiktok, facebook, brand_name, logo, lat, lng, address, review_active, stockPurchase, onlineWithPos, currency, primaryColor, secondaryColor, } = req.body;
+    const { whatsapp, instagram, tiktok, facebook, brand_name, logo, lat, lng, address, review_active, stockPurchase, onlineWithPos, installmentInterestRate, installmentMinDownPaymentPercent, installmentMaxMonths, currency, primaryColor, secondaryColor, } = req.body;
     const [existing, posEnabled] = await Promise.all([
         db.select().from(schema_1.settings).limit(1),
         getPosEnabled(db),
@@ -81,7 +84,14 @@ async function createOrUpdateSettings(req, res) {
     if (existing[0]) {
         if (!posEnabled &&
             ((stockPurchase !== undefined && Boolean(stockPurchase) !== Boolean(existing[0].stock_purchase)) ||
-                (onlineWithPos !== undefined && Boolean(onlineWithPos) !== Boolean(existing[0].online_with_pos)))) {
+                (onlineWithPos !== undefined && Boolean(onlineWithPos) !== Boolean(existing[0].online_with_pos)) ||
+                (installmentInterestRate !== undefined &&
+                    Number(installmentInterestRate) !== Number(existing[0].installment_interest_rate ?? 0)) ||
+                (installmentMinDownPaymentPercent !== undefined &&
+                    Number(installmentMinDownPaymentPercent) !==
+                        Number(existing[0].installment_min_down_payment_percent ?? 0)) ||
+                (installmentMaxMonths !== undefined &&
+                    Number(installmentMaxMonths) !== Number(existing[0].installment_max_months ?? 12)))) {
             throw new Errors_1.ForbiddenError("POS is not enabled");
         }
         const updateData = {};
@@ -107,6 +117,16 @@ async function createOrUpdateSettings(req, res) {
             updateData.stock_purchase = Boolean(stockPurchase);
         if (onlineWithPos !== undefined)
             updateData.online_with_pos = Boolean(onlineWithPos);
+        if (installmentInterestRate !== undefined) {
+            updateData.installment_interest_rate = Number(installmentInterestRate).toFixed(2);
+        }
+        if (installmentMinDownPaymentPercent !== undefined) {
+            updateData.installment_min_down_payment_percent =
+                Number(installmentMinDownPaymentPercent).toFixed(2);
+        }
+        if (installmentMaxMonths !== undefined) {
+            updateData.installment_max_months = Math.trunc(Number(installmentMaxMonths));
+        }
         if (currency !== undefined)
             updateData.currency = normalizeCurrency(currency);
         if (primaryColor !== undefined)
@@ -141,7 +161,12 @@ async function createOrUpdateSettings(req, res) {
             settings: formatSettings(updated, lang, false, posEnabled),
         }, 200);
     }
-    if (!posEnabled && (stockPurchase === true || onlineWithPos === true)) {
+    if (!posEnabled &&
+        (stockPurchase === true ||
+            onlineWithPos === true ||
+            (installmentInterestRate !== undefined && Number(installmentInterestRate) > 0) ||
+            (installmentMinDownPaymentPercent !== undefined && Number(installmentMinDownPaymentPercent) > 0) ||
+            (installmentMaxMonths !== undefined && Number(installmentMaxMonths) !== 12))) {
         throw new Errors_1.ForbiddenError("POS is not enabled");
     }
     let logoUrl = null;
@@ -162,6 +187,11 @@ async function createOrUpdateSettings(req, res) {
         review_active: review_active !== undefined ? Boolean(review_active) : false,
         stock_purchase: stockPurchase !== undefined ? Boolean(stockPurchase) : false,
         online_with_pos: onlineWithPos !== undefined ? Boolean(onlineWithPos) : false,
+        installment_interest_rate: installmentInterestRate !== undefined ? Number(installmentInterestRate).toFixed(2) : "0.00",
+        installment_min_down_payment_percent: installmentMinDownPaymentPercent !== undefined
+            ? Number(installmentMinDownPaymentPercent).toFixed(2)
+            : "0.00",
+        installment_max_months: installmentMaxMonths !== undefined ? Math.trunc(Number(installmentMaxMonths)) : 12,
         api_key: generateSettingsApiKey(),
         currency: normalizeCurrency(currency),
         primaryColor: String(primaryColor).trim(),

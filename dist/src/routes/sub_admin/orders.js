@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const orders_1 = require("../../controllers/sub_admin/orders");
+const posOrders_1 = require("../../controllers/sub_admin/posOrders");
+const posGate_1 = require("../../middlewares/posGate");
 const catchAsync_1 = require("../../utils/catchAsync");
 const validation_1 = require("../../middlewares/validation");
 const checkpermission_1 = require("../../middlewares/checkpermission");
@@ -18,6 +20,8 @@ router.get("/returned", (0, checkpermission_1.checkPermission)("orders", "view")
 router.get("/out_for_deliver", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersByStatusQuerySchema), (0, catchAsync_1.catchAsync)(orders_1.getOutForDeliverOrders));
 router.get("/delivered", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersByStatusQuerySchema), (0, catchAsync_1.catchAsync)(orders_1.getDeliveredOrders));
 router.get("/rated", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrdersQuerySchema), (0, catchAsync_1.catchAsync)(orders_1.getRatedOrders));
+router.get("/pos", posGate_1.requirePosEnabled, (0, checkpermission_1.checkPermission)("orders", "view"), (0, catchAsync_1.catchAsync)(posOrders_1.listPosOrders));
+router.get("/stats", posGate_1.requirePosEnabled, (0, checkpermission_1.checkPermission)("orders", "view"), (0, catchAsync_1.catchAsync)(posOrders_1.getPosOrderStats));
 router.get("/:id", (0, checkpermission_1.checkPermission)("orders", "view"), (0, validation_1.validate)(orders_2.getOrderByIdSchema), (0, catchAsync_1.catchAsync)(orders_1.getOrderById));
 router.patch("/:id/status", (0, checkpermission_1.checkPermission)("orders", "edit"), (0, validation_1.validate)(orders_2.updateOrderStatusSchema), (0, catchAsync_1.catchAsync)(orders_1.updateOrderStatus));
 router.patch("/:id/shiping-status", (0, checkpermission_1.checkPermission)("orders", "edit"), (0, validation_1.validate)(orders_2.updateOrderShippingStatusSchema), (0, catchAsync_1.catchAsync)(orders_1.updateOrderShippingStatus));

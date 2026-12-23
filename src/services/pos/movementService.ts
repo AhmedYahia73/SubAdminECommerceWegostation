@@ -8,7 +8,7 @@ export async function writeStockMovement(
   input: {
     productId: string;
     productValueId?: string | null;
-    type: "sale" | "purchase" | "transfer" | "waste" | "adjustment";
+    type: "sale" | "purchase" | "transfer" | "waste" | "adjustment" | "return";
     direction: "in" | "out" | null;
     quantity: number;
     unitPrice: number;

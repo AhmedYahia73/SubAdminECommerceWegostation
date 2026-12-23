@@ -1,10 +1,16 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getTenantAdminRoom = getTenantAdminRoom;
+exports.getTenantBranchRoom = getTenantBranchRoom;
+exports.getTenantPosRoom = getTenantPosRoom;
 exports.initSocket = initSocket;
 exports.emitNewOrder = emitNewOrder;
 exports.emitOrderUpdated = emitOrderUpdated;
 exports.emitNewNotification = emitNewNotification;
+exports.emitBranchOnlineOrderCreated = emitBranchOnlineOrderCreated;
+exports.emitBranchOnlineOrderClaimed = emitBranchOnlineOrderClaimed;
+exports.emitBranchOnlineOrderUpdated = emitBranchOnlineOrderUpdated;
+exports.emitPosShiftHandoverPrompt = emitPosShiftHandoverPrompt;
 const tenantDb_1 = require("../models/tenantDb");
 let ioInstance = null;
 function normalizeSubdomain(raw) {
@@ -60,6 +66,14 @@ function getTenantAdminRoom(subdomain) {
     const normalized = normalizeSubdomain(subdomain);
     return `tenant:${normalized}:admin`;
 }
+function getTenantBranchRoom(subdomain, branchId) {
+    const normalized = normalizeSubdomain(subdomain);
+    return `tenant:${normalized}:branch:${branchId}`;
+}
+function getTenantPosRoom(subdomain, pointOfSaleId) {
+    const normalized = normalizeSubdomain(subdomain);
+    return `tenant:${normalized}:pos:${pointOfSaleId}`;
+}
 function initSocket(io) {
     ioInstance = io;
     io.on("connection", async (socket) => {
@@ -75,12 +89,42 @@ function initSocket(io) {
             const canonical = await resolveCanonicalTenantSubdomain(rawSubdomain);
             if (canonical) {
                 socket.join(getTenantAdminRoom(canonical));
+                const rawBranchId = typeof socket.handshake.query?.branchId === "string"
+                    ? socket.handshake.query.branchId.trim()
+                    : typeof socket.handshake.auth?.branchId === "string"
+                        ? socket.handshake.auth.branchId.trim()
+                        : "";
+                if (rawBranchId) {
+                    socket.join(getTenantBranchRoom(canonical, rawBranchId));
+                }
+                const rawPosId = typeof socket.handshake.query?.pointOfSaleId === "string"
+                    ? socket.handshake.query.pointOfSaleId.trim()
+                    : typeof socket.handshake.auth?.pointOfSaleId === "string"
+                        ? socket.handshake.auth.pointOfSaleId.trim()
+                        : "";
+                if (rawPosId) {
+                    socket.join(getTenantPosRoom(canonical, rawPosId));
+                }
             }
         }
         socket.on("join_admin", async (rawInput) => {
             const canonical = await resolveCanonicalTenantSubdomain(rawInput);
             if (canonical) {
                 socket.join(getTenantAdminRoom(canonical));
+            }
+        });
+        socket.on("join_pos_branch", async (payload) => {
+            const canonical = await resolveCanonicalTenantSubdomain(payload?.subdomain || "");
+            const branchId = typeof payload?.branchId === "string" ? payload.branchId.trim() : "";
+            if (canonical && branchId) {
+                socket.join(getTenantBranchRoom(canonical, branchId));
+            }
+        });
+        socket.on("join_pos", async (payload) => {
+            const canonical = await resolveCanonicalTenantSubdomain(payload?.subdomain || "");
+            const posId = typeof payload?.pointOfSaleId === "string" ? payload.pointOfSaleId.trim() : "";
+            if (canonical && posId) {
+                socket.join(getTenantPosRoom(canonical, posId));
             }
         });
     });
@@ -99,4 +143,24 @@ function emitNewNotification(subdomain, notification) {
     if (!ioInstance || !subdomain)
         return;
     ioInstance.to(getTenantAdminRoom(subdomain)).emit("new_notification", notification);
+}
+function emitBranchOnlineOrderCreated(subdomain, branchId, order) {
+    if (!ioInstance || !subdomain || !branchId)
+        return;
+    ioInstance.to(getTenantBranchRoom(subdomain, branchId)).emit("online_order:created", order);
+}
+function emitBranchOnlineOrderClaimed(subdomain, branchId, payload) {
+    if (!ioInstance || !subdomain || !branchId)
+        return;
+    ioInstance.to(getTenantBranchRoom(subdomain, branchId)).emit("online_order:claimed", payload);
+}
+function emitBranchOnlineOrderUpdated(subdomain, branchId, order) {
+    if (!ioInstance || !subdomain || !branchId)
+        return;
+    ioInstance.to(getTenantBranchRoom(subdomain, branchId)).emit("online_order:updated", order);
+}
+function emitPosShiftHandoverPrompt(subdomain, pointOfSaleId, payload) {
+    if (!ioInstance || !subdomain || !pointOfSaleId)
+        return;
+    ioInstance.to(getTenantPosRoom(subdomain, pointOfSaleId)).emit("shift:handover_prompt", payload);
 }

@@ -5,7 +5,13 @@ import * as tenantSchema from "../models/schema";
 import { addresses, bundleItems, customers, notifications, orderItems, orders, products, settings } from "../models/schema";
 import { createBostaDelivery, isBoostaShipping } from "./boostaService";
 import { recordTenantCheckoutOrder } from "./orderLimitService";
-import { emitNewNotification, emitNewOrder, emitOrderUpdated } from "../utils/socket";
+import {
+  emitBranchOnlineOrderCreated,
+  emitBranchOnlineOrderUpdated,
+  emitNewNotification,
+  emitNewOrder,
+  emitOrderUpdated,
+} from "../utils/socket";
 import { getLocalizedText } from "../utils/localization";
 import { round2 } from "../utils/pricing";
 
@@ -112,7 +118,7 @@ export async function notifyOrderConfirmed(params: NotifyOrderParams): Promise<v
     .where(eq(notifications.id, notificationId))
     .limit(1);
 
-  emitNewOrder(subdomain, {
+  const newOrderPayload = {
     id: order.id,
     order_number: order.order_number ?? null,
     price: Number(order.price) || 0,
@@ -131,8 +137,15 @@ export async function notifyOrderConfirmed(params: NotifyOrderParams): Promise<v
     shiping: order.shiping,
     shiping_status: order.shiping_status ?? null,
     shipping_tracking_number: order.shipping_tracking_number ?? null,
+    branchId: order.branch_id ?? null,
+    handledByCashierId: order.handled_by_cashier_id ?? null,
     createdAt: order.createdAt || new Date(),
-  });
+  };
+
+  emitNewOrder(subdomain, newOrderPayload);
+  if (order.branch_id && order.type === "online") {
+    emitBranchOnlineOrderCreated(subdomain, order.branch_id, newOrderPayload);
+  }
 
   emitNewNotification(subdomain, {
     id: notificationId,
@@ -180,7 +193,7 @@ export async function notifyOrderUpdated(params: {
     .where(eq(notifications.id, notificationId))
     .limit(1);
 
-  emitOrderUpdated(subdomain, {
+  const updatedOrderPayload = {
     id: order.id,
     order_number: order.order_number ?? null,
     price: Number(order.price) || 0,
@@ -199,8 +212,15 @@ export async function notifyOrderUpdated(params: {
     shiping: order.shiping,
     shiping_status: order.shiping_status ?? null,
     shipping_tracking_number: order.shipping_tracking_number ?? null,
+    branchId: order.branch_id ?? null,
+    handledByCashierId: order.handled_by_cashier_id ?? null,
     updatedAt: order.updatedAt || new Date(),
-  });
+  };
+
+  emitOrderUpdated(subdomain, updatedOrderPayload);
+  if (order.branch_id && order.type === "online") {
+    emitBranchOnlineOrderUpdated(subdomain, order.branch_id, updatedOrderPayload);
+  }
 
   emitNewNotification(subdomain, {
     id: notificationId,

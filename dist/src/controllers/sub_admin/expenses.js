@@ -123,6 +123,24 @@ async function getExpenseById(req, res) {
         throw new Errors_1.NotFound("Expense not found");
     return (0, response_1.SuccessResponse)(res, await formatExpense(req.db, row), 200);
 }
+async function syncShiftExpenseTotals(tx, cashierShiftId, cashierId) {
+    const [memberSum] = await tx
+        .select({ total: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.expenses.amount}), 0)` })
+        .from(schema_1.expenses)
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.expenses.cashier_shift_id, cashierShiftId), (0, drizzle_orm_1.eq)(schema_1.expenses.cashier_id, cashierId)));
+    const [shiftSum] = await tx
+        .select({ total: (0, drizzle_orm_1.sql) `COALESCE(SUM(${schema_1.expenses.amount}), 0)` })
+        .from(schema_1.expenses)
+        .where((0, drizzle_orm_1.eq)(schema_1.expenses.cashier_shift_id, cashierShiftId));
+    await tx
+        .update(schema_1.cashierShiftCashiers)
+        .set({ expenses_balance: (0, helpers_1.toDecimalStr)((0, helpers_1.round2)((0, helpers_1.toNum)(memberSum?.total, 0)), 2) })
+        .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.cashierShiftCashiers.cashier_shift_id, cashierShiftId), (0, drizzle_orm_1.eq)(schema_1.cashierShiftCashiers.cashier_id, cashierId)));
+    await tx
+        .update(schema_1.cashierShifts)
+        .set({ expenses_balance: (0, helpers_1.toDecimalStr)((0, helpers_1.round2)((0, helpers_1.toNum)(shiftSum?.total, 0)), 2) })
+        .where((0, drizzle_orm_1.eq)(schema_1.cashierShifts.id, cashierShiftId));
+}
 async function createExpense(req, res) {
     const db = req.db;
     const created = await db.transaction(async (rawTx) => {
@@ -157,6 +175,7 @@ async function createExpense(req, res) {
             sourceType: "expense",
             sourceId: id,
         });
+        await syncShiftExpenseTotals(tx, req.body.cashierShiftId, req.body.cashierId);
         const [row] = await tx.select().from(schema_1.expenses).where((0, drizzle_orm_1.eq)(schema_1.expenses.id, id)).limit(1);
         return row;
     });
@@ -237,6 +256,11 @@ async function updateExpense(req, res) {
             sourceType: "expense",
             sourceId: id,
         });
+        await syncShiftExpenseTotals(tx, existing.cashier_shift_id, existing.cashier_id);
+        if (nextData.cashierShiftId !== existing.cashier_shift_id ||
+            nextData.cashierId !== existing.cashier_id) {
+            await syncShiftExpenseTotals(tx, nextData.cashierShiftId, nextData.cashierId);
+        }
         const [row] = await tx.select().from(schema_1.expenses).where((0, drizzle_orm_1.eq)(schema_1.expenses.id, id)).limit(1);
         return row;
     });
@@ -263,6 +287,7 @@ async function deleteExpense(req, res) {
         }
         await (0, ledgerService_1.deleteLedgerEntriesBySource)(tx, "expense", id);
         await tx.delete(schema_1.expenses).where((0, drizzle_orm_1.eq)(schema_1.expenses.id, id));
+        await syncShiftExpenseTotals(tx, existing.cashier_shift_id, existing.cashier_id);
     });
     return (0, response_1.SuccessResponse)(res, { deleted: true }, 200);
 }

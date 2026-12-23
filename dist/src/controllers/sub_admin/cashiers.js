@@ -12,6 +12,7 @@ exports.deleteCashier = deleteCashier;
 exports.logoutCashier = logoutCashier;
 exports.getCashierShiftsByCashier = getCashierShiftsByCashier;
 exports.listAllCashierShifts = listAllCashierShifts;
+exports.selectCashierShifts = selectCashierShifts;
 const bcrypt_1 = __importDefault(require("bcrypt"));
 const crypto_1 = require("crypto");
 const drizzle_orm_1 = require("drizzle-orm");
@@ -231,12 +232,8 @@ async function logoutCashier(req, res) {
     const [existing] = await db.select().from(schema_1.cashiers).where((0, drizzle_orm_1.eq)(schema_1.cashiers.id, id)).limit(1);
     if (!existing)
         throw new Errors_1.NotFound("Cashier not found");
-    if (existing.current_cashier_shift_id) {
-        await db
-            .update(schema_1.cashierShiftCashiers)
-            .set({ left_at: new Date() })
-            .where((0, drizzle_orm_1.and)((0, drizzle_orm_1.eq)(schema_1.cashierShiftCashiers.cashier_shift_id, existing.current_cashier_shift_id), (0, drizzle_orm_1.eq)(schema_1.cashierShiftCashiers.cashier_id, id), (0, drizzle_orm_1.isNull)(schema_1.cashierShiftCashiers.left_at)));
-    }
+    // Keep left_at as null so the cashier remains on the open shift history and
+    // resumes (continueShift: true) on next login to close their drawer.
     await db
         .update(schema_1.cashiers)
         .set({
@@ -307,10 +304,18 @@ async function queryCashierShifts(req, forcedCashierId) {
             cashiers: members.map((m) => ({
                 cashierId: m.cashier_id,
                 cashierName: m.cashier_name,
+                startedAt: m.joined_at,
+                endedAt: m.left_at ?? null,
+                startingBalance: (0, helpers_1.toNum)(m.starting_balance, 0),
+                returnsBalance: (0, helpers_1.toNum)(m.returns_balance, 0),
+                expensesBalance: (0, helpers_1.toNum)(m.expenses_balance, 0),
                 balance: m.balance !== null ? (0, helpers_1.toNum)(m.balance) : null,
                 cashCollected: m.cash_collected !== null ? (0, helpers_1.toNum)(m.cash_collected) : null,
                 cashGap: m.cash_gap !== null ? (0, helpers_1.toNum)(m.cash_gap) : null,
             })),
+            startingBalance: (0, helpers_1.toNum)(r.starting_balance, 0),
+            returnsBalance: (0, helpers_1.toNum)(r.returns_balance, 0),
+            expensesBalance: (0, helpers_1.toNum)(r.expenses_balance, 0),
             balance: r.balance !== null ? (0, helpers_1.toNum)(r.balance) : null,
             cashCollected: r.cash_collected !== null ? (0, helpers_1.toNum)(r.cash_collected) : null,
             cashGap: r.cash_gap !== null ? (0, helpers_1.toNum)(r.cash_gap) : null,
@@ -331,4 +336,26 @@ async function getCashierShiftsByCashier(req, res) {
 }
 async function listAllCashierShifts(req, res) {
     return (0, response_1.SuccessResponse)(res, await queryCashierShifts(req), 200);
+}
+async function selectCashierShifts(req, res) {
+    const rows = await req.db
+        .select({
+        id: schema_1.cashierShifts.id,
+        shiftName: schema_1.cashierShifts.shift_name,
+        startTime: schema_1.cashierShifts.start_time,
+        pointOfSaleName: schema_1.cashierShifts.point_of_sale_name,
+    })
+        .from(schema_1.cashierShifts)
+        .orderBy((0, drizzle_orm_1.desc)(schema_1.cashierShifts.start_time));
+    const items = rows.map((r) => {
+        const startIso = r.startTime instanceof Date ? r.startTime.toISOString() : String(r.startTime);
+        const labelPrefix = r.shiftName ? `${r.shiftName} - ` : "";
+        return {
+            id: r.id,
+            name: `${labelPrefix}${startIso}`,
+            startTime: r.startTime,
+            pointOfSaleName: r.pointOfSaleName,
+        };
+    });
+    return (0, response_1.SuccessResponse)(res, items, 200);
 }

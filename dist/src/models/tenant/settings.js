@@ -19,6 +19,16 @@ exports.settings = (0, mysql_core_1.mysqlTable)("settings", {
     review_active: (0, mysql_core_1.boolean)("review_active").default(false).notNull(),
     stock_purchase: (0, mysql_core_1.boolean)("stock_purchase").default(false).notNull(),
     online_with_pos: (0, mysql_core_1.boolean)("online_with_pos").default(false).notNull(),
+    installment_interest_rate: (0, mysql_core_1.decimal)("installment_interest_rate", { precision: 5, scale: 2 })
+        .default("0.00")
+        .notNull(),
+    installment_min_down_payment_percent: (0, mysql_core_1.decimal)("installment_min_down_payment_percent", {
+        precision: 5,
+        scale: 2,
+    })
+        .default("0.00")
+        .notNull(),
+    installment_max_months: (0, mysql_core_1.int)("installment_max_months").default(12).notNull(),
     api_key: (0, mysql_core_1.varchar)("api_key", { length: 128 }),
     currency: (0, mysql_core_1.varchar)("currency", { length: 20 }).default("EGP").notNull(),
     primaryColor: (0, mysql_core_1.varchar)("primary_color", { length: 50 }).notNull(),

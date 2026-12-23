@@ -50,6 +50,16 @@ exports.orders = (0, mysql_core_1.mysqlTable)("orders", {
     cashier_shift_id: (0, mysql_core_1.char)("cashier_shift_id", { length: 36 }),
     shift_id: (0, mysql_core_1.char)("shift_id", { length: 36 }),
     shift_name: (0, mysql_core_1.varchar)("shift_name", { length: 255 }),
+    handled_by_cashier_id: (0, mysql_core_1.char)("handled_by_cashier_id", { length: 36 }),
+    payment_status: (0, mysql_core_1.mysqlEnum)("payment_status", ["paid", "partial", "due"])
+        .default("paid")
+        .notNull(),
+    paid_amount: (0, mysql_core_1.decimal)("paid_amount", { precision: 14, scale: 2 }).default("0.00").notNull(),
+    due_amount: (0, mysql_core_1.decimal)("due_amount", { precision: 14, scale: 2 }).default("0.00").notNull(),
+    interest_amount: (0, mysql_core_1.decimal)("interest_amount", { precision: 14, scale: 2 }).default("0.00").notNull(),
+    installment_months: (0, mysql_core_1.int)("installment_months"),
+    installment_down_payment: (0, mysql_core_1.decimal)("installment_down_payment", { precision: 14, scale: 2 }),
+    installment_interest_rate: (0, mysql_core_1.decimal)("installment_interest_rate", { precision: 5, scale: 2 }),
     receipt: (0, mysql_core_1.varchar)("receipt", { length: 500 }),
     status: (0, mysql_core_1.mysqlEnum)("status", [
         "pending",

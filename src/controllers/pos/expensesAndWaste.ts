@@ -16,12 +16,13 @@ import { SuccessResponse } from "../../utils/response";
 import { round2, toDecimalStr, toNum } from "../../services/pos/helpers";
 import { writeLedgerEntry } from "../../services/pos/ledgerService";
 import {
-  adjustLocationStock,
+  adjustStockQuantity,
+  assertSerialsAtLocation,
   getStockRow,
-  removeSerialsFromLocation,
-  validateSerialList,
+  moveSerials,
+  validateSerialsInput,
 } from "../../services/pos/stockService";
-import { validateProductVariantSelection } from "../../services/pos/variantService";
+import { validateProductVariant } from "../../services/pos/variantService";
 import { writeStockMovement } from "../../services/pos/movementService";
 
 export async function selectPosExpenseCategories(req: Request, res: Response) {
@@ -183,22 +184,41 @@ export async function createPosWaste(req: Request, res: Response) {
       .limit(1);
     if (!prod) throw new BadRequest("Product not found");
 
-    const normalizedVariantId = await validateProductVariantSelection(
+    const normalizedVariantId = await validateProductVariant(
       tx,
       productId,
       productValueId ?? null
     );
-    validateSerialList(Boolean(prod.has_serial), qty, serialList);
+    const validSerials = validateSerialsInput(Boolean(prod.has_serial), qty, serialList);
 
     const loc = { branchId, warehouseId: null as string | null };
-    const stockRow = await getStockRow(tx, loc, productId, normalizedVariantId);
-    const avgCost = stockRow?.average_cost ? toNum(stockRow.average_cost, 0) : 0;
+    const stockRow = await getStockRow(tx, productId, normalizedVariantId, loc);
+    const avgCost = stockRow?.last_cost ? toNum(stockRow.last_cost, 0) : 0;
 
     if (Boolean(prod.has_serial)) {
-      await removeSerialsFromLocation(tx, loc, productId, normalizedVariantId, serialList);
+      await assertSerialsAtLocation(tx, {
+        productId,
+        productValueId: normalizedVariantId,
+        branchId,
+        warehouseId: null,
+        serials: validSerials,
+      });
+      await moveSerials(tx, {
+        productId,
+        serials: validSerials,
+        toBranchId: branchId,
+        toWarehouseId: null,
+        status: "wasted",
+      });
     }
 
-    await adjustLocationStock(tx, loc, productId, normalizedVariantId, -qty);
+    await adjustStockQuantity(tx, {
+      productId,
+      productValueId: normalizedVariantId,
+      branchId,
+      warehouseId: null,
+      delta: -qty,
+    });
 
     const id = randomUUID();
     await tx.insert(wastedProducts).values({

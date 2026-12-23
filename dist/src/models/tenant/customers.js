@@ -24,6 +24,8 @@ exports.customers = (0, mysql_core_1.mysqlTable)("customer", {
     }),
     order_num: (0, mysql_core_1.int)("order_num").default(0).notNull(),
     order_sum: (0, mysql_core_1.int)("order_sum").default(0).notNull(),
+    allow_due: (0, mysql_core_1.boolean)("allow_due").default(false).notNull(),
+    allow_installment: (0, mysql_core_1.boolean)("allow_installment").default(false).notNull(),
     image: (0, mysql_core_1.varchar)("image", { length: 500 }),
     password: (0, mysql_core_1.varchar)("password", { length: 255 }),
     code: (0, mysql_core_1.varchar)("code", { length: 20 }),

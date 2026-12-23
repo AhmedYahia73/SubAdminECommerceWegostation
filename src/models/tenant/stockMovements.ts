@@ -26,7 +26,7 @@ export const stockMovements = mysqlTable(
     product_value_id: char("product_value_id", { length: 36 }).references(() => productValues.id, {
       onDelete: "set null",
     }),
-    type: mysqlEnum("type", ["sale", "purchase", "transfer", "waste", "adjustment"]).notNull(),
+    type: mysqlEnum("type", ["sale", "purchase", "transfer", "waste", "adjustment", "return"]).notNull(),
     direction: mysqlEnum("direction", ["in", "out"]),
     quantity: decimal("quantity", { precision: 14, scale: 3 }).notNull(),
     unit_price: decimal("unit_price", { precision: 14, scale: 2 }).default("0.00").notNull(),

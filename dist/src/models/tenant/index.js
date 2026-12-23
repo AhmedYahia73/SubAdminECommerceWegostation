@@ -102,3 +102,7 @@ __exportStar(require("./purchaseLines"), exports);
 __exportStar(require("./purchasePayments"), exports);
 __exportStar(require("./ledgerEntries"), exports);
 __exportStar(require("./stockMovements"), exports);
+__exportStar(require("./orderPayments"), exports);
+__exportStar(require("./orderInstallments"), exports);
+__exportStar(require("./posReturns"), exports);
+__exportStar(require("./posReturnLines"), exports);

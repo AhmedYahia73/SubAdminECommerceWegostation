@@ -5,6 +5,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const sub_admin_1 = __importDefault(require("./sub_admin"));
+const pos_1 = __importDefault(require("./pos"));
 const user_1 = __importDefault(require("./user"));
 const upload_1 = __importDefault(require("./upload"));
 const callbacks_1 = __importDefault(require("./callbacks"));
@@ -26,4 +27,6 @@ route.use("/upload", upload_1.default);
 route.use("/user", user_1.default);
 // Mount SubAdmin multi-tenancy routes
 route.use("/sub_admin", sub_admin_1.default);
+// Mount POS multi-tenancy routes
+route.use("/pos", pos_1.default);
 exports.default = route;

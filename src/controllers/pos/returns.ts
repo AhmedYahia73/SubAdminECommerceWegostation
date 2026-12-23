@@ -23,9 +23,9 @@ import {
 } from "../../services/pos/helpers";
 import { resolveVariantsByProductIds } from "../../services/pos/variantService";
 import {
-  addSerialsToLocation,
-  adjustLocationStock,
-  validateSerialList,
+  adjustStockQuantity,
+  moveSerials,
+  validateSerialsInput,
 } from "../../services/pos/stockService";
 import { writeLedgerEntry } from "../../services/pos/ledgerService";
 import { writeStockMovement } from "../../services/pos/movementService";
@@ -191,8 +191,7 @@ export async function createPosReturn(req: Request, res: Response) {
         .where(eq(products.id, oi.product_id))
         .limit(1);
       const hasSerial = Boolean(prod?.has_serial);
-      const lineSerials = Array.isArray(reqLine.serials) ? reqLine.serials : [];
-      validateSerialList(hasSerial, qty, lineSerials);
+      const lineSerials = validateSerialsInput(hasSerial, qty, reqLine.serials);
 
       const lineAmount = round2((toNum(oi.final_price, 0) / oi.quantity) * qty);
       totalReturnAmount = round2(totalReturnAmount + lineAmount);
@@ -239,7 +238,6 @@ export async function createPosReturn(req: Request, res: Response) {
       due_deducted_amount: toDecimalStr(dueDeducted, 2),
     });
 
-    const loc = { branchId: c.branchId!, warehouseId: null as string | null };
     for (const pl of preparedLines) {
       await tx.insert(posReturnLines).values({
         id: randomUUID(),
@@ -253,21 +251,21 @@ export async function createPosReturn(req: Request, res: Response) {
       });
 
       if (pl.hasSerial) {
-        await addSerialsToLocation(
-          tx,
-          loc,
-          pl.orderItem.product_id!,
-          pl.orderItem.product_value_id ?? null,
-          pl.serials
-        );
+        await moveSerials(tx, {
+          productId: pl.orderItem.product_id!,
+          serials: pl.serials,
+          toBranchId: c.branchId!,
+          toWarehouseId: null,
+          status: "in_stock",
+        });
       }
-      await adjustLocationStock(
-        tx,
-        loc,
-        pl.orderItem.product_id!,
-        pl.orderItem.product_value_id ?? null,
-        pl.qty
-      );
+      await adjustStockQuantity(tx, {
+        productId: pl.orderItem.product_id!,
+        productValueId: pl.orderItem.product_value_id ?? null,
+        branchId: c.branchId!,
+        warehouseId: null,
+        delta: pl.qty,
+      });
 
       await writeStockMovement(tx, {
         productId: pl.orderItem.product_id!,

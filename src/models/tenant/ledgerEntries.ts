@@ -13,6 +13,7 @@ export const ledgerEntries = mysqlTable(
       "expense",
       "waste",
       "adjustment",
+      "return",
     ]).notNull(),
     action_type: mysqlEnum("action_type", ["debit", "credit"]).notNull(),
     amount: decimal("amount", { precision: 14, scale: 2 }).notNull(),

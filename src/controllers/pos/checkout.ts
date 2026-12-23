@@ -27,9 +27,10 @@ import {
   toNum,
 } from "../../services/pos/helpers";
 import {
-  adjustLocationStock,
-  removeSerialsFromLocation,
-  validateSerialList,
+  adjustStockQuantity,
+  assertSerialsAtLocation,
+  moveSerials,
+  validateSerialsInput,
 } from "../../services/pos/stockService";
 import { writeLedgerEntry } from "../../services/pos/ledgerService";
 import { writeStockMovement } from "../../services/pos/movementService";
@@ -381,12 +382,30 @@ export async function posCheckout(req: Request, res: Response) {
           pvId = foundPv?.id ?? null;
         }
 
-        validateSerialList(Boolean(prod.has_serial), line.quantity, lineSerials);
-        const loc = { branchId: c.branchId!, warehouseId: null as string | null };
+        const validSerials = validateSerialsInput(Boolean(prod.has_serial), line.quantity, lineSerials);
         if (Boolean(prod.has_serial)) {
-          await removeSerialsFromLocation(tx, loc, line.product_id, pvId, lineSerials);
+          await assertSerialsAtLocation(tx, {
+            productId: line.product_id,
+            productValueId: pvId,
+            branchId: c.branchId!,
+            warehouseId: null,
+            serials: validSerials,
+          });
+          await moveSerials(tx, {
+            productId: line.product_id,
+            serials: validSerials,
+            toBranchId: c.branchId!,
+            toWarehouseId: null,
+            status: "sold",
+          });
         }
-        await adjustLocationStock(tx, loc, line.product_id, pvId, -line.quantity);
+        await adjustStockQuantity(tx, {
+          productId: line.product_id,
+          productValueId: pvId,
+          branchId: c.branchId!,
+          warehouseId: null,
+          delta: -line.quantity,
+        });
 
         const lineFinal = toNum(line.final_price, 0);
         const unitPrice = line.quantity > 0 ? round2(lineFinal / line.quantity) : 0;

@@ -100,14 +100,14 @@ async function resolveBranchUnitPricing(
 
   let unitDisc = 0;
   if (discRow[0]) {
-    const val = toNum(discRow[0].value, 0);
+    const val = toNum(discRow[0].amount, 0);
     unitDisc = discRow[0].type === "percentage" ? round2((unitBase * val) / 100) : round2(val);
     if (unitDisc > unitBase) unitDisc = unitBase;
   }
   const afterDisc = Math.max(0, round2(unitBase - unitDisc));
   let unitTax = 0;
   if (taxRow[0]) {
-    const val = toNum(taxRow[0].value, 0);
+    const val = toNum(taxRow[0].amount, 0);
     unitTax = taxRow[0].type === "percentage" ? round2((afterDisc * val) / 100) : round2(val);
   }
   const unitFinal = round2(afterDisc + unitTax);
@@ -228,7 +228,7 @@ async function formatCartResponse(db: Request["db"], uniqueKey: string, lang: st
 
 export async function addToPosCart(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const branchId = req.cashier!.branchId!;
   const { product_id, bundle_id, value_ids, quantity, unique_key } = req.body as {
     product_id?: string | null;
@@ -319,7 +319,14 @@ export async function addToPosCart(req: Request, res: Response) {
     if (!b || !b.status) throw new NotFound("Bundle not found");
 
     const unitPrice = toNum(b.price, 0);
-    const unitTax = toNum(b.tax_val, 0);
+    let unitTax = 0;
+    if (b.tax_id) {
+      const [tRow] = await db.select().from(taxes).where(eq(taxes.id, b.tax_id)).limit(1);
+      if (tRow) {
+        const val = toNum(tRow.amount, 0);
+        unitTax = tRow.type === "percentage" ? round2((unitPrice * val) / 100) : round2(val);
+      }
+    }
     const linePrice = round2(unitPrice * qty);
     const lineTax = round2(unitTax * qty);
     const lineFinal = round2(linePrice + lineTax);
@@ -345,13 +352,13 @@ export async function addToPosCart(req: Request, res: Response) {
 export async function getPosCart(req: Request, res: Response) {
   const uniqueKey = typeof req.query.unique_key === "string" ? req.query.unique_key.trim() : "";
   if (!uniqueKey) throw new BadRequest("unique_key query parameter is required");
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   return SuccessResponse(res, await formatCartResponse(req.db, uniqueKey, lang), 200);
 }
 
 export async function updatePosCartItem(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const branchId = req.cashier!.branchId!;
   const { orderProductId } = req.params;
   const { unique_key, quantity } = req.body as { unique_key: string; quantity: number };
@@ -390,7 +397,14 @@ export async function updatePosCartItem(req: Request, res: Response) {
   } else if (line.bundle_id) {
     const [b] = await db.select().from(bundles).where(eq(bundles.id, line.bundle_id)).limit(1);
     const unitPrice = toNum(b?.price, 0);
-    const unitTax = toNum(b?.tax_val, 0);
+    let unitTax = 0;
+    if (b?.tax_id) {
+      const [tRow] = await db.select().from(taxes).where(eq(taxes.id, b.tax_id)).limit(1);
+      if (tRow) {
+        const val = toNum(tRow.amount, 0);
+        unitTax = tRow.type === "percentage" ? round2((unitPrice * val) / 100) : round2(val);
+      }
+    }
     await db
       .update(orderProduct)
       .set({
@@ -408,7 +422,7 @@ export async function updatePosCartItem(req: Request, res: Response) {
 
 export async function deletePosCartItem(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const uniqueKey = typeof req.query.unique_key === "string" ? req.query.unique_key.trim() : "";
   if (!uniqueKey) throw new BadRequest("unique_key query parameter is required");
 
@@ -431,7 +445,7 @@ export async function deletePosCartItem(req: Request, res: Response) {
 
 export async function setPosCartCustomer(req: Request, res: Response) {
   const db = req.db;
-  const lang = extractLang(req);
+  const lang = extractLang(req) || "en";
   const { unique_key, customer_id } = req.body as {
     unique_key: string;
     customer_id: string | null;

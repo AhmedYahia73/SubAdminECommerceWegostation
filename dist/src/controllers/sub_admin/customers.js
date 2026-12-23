@@ -58,6 +58,8 @@ async function getAllCustomers(req, res) {
         groupId: schema_1.customers.group_id,
         order_num: schema_1.customers.order_num,
         order_sum: schema_1.customers.order_sum,
+        allowDue: schema_1.customers.allow_due,
+        allowInstallment: schema_1.customers.allow_installment,
         image: schema_1.customers.image,
         createdAt: schema_1.customers.createdAt,
         updatedAt: schema_1.customers.updatedAt,
@@ -106,6 +108,8 @@ async function getCustomerById(req, res) {
         groupId: schema_1.customers.group_id,
         order_num: schema_1.customers.order_num,
         order_sum: schema_1.customers.order_sum,
+        allowDue: schema_1.customers.allow_due,
+        allowInstallment: schema_1.customers.allow_installment,
         image: schema_1.customers.image,
         createdAt: schema_1.customers.createdAt,
         updatedAt: schema_1.customers.updatedAt,
@@ -128,7 +132,7 @@ async function getCustomerById(req, res) {
 }
 async function createCustomer(req, res) {
     const db = req.db;
-    const { name, phone, whats_app, email, address, city_id, note, groupId, image, password } = req.body;
+    const { name, phone, whats_app, email, address, city_id, note, groupId, allowDue, allowInstallment, image, password, } = req.body;
     const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
     const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
     if (email) {
@@ -165,6 +169,8 @@ async function createCustomer(req, res) {
         group_id: groupId ?? null,
         order_num: order_num ?? 0,
         order_sum: order_sum ?? 0,
+        allow_due: Boolean(allowDue ?? false),
+        allow_installment: Boolean(allowInstallment ?? false),
         image: imageUrl,
         password: hashedPassword,
     });
@@ -173,7 +179,7 @@ async function createCustomer(req, res) {
 async function updateCustomer(req, res) {
     const db = req.db;
     const { id } = req.params;
-    const { name, phone, whats_app, email, address, city_id, note, groupId, image, password } = req.body;
+    const { name, phone, whats_app, email, address, city_id, note, groupId, allowDue, allowInstallment, image, password, } = req.body;
     const order_num = req.body.order_num !== undefined ? Number(req.body.order_num) : undefined;
     const order_sum = req.body.order_sum !== undefined ? Number(req.body.order_sum) : undefined;
     const existing = await db.select().from(schema_1.customers).where((0, drizzle_orm_1.eq)(schema_1.customers.id, id)).limit(1);
@@ -221,6 +227,10 @@ async function updateCustomer(req, res) {
         updateData.order_num = order_num;
     if (order_sum !== undefined)
         updateData.order_sum = order_sum;
+    if (allowDue !== undefined)
+        updateData.allow_due = Boolean(allowDue);
+    if (allowInstallment !== undefined)
+        updateData.allow_installment = Boolean(allowInstallment);
     if (password !== undefined) {
         updateData.password = password ? await bcrypt_1.default.hash(password, 10) : null;
     }
