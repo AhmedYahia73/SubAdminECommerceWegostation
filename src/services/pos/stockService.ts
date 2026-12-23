@@ -8,6 +8,7 @@ import {
 } from "../../models/schema";
 import { BadRequest, ConflictError } from "../../Errors";
 import { round3, toDecimalStr, toNum } from "./helpers";
+import { checkAndNotifyLowStock } from "./inventoryAlertService";
 
 export interface StockLocation {
   branchId: string | null;
@@ -83,6 +84,7 @@ export async function adjustStockQuantity(
     warehouseId: string | null;
     delta: number;
     lastCost?: number | null;
+    subdomain?: string;
   }
 ): Promise<{ rowId: string; newQty: number }> {
   const { productId, productValueId, branchId, warehouseId, delta, lastCost } = params;
@@ -121,6 +123,13 @@ export async function adjustStockQuantity(
   }
 
   await syncLocationTotalStock(db, loc);
+  await checkAndNotifyLowStock(db, params.subdomain, {
+    productId,
+    productValueId,
+    branchId,
+    warehouseId,
+    newQty,
+  });
   return { rowId, newQty };
 }
 
@@ -135,6 +144,7 @@ export async function setStockQuantity(
     branchId: string | null;
     warehouseId: string | null;
     quantity: number;
+    subdomain?: string;
   }
 ): Promise<void> {
   const { productId, productValueId, branchId, warehouseId, quantity } = params;
@@ -160,6 +170,13 @@ export async function setStockQuantity(
     });
   }
   await syncLocationTotalStock(db, loc);
+  await checkAndNotifyLowStock(db, params.subdomain, {
+    productId,
+    productValueId,
+    branchId,
+    warehouseId,
+    newQty: quantity,
+  });
 }
 
 /**

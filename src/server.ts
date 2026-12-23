@@ -12,6 +12,7 @@ import http from "http";
 import { Server } from "socket.io";
 import { initSocket } from "./utils/socket";
 import { initPeriodicCustomDomainWorker } from "./services/customDomainBackgroundService";
+import { initInventoryAlertCron } from "./services/pos/inventoryAlertService";
 
 dotenv.config();
 
@@ -77,4 +78,5 @@ const PORT = process.env.PORT || 3001;
 httpServer.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
   initPeriodicCustomDomainWorker();
+  initInventoryAlertCron();
 });

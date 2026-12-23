@@ -1184,7 +1184,10 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     name: "notifications",
     columns: [
       { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "type", definition: "VARCHAR(50) NOT NULL DEFAULT 'general'" },
+      { name: "dedupe_key", definition: "VARCHAR(191) NULL" },
       { name: "body", definition: "TEXT NOT NULL" },
+      { name: "meta", definition: "JSON NULL" },
       { name: "is_read", definition: "BOOLEAN NOT NULL DEFAULT 0" },
       { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
       { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
@@ -1192,10 +1195,15 @@ export const TENANT_TABLE_DEFINITIONS: TableDef[] = [
     createSql: (db) => `
       CREATE TABLE IF NOT EXISTS \`${db}\`.\`notifications\` (
         \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`type\` VARCHAR(50) NOT NULL DEFAULT 'general',
+        \`dedupe_key\` VARCHAR(191) NULL,
         \`body\` TEXT NOT NULL,
+        \`meta\` JSON NULL,
         \`is_read\` BOOLEAN NOT NULL DEFAULT 0,
         \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX \`idx_notifications_dedupe_key\` (\`dedupe_key\`),
+        INDEX \`idx_notifications_type\` (\`type\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },

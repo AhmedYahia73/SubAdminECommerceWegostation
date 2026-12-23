@@ -14,6 +14,7 @@ import {
   formatPurchase,
   reversePurchaseRecord,
 } from "../../services/pos/purchaseService";
+import { scanTenantExpiryAlerts } from "../../services/pos/inventoryAlertService";
 import { resolveVariantsByProductIds } from "../../services/pos/variantService";
 
 export async function listPurchases(req: Request, res: Response) {
@@ -147,6 +148,16 @@ export async function createPurchase(req: Request, res: Response) {
     throw err;
   }
 
+  // Real-time expiry check for products in this purchase
+  const purchasedProductIds: string[] = Array.from(
+    new Set((req.body.lines || []).map((l: any) => String(l.productId)).filter(Boolean))
+  );
+  if (purchasedProductIds.length > 0) {
+    await scanTenantExpiryAlerts(db, req.subdomain, { productIds: purchasedProductIds }).catch(
+      () => {}
+    );
+  }
+
   return SuccessResponse(res, await formatPurchase(db, created), 201);
 }
 
@@ -214,6 +225,15 @@ export async function updatePurchase(req: Request, res: Response) {
 
   if (shouldDeleteOldReceipt && existing.receipt_image) {
     await deleteImage(existing.receipt_image).catch(() => {});
+  }
+
+  const updatedProductIds: string[] = Array.from(
+    new Set((req.body.lines || []).map((l: any) => String(l.productId)).filter(Boolean))
+  );
+  if (updatedProductIds.length > 0) {
+    await scanTenantExpiryAlerts(db, req.subdomain, { productIds: updatedProductIds }).catch(
+      () => {}
+    );
   }
 
   return SuccessResponse(res, await formatPurchase(db, created), 200);

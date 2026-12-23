@@ -218,6 +218,7 @@ export async function createPosWaste(req: Request, res: Response) {
       branchId,
       warehouseId: null,
       delta: -qty,
+      subdomain: req.subdomain,
     });
 
     const id = randomUUID();

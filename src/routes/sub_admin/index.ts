@@ -71,6 +71,9 @@ import stockingRouter from "./stocking";
 import ledgerRouter from "./ledger";
 import posOrdersRouter from "./posOrders";
 import uploadRouter from "../upload";
+import { getInventoryAlerts } from "../../controllers/sub_admin/notifications";
+import { checkPermission } from "../../middlewares/checkpermission";
+import { catchAsync } from "../../utils/catchAsync";
 
 const router = Router();
 
@@ -147,6 +150,11 @@ router.use("/wasted-products", wastedProductsRouter);
 router.use("/stocking", stockingRouter);
 router.use("/ledger", ledgerRouter);
 router.use("/pos-orders", posOrdersRouter);
+router.get(
+  "/alerts/inventory",
+  checkPermission("notifications", "view"),
+  catchAsync(getInventoryAlerts)
+);
 router.use("/upload", uploadRouter);
 
 export default router;

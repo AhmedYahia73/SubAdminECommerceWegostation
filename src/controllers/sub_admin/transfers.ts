@@ -205,6 +205,7 @@ export async function createTransfer(req: Request, res: Response) {
         branchId: fromLoc.branchId,
         warehouseId: fromLoc.warehouseId,
         delta: -item.qty,
+        subdomain: req.subdomain,
       });
       if (sourceRemaining === 0) {
         await adjustStockQuantity(tx, {

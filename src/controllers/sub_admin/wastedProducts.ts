@@ -128,6 +128,7 @@ export async function createWastedProduct(req: Request, res: Response) {
       branchId: loc.branchId,
       warehouseId: loc.warehouseId,
       delta: -qty,
+      subdomain: req.subdomain,
     });
 
     if (serials.length > 0) {

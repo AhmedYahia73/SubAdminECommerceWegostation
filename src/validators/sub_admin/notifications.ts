@@ -4,6 +4,7 @@ export const getNotificationsQuerySchema = z.object({
   query: z.object({
     page: z.string().regex(/^\d+$/).optional(),
     limit: z.string().regex(/^\d+$/).optional(),
+    type: z.enum(["order", "low_stock", "expiry_warning", "expired", "general"]).optional(),
   }),
 });
 

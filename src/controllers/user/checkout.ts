@@ -566,6 +566,7 @@ export async function checkout(req: Request, res: Response) {
           branchId: fulfilledBranch.branchId,
           warehouseId: null,
           delta: -d.quantity,
+          subdomain: req.subdomain,
         });
         await writeStockMovement(db, {
           productId: d.productId,

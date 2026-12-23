@@ -359,6 +359,7 @@ export async function confirmStocking(req: Request, res: Response) {
           branchId: loc.branchId,
           warehouseId: loc.warehouseId,
           quantity: toNum(l.countedQty, 0),
+          subdomain: req.subdomain,
         });
         if (serialDiff.missing.length > 0) {
           await moveSerials(tx, {
@@ -421,6 +422,7 @@ export async function confirmStocking(req: Request, res: Response) {
           branchId: loc.branchId,
           warehouseId: loc.warehouseId,
           delta: -missingQty,
+          subdomain: req.subdomain,
         });
         if (serialDiff.missing.length > 0) {
           await moveSerials(tx, {

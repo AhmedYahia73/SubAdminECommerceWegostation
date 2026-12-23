@@ -559,3 +559,69 @@ Connect with `subdomain`, `branchId`, and `pointOfSaleId` in handshake `query` o
 | `online_order:claimed` | `tenant:{subdomain}:branch:{branchId}` | `{ "orderId", "handledByCashierId", "status" }` | A cashier handled/claimed the order; all other cashiers in this branch remove it from their list immediately |
 | `online_order:updated` | `tenant:{subdomain}:branch:{branchId}` | Full order object | Status or details of a branch online order changed |
 | `shift:handover_prompt` | `tenant:{subdomain}:pos:{pointOfSaleId}` | `{ "cashierShiftId", "pointOfSaleId", "shiftId", "shiftName", "endTime", "message" }` | The active main shift reached `endTime`; prompt cashier to continue or call `POST /api/pos/shifts/main/close` |
+| `new_notification` | `tenant:{subdomain}:admin` | `{ "id", "type", "body", "meta", "is_read", "createdAt" }` | Real-time admin notification for orders, low stock (`low_stock`), expiry warnings (`expiry_warning`), and expired batches (`expired`) |
+
+---
+
+## 12. Real-Time Inventory Alerts (Low Stock & Expiry)
+
+Base path: `/api/sub_admin`
+
+### Notification Types & Filtering
+`GET /notifications` accepts an optional `?type=` filter (`order`, `low_stock`, `expiry_warning`, `expired`, `general`). Each notification includes `type` and structured `meta` JSON.
+
+### Low-Stock Alert Rules (`type: "low_stock"`)
+* Triggered in real time whenever branch or warehouse stock changes (POS sale, online `onlineWithPos` sale, waste, transfer, stocking) and `currentStock <= products.alert_stock` (when `alert_stock > 0`).
+* Applies to both base products and product variations (`productValues`), scoped per branch or warehouse.
+* Deduplicated per `(locationType, locationId, productId, productValueId)` while unread. Automatically resets when stock rises above `alert_stock`.
+
+### Expiry Alert Rules (`type: "expiry_warning"` | `"expired"`)
+* Evaluates every branch and warehouse `product_stock` row with `quantity > 0` where `products.alert_expiry_date_by_days !== null`.
+* Walks backwards from the newest `purchase_line` rows across the location and its connected warehouse/branches (matching the `costService` scope) until `currentStock` is covered.
+* For each covered batch with `expiry_date`:
+  * `daysRemaining <= 0` → `expired`
+  * `0 < daysRemaining <= alert_expiry_date_by_days` → `expiry_warning`
+* Runs in real time on `POST /purchases` and `PUT /purchases/{id}`, and automatically every **6 hours** (`0 */6 * * *`) across all tenants via background cron, emitting `new_notification` over Socket.IO to `tenant:{subdomain}:admin`.
+* Deduplicated per `(status, locationType, locationId, productId, productValueId, purchaseLineId)` so each batch notifies once when entering the warning window and once when expired.
+
+### `GET /alerts/inventory`
+Returns a live snapshot of all currently low-stock items and near-expiry/expired batches across all branches and warehouses.
+
+```json
+{
+  "lowStockCount": 1,
+  "expiryAlertsCount": 1,
+  "lowStock": [
+    {
+      "productId": "p1",
+      "productName": "Milk",
+      "productValueId": null,
+      "attributes": [],
+      "locationType": "branch",
+      "locationId": "b1",
+      "locationName": "Smouha",
+      "currentStock": 3,
+      "alertStock": 5
+    }
+  ],
+  "expiryAlerts": [
+    {
+      "status": "expiry_warning",
+      "productId": "p1",
+      "productName": "Milk",
+      "productValueId": null,
+      "attributes": [],
+      "locationType": "branch",
+      "locationId": "b1",
+      "locationName": "Smouha",
+      "currentStock": 10,
+      "affectedQty": 10,
+      "expiryDate": "2026-12-28",
+      "daysRemaining": 5,
+      "alertExpiryDays": 7,
+      "purchaseLineId": "pl1",
+      "purchaseReference": "11258205"
+    }
+  ]
+}
+```

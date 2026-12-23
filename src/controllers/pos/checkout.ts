@@ -414,6 +414,7 @@ export async function posCheckout(req: Request, res: Response) {
           branchId: c.branchId!,
           warehouseId: null,
           delta: -line.quantity,
+          subdomain: req.subdomain,
         });
 
         const lineFinal = toNum(line.final_price, 0);
@@ -480,6 +481,7 @@ export async function posCheckout(req: Request, res: Response) {
             branchId: c.branchId!,
             warehouseId: null,
             delta: -line.quantity,
+            subdomain: req.subdomain,
           });
 
           await writeLedgerEntry(tx, {

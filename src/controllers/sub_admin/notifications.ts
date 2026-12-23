@@ -4,13 +4,21 @@ import { notifications } from "../../models/schema";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { buildPaginationMeta, getPaginationParams } from "../../utils/pagination";
+import { extractLang } from "../../utils/localization";
+import { getLiveInventoryAlerts } from "../../services/pos/inventoryAlertService";
 
-// 1. Fetch Notifications (Paginated, newest first)
+// 1. Fetch Notifications (Paginated, newest first, optional ?type=low_stock|expiry_warning|expired|order|general)
 export async function getAllNotifications(req: Request, res: Response) {
   const db = req.db;
   const { page, limit, offset } = getPaginationParams(req);
+  const typeFilter = typeof req.query.type === "string" ? req.query.type.trim() : "";
 
-  const [countResult] = await db.select({ total: sql<number>`count(*)` }).from(notifications);
+  const whereClause = typeFilter ? eq(notifications.type, typeFilter) : undefined;
+
+  const [countResult] = await db
+    .select({ total: sql<number>`count(*)` })
+    .from(notifications)
+    .where(whereClause);
   const total = Number(countResult?.total || 0);
 
   const [unreadResult] = await db
@@ -22,6 +30,7 @@ export async function getAllNotifications(req: Request, res: Response) {
   const list = await db
     .select()
     .from(notifications)
+    .where(whereClause)
     .orderBy(desc(notifications.createdAt))
     .limit(limit)
     .offset(offset);
@@ -35,6 +44,14 @@ export async function getAllNotifications(req: Request, res: Response) {
     },
     200
   );
+}
+
+// 1.5 Live Inventory Alerts (low stock + near-expiry / expired batches per branch/warehouse)
+export async function getInventoryAlerts(req: Request, res: Response) {
+  const db = req.db;
+  const lang = extractLang(req);
+  const data = await getLiveInventoryAlerts(db, lang);
+  return SuccessResponse(res, data, 200);
 }
 
 // 2. Mark all notifications as read (is_read = true)
