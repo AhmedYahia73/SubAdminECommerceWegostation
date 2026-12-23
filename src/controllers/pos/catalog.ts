@@ -11,6 +11,7 @@ import {
   productBranchPriceValues,
   productPriceTiers,
   products,
+  productSerials,
   productStock,
   productValues,
   taxes,
@@ -312,6 +313,7 @@ async function formatPosProducts(
 
         return {
           id: pv.id,
+          sku: pv.sku ?? null,
           value_ids: resolvedVals,
           quantity: branchQty,
           outOfStock: branchQty <= 0,
@@ -344,6 +346,8 @@ async function formatPosProducts(
       return {
         id: p.id,
         name: getLocalizedText(p.name, lang),
+        code: p.code ?? null,
+        scanCode: p.scan_code ?? null,
         hasSerial: Boolean(p.has_serial),
         stock: simpleStock,
         outOfStock: simpleStock <= 0,
@@ -463,5 +467,21 @@ export async function getPosProductById(req: Request, res: Response) {
 
   const formatted = await formatPosProducts(db, branchId, lang, [row]);
   if (formatted.length === 0) throw new NotFound("Product is inactive in this branch");
-  return SuccessResponse(res, formatted[0], 200);
+
+  let availableSerials: string[] = [];
+  if (Boolean(row.has_serial)) {
+    const serRows = await db
+      .select({ serial: productSerials.serial })
+      .from(productSerials)
+      .where(
+        and(
+          eq(productSerials.product_id, row.id),
+          eq(productSerials.branch_id, branchId),
+          eq(productSerials.status, "in_stock")
+        )
+      );
+    availableSerials = serRows.map((s) => s.serial);
+  }
+
+  return SuccessResponse(res, { ...formatted[0], availableSerials }, 200);
 }

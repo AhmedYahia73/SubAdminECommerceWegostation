@@ -160,7 +160,9 @@ Requires open sub-shift.
 * **`reportAccess: "none"`**
 ```json
 {
-  "cashGap": -10
+  "cashGap": -10,
+  "openCashiersCount": 0,
+  "canCloseMainShift": true
 }
 ```
 
@@ -172,7 +174,9 @@ Requires open sub-shift.
   "financialAccounts": [
     { "financialName": "Cash", "amount": 550 },
     { "financialName": "Visa - CIB", "amount": 650 }
-  ]
+  ],
+  "openCashiersCount": 0,
+  "canCloseMainShift": true
 }
 ```
 
@@ -186,9 +190,15 @@ Requires open sub-shift.
   "financialAccounts": [
     { "financialName": "Cash", "amount": 550 },
     { "financialName": "Visa - CIB", "amount": 650 }
-  ]
+  ],
+  "openCashiersCount": 0,
+  "canCloseMainShift": true
 }
 ```
+
+### Login & Shift Start UX Metadata
+* `POST /api/pos/login` also returns `store: { brandName, logo, currency }` and `installmentPolicy: { interestRate, minDownPaymentPercent, maxMonths }`.
+* Both `POST /api/pos/login` (when `continueShift: true`) and `POST /api/pos/shifts/start` include `printer: { printType, printerHost, printerName, printerIp }` inside the `shift` object.
 
 ### `POST /shifts/main/close` (Close Main Shift)
 Does **not** require `isManager: true`.
@@ -230,9 +240,10 @@ Does **not** require `isManager: true`.
 Base path: `/api/pos`  
 Requires open sub-shift.
 
-### Product & Bundle Stock / `outOfStock` Flags
-* `GET /products`, `GET /products/featured`, and `GET /products/{id}` include `"hasSerial": true | false`, `"stock": <branchStock>`, and `"outOfStock": true | false` (plus `"outOfStock"` on each item in `variants`).
-* `GET /bundles` returns all active bundles (including out-of-stock bundles) with `"stock"` (the minimum available branch stock across `bundle_items`) and `"outOfStock": true | false`.
+### Product, Cart & Bundle UX Fields
+* `GET /products`, `GET /products/featured`, and `GET /products/{id}` include `"code"`, `"scanCode"`, `"hasSerial"`, `"stock"`, and `"outOfStock"` (plus `"sku"` and `"outOfStock"` on each variant). `GET /products/{id}` also returns `"availableSerials": [...]` when `hasSerial: true`.
+* `GET /bundles` returns all active bundles (including out-of-stock bundles) with `"stock"` (minimum available branch stock across `bundle_items`) and `"outOfStock"`.
+* `GET /cart` (and cart write responses) include `"customer": { id, name, phone, allowDue, allowInstallment } | null` on `order_cart`, and `"availableStock"` on each item in `order_products`.
 * Both `POST /cart` and `PUT /cart/{orderProductId}` validate branch stock for both products and bundle items (`409 Conflict` if insufficient stock).
 
 ### Structured Serials on `POST /checkout`
@@ -293,7 +304,11 @@ Query: `page` (default `1`), `limit` (default `10`), `search` (customer `name` o
       "customerId": "cust1",
       "name": "Mohamed Ali",
       "phone": "01012345678",
+      "ordersCount": 1,
       "dueAmount": 900,
+      "nextDueDate": "2027-01-23",
+      "overdueAmount": 0,
+      "isOverdue": false,
       "orders": [
         {
           "id": "ord1",
@@ -413,6 +428,11 @@ Lists POS orders (`type = "pos"`) for the cashier's branch.
     {
       "id": "ord1",
       "order_number": "594652275818",
+      "customerId": "cust1",
+      "customerName": "Mohamed Ali",
+      "customerPhone": "01012345678",
+      "itemsCount": 2,
+      "isInstallment": false,
       "price": 222,
       "discount": 61.75,
       "tax": 25,
@@ -457,6 +477,7 @@ All support query params: `dateFrom`, `dateTo`, `search` (`order_number`), `page
 
 | Method | Path | Filter |
 | :--- | :--- | :--- |
+| `GET` | `/online-orders/counts` | Per-status counts (`all`, `pending`, `confirmed`, `approve`, `reject`, `faild`, `canceled`, `returned`, `out_for_deliver`, `delivered`) for this branch & cashier |
 | `GET` | `/online-orders` | All statuses |
 | `GET` | `/online-orders/pending` | `status = "pending"` |
 | `GET` | `/online-orders/confirmed` | `status = "confirmed"` |
@@ -475,6 +496,10 @@ All support query params: `dateFrom`, `dateTo`, `search` (`order_number`), `page
     {
       "id": "ord2",
       "order_number": "994652275819",
+      "itemsCount": 2,
+      "isMine": false,
+      "cityName": "الإسكندرية",
+      "zoneName": "سموحة",
       "price": 300,
       "discount": 0,
       "tax": 42,

@@ -8,11 +8,29 @@ import {
   financialAccounts,
   pointOfSaleFinancialAccounts,
   pointsOfSale,
+  settings,
 } from "../../models/schema";
 import { BadRequest, ConflictError, ForbiddenError, UnauthorizedError } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { signPosToken } from "../../middlewares/posAuth";
 import { toNum } from "../../services/pos/helpers";
+import { extractLang, getLocalizedText } from "../../utils/localization";
+
+async function getStoreAndInstallmentMeta(db: Request["db"], lang?: string) {
+  const [s] = await db.select().from(settings).limit(1);
+  return {
+    store: {
+      brandName: s?.brand_name ? getLocalizedText(s.brand_name, lang) : null,
+      logo: s?.logo ?? null,
+      currency: s?.currency || "EGP",
+    },
+    installmentPolicy: {
+      interestRate: toNum(s?.installment_interest_rate, 0),
+      minDownPaymentPercent: toNum(s?.installment_min_down_payment_percent, 0),
+      maxMonths: Number(s?.installment_max_months ?? 12) || 12,
+    },
+  };
+}
 
 export async function posLogin(req: Request, res: Response) {
   const db = req.db;
@@ -53,7 +71,7 @@ export async function posLogin(req: Request, res: Response) {
   if (openSubRows[0]) {
     const { member, mainShift } = openSubRows[0];
     const [pos] = await db
-      .select({ id: pointsOfSale.id, name: pointsOfSale.name, branch_id: pointsOfSale.branch_id })
+      .select()
       .from(pointsOfSale)
       .where(eq(pointsOfSale.id, mainShift.point_of_sale_id))
       .limit(1);
@@ -74,6 +92,14 @@ export async function posLogin(req: Request, res: Response) {
       branchId: pos?.branch_id ?? null,
       startingBalance: toNum(member.starting_balance, 0),
       startedAt: member.joined_at,
+      printer: pos
+        ? {
+            printType: pos.print_type,
+            printerHost: pos.printer_host ?? null,
+            printerName: pos.printer_name,
+            printerIp: pos.printer_ip,
+          }
+        : null,
     };
   }
 
@@ -82,6 +108,8 @@ export async function posLogin(req: Request, res: Response) {
     subdomain: req.subdomain || "",
     tokenVersion: cashier.token_version,
   });
+
+  const meta = await getStoreAndInstallmentMeta(db, extractLang(req));
 
   return SuccessResponse(
     res,
@@ -93,6 +121,7 @@ export async function posLogin(req: Request, res: Response) {
         isManager: Boolean(cashier.is_manager),
         reportAccess: cashier.report_access,
       },
+      ...meta,
       continueShift,
       shift: shiftPayload,
     },

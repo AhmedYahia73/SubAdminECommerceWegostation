@@ -643,14 +643,56 @@ export async function listDueCustomers(req: Request, res: Response) {
     ordersByCust.set(o.customer_id, arr);
   }
 
+  const dueOrderIds = dueOrders.map((o) => o.id);
+  const instRows =
+    dueOrderIds.length > 0
+      ? await db
+          .select()
+          .from(orderInstallments)
+          .where(inArray(orderInstallments.order_id, dueOrderIds))
+          .orderBy(orderInstallments.due_date)
+      : [];
+
+  const instByOrder = new Map<string, typeof instRows>();
+  for (const inst of instRows) {
+    const arr = instByOrder.get(inst.order_id) ?? [];
+    arr.push(inst);
+    instByOrder.set(inst.order_id, arr);
+  }
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+
   const allItems = custRows.map((cust) => {
     const cOrders = ordersByCust.get(cust.id) ?? [];
     const totalDue = round2(cOrders.reduce((s, o) => s + toNum(o.due_amount, 0), 0));
+
+    let nextDueDate: string | null = null;
+    let overdueAmount = 0;
+
+    for (const o of cOrders) {
+      const oInsts = instByOrder.get(o.id) ?? [];
+      for (const inst of oInsts) {
+        if (inst.status === "paid") continue;
+        const unpaid = Math.max(0, round2(toNum(inst.amount, 0) - toNum(inst.paid_amount, 0)));
+        if (unpaid <= 0) continue;
+        if (!nextDueDate || inst.due_date < nextDueDate) {
+          nextDueDate = inst.due_date;
+        }
+        if (inst.due_date < todayStr) {
+          overdueAmount = round2(overdueAmount + unpaid);
+        }
+      }
+    }
+
     return {
       customerId: cust.id,
       name: cust.name,
       phone: cust.phone,
+      ordersCount: cOrders.length,
       dueAmount: totalDue,
+      nextDueDate,
+      overdueAmount,
+      isOverdue: overdueAmount > 0,
       orders: cOrders.map((o) => ({
         id: o.id,
         order_number: o.order_number,

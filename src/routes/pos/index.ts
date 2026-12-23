@@ -51,6 +51,7 @@ import {
 import { getPosMyOrderById, listPosMyOrders } from "../../controllers/pos/orders";
 import {
   getPosOnlineOrderById,
+  getPosOnlineOrderCounts,
   listAllPosOnlineOrders,
   makePosOnlineOrdersByStatusHandler,
   updatePosOnlineOrderStatus,
@@ -156,6 +157,7 @@ router.get("/orders", requireOpenPosShift, catchAsync(listPosMyOrders));
 router.get("/orders/:id", requireOpenPosShift, catchAsync(getPosMyOrderById));
 
 // Section 29.3: POS online orders (branch + real-time)
+router.get("/online-orders/counts", requireOpenPosShift, catchAsync(getPosOnlineOrderCounts));
 router.get("/online-orders", requireOpenPosShift, catchAsync(listAllPosOnlineOrders));
 router.get(
   "/online-orders/pending",

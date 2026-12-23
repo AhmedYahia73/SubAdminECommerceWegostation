@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
-import { and, desc, eq, gte, like, lte, sql } from "drizzle-orm";
-import { orders } from "../../models/schema";
+import { and, desc, eq, gte, inArray, like, lte, sql } from "drizzle-orm";
+import { orderItems, orders } from "../../models/schema";
 import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { getListPagination, parseDateRange, toNum } from "../../services/pos/helpers";
@@ -55,12 +55,31 @@ export async function listPosMyOrders(req: Request, res: Response) {
     .limit(limit)
     .offset(offset);
 
+  const orderIds = rows.map((r) => r.id);
+  const itemCounts =
+    orderIds.length > 0
+      ? await db
+          .select({
+            orderId: orderItems.order_id,
+            cnt: sql<number>`COALESCE(SUM(${orderItems.quantity}), 0)`,
+          })
+          .from(orderItems)
+          .where(inArray(orderItems.order_id, orderIds))
+          .groupBy(orderItems.order_id)
+      : [];
+  const countMap = new Map(itemCounts.map((c) => [c.orderId, Number(c.cnt || 0)]));
+
   return SuccessResponse(
     res,
     {
       orders: rows.map((row) => ({
         id: row.id,
         order_number: row.order_number,
+        customerId: row.customer_id ?? null,
+        customerName: row.customer_name ?? null,
+        customerPhone: row.customer_phone ?? null,
+        itemsCount: countMap.get(row.id) ?? 0,
+        isInstallment: Boolean(row.installment_months),
         price: toNum(row.price, 0),
         discount: toNum(row.discount, 0),
         tax: toNum(row.tax, 0),

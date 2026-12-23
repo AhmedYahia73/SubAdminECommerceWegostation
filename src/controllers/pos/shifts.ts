@@ -292,6 +292,12 @@ export async function startPosShift(req: Request, res: Response) {
       branchId: pos.branch_id,
       startingBalance: startBal,
       startedAt: now,
+      printer: {
+        printType: pos.print_type,
+        printerHost: pos.printer_host ?? null,
+        printerName: pos.printer_name,
+        printerIp: pos.printer_ip,
+      },
     };
   });
 
@@ -416,17 +422,39 @@ export async function endPosShift(req: Request, res: Response) {
         )
       );
 
+    // Count remaining open sub-shifts in this main shift so UI knows if main shift can be closed now
+    const [remainingOpenRow] = await tx
+      .select({ cnt: sql<number>`COUNT(*)` })
+      .from(cashierShiftCashiers)
+      .where(
+        and(
+          eq(cashierShiftCashiers.cashier_shift_id, mainShiftId),
+          isNull(cashierShiftCashiers.left_at)
+        )
+      );
+    const openCashiersCount = Number(remainingOpenRow?.cnt || 0);
+
     return {
       cashGap,
       totalAmount,
       financialAccounts: accountList,
       totalInstallments: round2(toNum(orderAgg?.totalInstallments, 0)),
       totalDue: round2(toNum(orderAgg?.totalDue, 0)),
+      openCashiersCount,
+      canCloseMainShift: openCashiersCount === 0,
     };
   });
 
   if (cashierCtx.reportAccess === "none") {
-    return SuccessResponse(res, { cashGap: closingData.cashGap }, 200);
+    return SuccessResponse(
+      res,
+      {
+        cashGap: closingData.cashGap,
+        openCashiersCount: closingData.openCashiersCount,
+        canCloseMainShift: closingData.canCloseMainShift,
+      },
+      200
+    );
   }
   if (cashierCtx.reportAccess === "partial") {
     return SuccessResponse(
@@ -435,6 +463,8 @@ export async function endPosShift(req: Request, res: Response) {
         cashGap: closingData.cashGap,
         totalAmount: closingData.totalAmount,
         financialAccounts: closingData.financialAccounts,
+        openCashiersCount: closingData.openCashiersCount,
+        canCloseMainShift: closingData.canCloseMainShift,
       },
       200
     );
@@ -448,6 +478,8 @@ export async function endPosShift(req: Request, res: Response) {
       totalInstallments: closingData.totalInstallments,
       totalDue: closingData.totalDue,
       financialAccounts: closingData.financialAccounts,
+      openCashiersCount: closingData.openCashiersCount,
+      canCloseMainShift: closingData.canCloseMainShift,
     },
     200
   );

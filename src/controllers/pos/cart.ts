@@ -217,7 +217,12 @@ async function recalcCartTotals(db: Request["db"], cartId: string) {
     .where(eq(orderCart.id, cartId));
 }
 
-async function formatCartResponse(db: Request["db"], uniqueKey: string, lang: string) {
+async function formatCartResponse(
+  db: Request["db"],
+  branchId: string,
+  uniqueKey: string,
+  lang: string
+) {
   const [cart] = await db
     .select()
     .from(orderCart)
@@ -236,17 +241,51 @@ async function formatCartResponse(db: Request["db"], uniqueKey: string, lang: st
   const prodIds = Array.from(new Set(lines.map((l) => l.product_id).filter(Boolean) as string[]));
   const bundleIds = Array.from(new Set(lines.map((l) => l.bundle_id).filter(Boolean) as string[]));
 
-  const [prodRows, bundleRows] = await Promise.all([
+  const [prodRows, bundleRows, custRow, pvRows, stockRows, bItemRows] = await Promise.all([
     prodIds.length > 0
       ? db.select().from(products).where(inArray(products.id, prodIds))
       : Promise.resolve([]),
     bundleIds.length > 0
       ? db.select().from(bundles).where(inArray(bundles.id, bundleIds))
       : Promise.resolve([]),
+    cart.customer_id
+      ? db.select().from(customers).where(eq(customers.id, cart.customer_id)).limit(1)
+      : Promise.resolve([]),
+    prodIds.length > 0
+      ? db.select().from(productValues).where(inArray(productValues.product_id, prodIds))
+      : Promise.resolve([]),
+    db.select().from(productStock).where(eq(productStock.branch_id, branchId)),
+    bundleIds.length > 0
+      ? db.select().from(bundleItems).where(inArray(bundleItems.bundle_id, bundleIds))
+      : Promise.resolve([]),
   ]);
 
   const prodMap = new Map(prodRows.map((p) => [p.id, p]));
   const bundleMap = new Map(bundleRows.map((b) => [b.id, b]));
+  const stockByKey = new Map(
+    stockRows.map((s) => [`${s.product_id}|${s.product_value_id ?? ""}`, toNum(s.quantity, 0)])
+  );
+  const branchTotalByProd = new Map<string, number>();
+  for (const s of stockRows) {
+    branchTotalByProd.set(
+      s.product_id,
+      (branchTotalByProd.get(s.product_id) ?? 0) + toNum(s.quantity, 0)
+    );
+  }
+  const pvByProd = new Map<string, typeof pvRows>();
+  for (const pv of pvRows) {
+    const arr = pvByProd.get(pv.product_id) ?? [];
+    arr.push(pv);
+    pvByProd.set(pv.product_id, arr);
+  }
+  const bItemsByBundle = new Map<string, typeof bItemRows>();
+  for (const bi of bItemRows) {
+    const arr = bItemsByBundle.get(bi.bundle_id) ?? [];
+    arr.push(bi);
+    bItemsByBundle.set(bi.bundle_id, arr);
+  }
+
+  const cRow = custRow[0] ?? null;
 
   return {
     order_cart: {
@@ -256,23 +295,56 @@ async function formatCartResponse(db: Request["db"], uniqueKey: string, lang: st
       tax: toNum(cart.tax, 0),
       final_price: toNum(cart.final_price, 0),
       customer_id: cart.customer_id ?? null,
+      customer: cRow
+        ? {
+            id: cRow.id,
+            name: cRow.name,
+            phone: cRow.phone,
+            allowDue: Boolean(cRow.allow_due),
+            allowInstallment: Boolean(cRow.allow_installment),
+          }
+        : null,
       unique_key: cart.unique_key,
       order_products: lines.map((l) => {
         const p = l.product_id ? prodMap.get(l.product_id) : null;
         const b = l.bundle_id ? bundleMap.get(l.bundle_id) : null;
+        const parsedVals = parseJsonIfNeeded(l.value_ids);
+        const valIds = Array.isArray(parsedVals) ? parsedVals.map(String) : [];
+
+        let availableStock = 0;
+        if (l.product_id) {
+          const pvs = pvByProd.get(l.product_id) ?? [];
+          if (pvs.length > 0) {
+            const matched = pvs.find((pv) => {
+              const pvVals = parseJsonIfNeeded(pv.value_ids);
+              return sameSortedIds(Array.isArray(pvVals) ? pvVals.map(String) : [], valIds);
+            });
+            availableStock = matched ? (stockByKey.get(`${l.product_id}|${matched.id}`) ?? 0) : 0;
+          } else {
+            availableStock = stockByKey.get(`${l.product_id}|`) ?? 0;
+          }
+        } else if (l.bundle_id) {
+          const bis = bItemsByBundle.get(l.bundle_id) ?? [];
+          availableStock =
+            bis.length === 0
+              ? 0
+              : Math.min(...bis.map((bi) => Math.floor(branchTotalByProd.get(bi.product_id) ?? 0)));
+        }
+
         return {
           id: l.id,
           product_id: l.product_id ?? null,
           bundle_id: l.bundle_id ?? null,
           name: p ? getLocalizedText(p.name, lang) : b ? getLocalizedText(b.name, lang) : "",
           hasSerial: p ? Boolean(p.has_serial) : false,
+          availableStock: Math.max(0, availableStock),
           image: p ? p.image : (b?.image ?? null),
           quantity: l.quantity,
           price: toNum(l.price, 0),
           discount: toNum(l.discount, 0),
           tax: toNum(l.tax, 0),
           final_price: toNum(l.final_price, 0),
-          value_ids: Array.isArray(l.value_ids) ? l.value_ids : [],
+          value_ids: valIds,
           values: [],
           bundle: b ? { id: b.id, name: getLocalizedText(b.name, lang) } : null,
         };
@@ -424,14 +496,14 @@ export async function addToPosCart(req: Request, res: Response) {
   }
 
   await recalcCartTotals(db, cart.id);
-  return SuccessResponse(res, await formatCartResponse(db, unique_key, lang), 200);
+  return SuccessResponse(res, await formatCartResponse(db, branchId, unique_key, lang), 200);
 }
 
 export async function getPosCart(req: Request, res: Response) {
   const uniqueKey = typeof req.query.unique_key === "string" ? req.query.unique_key.trim() : "";
   if (!uniqueKey) throw new BadRequest("unique_key query parameter is required");
   const lang = extractLang(req) || "en";
-  return SuccessResponse(res, await formatCartResponse(req.db, uniqueKey, lang), 200);
+  return SuccessResponse(res, await formatCartResponse(req.db, req.cashier!.branchId!, uniqueKey, lang), 200);
 }
 
 export async function updatePosCartItem(req: Request, res: Response) {
@@ -497,12 +569,13 @@ export async function updatePosCartItem(req: Request, res: Response) {
   }
 
   await recalcCartTotals(db, cart.id);
-  return SuccessResponse(res, await formatCartResponse(db, unique_key, lang), 200);
+  return SuccessResponse(res, await formatCartResponse(db, branchId, unique_key, lang), 200);
 }
 
 export async function deletePosCartItem(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req) || "en";
+  const branchId = req.cashier!.branchId!;
   const uniqueKey = typeof req.query.unique_key === "string" ? req.query.unique_key.trim() : "";
   if (!uniqueKey) throw new BadRequest("unique_key query parameter is required");
 
@@ -520,12 +593,13 @@ export async function deletePosCartItem(req: Request, res: Response) {
     );
 
   await recalcCartTotals(db, cart.id);
-  return SuccessResponse(res, await formatCartResponse(db, uniqueKey, lang), 200);
+  return SuccessResponse(res, await formatCartResponse(db, branchId, uniqueKey, lang), 200);
 }
 
 export async function setPosCartCustomer(req: Request, res: Response) {
   const db = req.db;
   const lang = extractLang(req) || "en";
+  const branchId = req.cashier!.branchId!;
   const { unique_key, customer_id } = req.body as {
     unique_key: string;
     customer_id: string | null;
@@ -552,5 +626,5 @@ export async function setPosCartCustomer(req: Request, res: Response) {
     .set({ customer_id: customer_id ?? null })
     .where(eq(orderCart.id, cart.id));
 
-  return SuccessResponse(res, await formatCartResponse(db, unique_key, lang), 200);
+  return SuccessResponse(res, await formatCartResponse(db, branchId, unique_key, lang), 200);
 }
