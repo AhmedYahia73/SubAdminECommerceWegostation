@@ -464,10 +464,13 @@ export async function posCheckout(req: Request, res: Response) {
           if (pvs.length > 0) {
             const parsedBiVals = parseJsonIfNeeded(bi.values_ids);
             const biValIds = Array.isArray(parsedBiVals) ? parsedBiVals.map(String) : [];
-            const foundPv = pvs.find((pv) => {
-              const parsed = parseJsonIfNeeded(pv.value_ids);
-              return sameSortedIds(Array.isArray(parsed) ? parsed.map(String) : [], biValIds);
-            });
+            const foundPv =
+              biValIds.length > 0
+                ? pvs.find((pv) => {
+                    const parsed = parseJsonIfNeeded(pv.value_ids);
+                    return sameSortedIds(Array.isArray(parsed) ? parsed.map(String) : [], biValIds);
+                  })
+                : pvs[0];
             biPvId = foundPv?.id ?? null;
           }
 
