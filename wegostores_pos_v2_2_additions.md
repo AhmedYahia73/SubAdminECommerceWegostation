@@ -230,8 +230,10 @@ Does **not** require `isManager: true`.
 Base path: `/api/pos`  
 Requires open sub-shift.
 
-### Product `hasSerial` Flag
-`GET /products` and `GET /products/{id}` include `"hasSerial": true | false` so the POS knows when to prompt for serial numbers before checkout.
+### Product & Bundle Stock / `outOfStock` Flags
+* `GET /products`, `GET /products/featured`, and `GET /products/{id}` include `"hasSerial": true | false`, `"stock": <branchStock>`, and `"outOfStock": true | false` (plus `"outOfStock"` on each item in `variants`).
+* `GET /bundles` returns all active bundles (including out-of-stock bundles) with `"stock"` (the minimum available branch stock across `bundle_items`) and `"outOfStock": true | false`.
+* Both `POST /cart` and `PUT /cart/{orderProductId}` validate branch stock for both products and bundle items (`409 Conflict` if insufficient stock).
 
 ### Structured Serials on `POST /checkout`
 ```json

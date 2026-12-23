@@ -133,15 +133,17 @@ export async function getPosBundles(req: Request, res: Response) {
   const bundleTaxMap = new Map(allTaxRows.map((t) => [t.id, t]));
 
   const result = allBundles
-    .filter((b) => {
-      const bItems = itemsByBundle.get(b.id) ?? [];
-      if (bItems.length === 0) return false;
-      return bItems.every((it) => (branchStockByProduct.get(it.product_id) ?? 0) >= 1);
-    })
     .map((b) => {
       const name = getLocalizedText(b.name, lang);
       const description = b.description ? getLocalizedText(b.description, lang) : "";
       const bItems = itemsByBundle.get(b.id) ?? [];
+      const minStock =
+        bItems.length === 0
+          ? 0
+          : Math.min(
+              ...bItems.map((it) => Math.floor(branchStockByProduct.get(it.product_id) ?? 0))
+            );
+      const bundleStock = Math.max(0, minStock);
       const price = toNum(b.price, 0);
       const taxRow = b.tax_id ? bundleTaxMap.get(b.tax_id) : null;
       const pricing = computeTaxAndDiscount(price, null, taxRow);
@@ -150,6 +152,8 @@ export async function getPosBundles(req: Request, res: Response) {
         name,
         description,
         image: b.image ?? null,
+        stock: bundleStock,
+        outOfStock: bundleStock <= 0,
         price: pricing.price,
         tax_val: pricing.tax,
         final_price: pricing.final_price,
@@ -310,6 +314,7 @@ async function formatPosProducts(
           id: pv.id,
           value_ids: resolvedVals,
           quantity: branchQty,
+          outOfStock: branchQty <= 0,
           image: pv.image ?? p.image,
           price: vPricing.price,
           tax: vPricing.tax,
@@ -341,6 +346,7 @@ async function formatPosProducts(
         name: getLocalizedText(p.name, lang),
         hasSerial: Boolean(p.has_serial),
         stock: simpleStock,
+        outOfStock: simpleStock <= 0,
         image: p.image,
         has_size_chart: Boolean(p.size_chart_id),
         size_chart_id: p.size_chart_id ?? null,

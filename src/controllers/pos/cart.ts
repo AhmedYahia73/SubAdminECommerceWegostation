@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { Request, Response } from "express";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
+  bundleItems,
   bundles,
   customers,
   discounts,
@@ -138,6 +139,60 @@ async function resolveBranchUnitPricing(
     unitFinal,
     availableQty,
   };
+}
+
+async function assertBundleBranchStock(
+  db: Request["db"],
+  branchId: string,
+  bundleId: string,
+  requestedQty: number
+) {
+  const bItems = await db
+    .select()
+    .from(bundleItems)
+    .where(eq(bundleItems.bundle_id, bundleId));
+
+  if (bItems.length === 0) {
+    throw new ConflictError("Bundle has no items and is out of stock");
+  }
+
+  for (const bi of bItems) {
+    const pvs = await db
+      .select()
+      .from(productValues)
+      .where(eq(productValues.product_id, bi.product_id));
+
+    let biPvId: string | null = null;
+    if (pvs.length > 0) {
+      const parsedBiVals = parseJsonIfNeeded(bi.values_ids);
+      const biValIds = Array.isArray(parsedBiVals) ? parsedBiVals.map(String) : [];
+      const foundPv =
+        biValIds.length > 0
+          ? pvs.find((pv) => {
+              const parsed = parseJsonIfNeeded(pv.value_ids);
+              return sameSortedIds(Array.isArray(parsed) ? parsed.map(String) : [], biValIds);
+            })
+          : pvs[0];
+      biPvId = foundPv?.id ?? null;
+    }
+
+    const [stockRow] = await db
+      .select()
+      .from(productStock)
+      .where(
+        and(
+          eq(productStock.branch_id, branchId),
+          eq(productStock.product_id, bi.product_id),
+          biPvId ? eq(productStock.product_value_id, biPvId) : isNull(productStock.product_value_id)
+        )
+      )
+      .limit(1);
+
+    const available = toNum(stockRow?.quantity, 0);
+    if (available < requestedQty) {
+      throw new ConflictError("Insufficient branch stock for bundle");
+    }
+  }
 }
 
 async function recalcCartTotals(db: Request["db"], cartId: string) {
@@ -319,6 +374,16 @@ export async function addToPosCart(req: Request, res: Response) {
     const [b] = await db.select().from(bundles).where(eq(bundles.id, bundle_id)).limit(1);
     if (!b || !b.status) throw new NotFound("Bundle not found");
 
+    const existingBundles = await db
+      .select()
+      .from(orderProduct)
+      .where(and(eq(orderProduct.order_cart_id, cart.id), eq(orderProduct.bundle_id, bundle_id)))
+      .limit(1);
+    const existingBundleLine = existingBundles[0];
+    const nextQty = (existingBundleLine?.quantity ?? 0) + qty;
+
+    await assertBundleBranchStock(db, branchId, bundle_id, nextQty);
+
     const unitPrice = toNum(b.price, 0);
     let unitTax = 0;
     if (b.tax_id) {
@@ -328,22 +393,34 @@ export async function addToPosCart(req: Request, res: Response) {
         unitTax = tRow.type === "percentage" ? round2((unitPrice * val) / 100) : round2(val);
       }
     }
-    const linePrice = round2(unitPrice * qty);
-    const lineTax = round2(unitTax * qty);
+    const linePrice = round2(unitPrice * nextQty);
+    const lineTax = round2(unitTax * nextQty);
     const lineFinal = round2(linePrice + lineTax);
 
-    await db.insert(orderProduct).values({
-      id: randomUUID(),
-      order_cart_id: cart.id,
-      product_id: null,
-      bundle_id,
-      value_ids: [],
-      quantity: qty,
-      price: toDecimalStr(linePrice, 2),
-      discount: "0.00",
-      tax: toDecimalStr(lineTax, 2),
-      final_price: toDecimalStr(lineFinal, 2),
-    });
+    if (existingBundleLine) {
+      await db
+        .update(orderProduct)
+        .set({
+          quantity: nextQty,
+          price: toDecimalStr(linePrice, 2),
+          tax: toDecimalStr(lineTax, 2),
+          final_price: toDecimalStr(lineFinal, 2),
+        })
+        .where(eq(orderProduct.id, existingBundleLine.id));
+    } else {
+      await db.insert(orderProduct).values({
+        id: randomUUID(),
+        order_cart_id: cart.id,
+        product_id: null,
+        bundle_id,
+        value_ids: [],
+        quantity: nextQty,
+        price: toDecimalStr(linePrice, 2),
+        discount: "0.00",
+        tax: toDecimalStr(lineTax, 2),
+        final_price: toDecimalStr(lineFinal, 2),
+      });
+    }
   }
 
   await recalcCartTotals(db, cart.id);
@@ -397,6 +474,7 @@ export async function updatePosCartItem(req: Request, res: Response) {
       })
       .where(eq(orderProduct.id, line.id));
   } else if (line.bundle_id) {
+    await assertBundleBranchStock(db, branchId, line.bundle_id, nextQty);
     const [b] = await db.select().from(bundles).where(eq(bundles.id, line.bundle_id)).limit(1);
     const unitPrice = toNum(b?.price, 0);
     let unitTax = 0;
