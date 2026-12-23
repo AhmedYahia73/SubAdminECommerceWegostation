@@ -1,4 +1,4 @@
-import { mysqlTable, char, varchar, text, int, timestamp } from "drizzle-orm/mysql-core";
+import { mysqlTable, char, varchar, text, int, boolean, timestamp } from "drizzle-orm/mysql-core";
 import { sql, relations } from "drizzle-orm";
 import { addresses } from "./addresses";
 import { cities } from "./cities";
@@ -22,6 +22,8 @@ export const customers = mysqlTable("customer", {
   }),
   order_num: int("order_num").default(0).notNull(),
   order_sum: int("order_sum").default(0).notNull(),
+  allow_due: boolean("allow_due").default(false).notNull(),
+  allow_installment: boolean("allow_installment").default(false).notNull(),
   image: varchar("image", { length: 500 }),
   password: varchar("password", { length: 255 }),
   code: varchar("code", { length: 20 }),

@@ -238,19 +238,8 @@ export async function logoutCashier(req: Request, res: Response) {
   const [existing] = await db.select().from(cashiers).where(eq(cashiers.id, id)).limit(1);
   if (!existing) throw new NotFound("Cashier not found");
 
-  if (existing.current_cashier_shift_id) {
-    await db
-      .update(cashierShiftCashiers)
-      .set({ left_at: new Date() })
-      .where(
-        and(
-          eq(cashierShiftCashiers.cashier_shift_id, existing.current_cashier_shift_id),
-          eq(cashierShiftCashiers.cashier_id, id),
-          isNull(cashierShiftCashiers.left_at)
-        )
-      );
-  }
-
+  // Keep left_at as null so the cashier remains on the open shift history and
+  // resumes (continueShift: true) on next login to close their drawer.
   await db
     .update(cashiers)
     .set({
@@ -322,10 +311,18 @@ async function queryCashierShifts(req: Request, forcedCashierId?: string) {
         cashiers: members.map((m) => ({
           cashierId: m.cashier_id,
           cashierName: m.cashier_name,
+          startedAt: m.joined_at,
+          endedAt: m.left_at ?? null,
+          startingBalance: toNum(m.starting_balance, 0),
+          returnsBalance: toNum(m.returns_balance, 0),
+          expensesBalance: toNum(m.expenses_balance, 0),
           balance: m.balance !== null ? toNum(m.balance) : null,
           cashCollected: m.cash_collected !== null ? toNum(m.cash_collected) : null,
           cashGap: m.cash_gap !== null ? toNum(m.cash_gap) : null,
         })),
+        startingBalance: toNum(r.starting_balance, 0),
+        returnsBalance: toNum(r.returns_balance, 0),
+        expensesBalance: toNum(r.expenses_balance, 0),
         balance: r.balance !== null ? toNum(r.balance) : null,
         cashCollected: r.cash_collected !== null ? toNum(r.cash_collected) : null,
         cashGap: r.cash_gap !== null ? toNum(r.cash_gap) : null,
@@ -349,4 +346,28 @@ export async function getCashierShiftsByCashier(req: Request, res: Response) {
 
 export async function listAllCashierShifts(req: Request, res: Response) {
   return SuccessResponse(res, await queryCashierShifts(req), 200);
+}
+
+export async function selectCashierShifts(req: Request, res: Response) {
+  const rows = await req.db
+    .select({
+      id: cashierShifts.id,
+      shiftName: cashierShifts.shift_name,
+      startTime: cashierShifts.start_time,
+      pointOfSaleName: cashierShifts.point_of_sale_name,
+    })
+    .from(cashierShifts)
+    .orderBy(desc(cashierShifts.start_time));
+
+  const items = rows.map((r) => {
+    const startIso = r.startTime instanceof Date ? r.startTime.toISOString() : String(r.startTime);
+    const labelPrefix = r.shiftName ? `${r.shiftName} - ` : "";
+    return {
+      id: r.id,
+      name: `${labelPrefix}${startIso}`,
+      startTime: r.startTime,
+      pointOfSaleName: r.pointOfSaleName,
+    };
+  });
+  return SuccessResponse(res, items, 200);
 }

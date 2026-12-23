@@ -2,6 +2,7 @@ import {
   mysqlTable,
   char,
   decimal,
+  int,
   varchar,
   text,
   boolean,
@@ -63,6 +64,16 @@ export const orders = mysqlTable("orders", {
   cashier_shift_id: char("cashier_shift_id", { length: 36 }),
   shift_id: char("shift_id", { length: 36 }),
   shift_name: varchar("shift_name", { length: 255 }),
+  handled_by_cashier_id: char("handled_by_cashier_id", { length: 36 }),
+  payment_status: mysqlEnum("payment_status", ["paid", "partial", "due"])
+    .default("paid")
+    .notNull(),
+  paid_amount: decimal("paid_amount", { precision: 14, scale: 2 }).default("0.00").notNull(),
+  due_amount: decimal("due_amount", { precision: 14, scale: 2 }).default("0.00").notNull(),
+  interest_amount: decimal("interest_amount", { precision: 14, scale: 2 }).default("0.00").notNull(),
+  installment_months: int("installment_months"),
+  installment_down_payment: decimal("installment_down_payment", { precision: 14, scale: 2 }),
+  installment_interest_rate: decimal("installment_interest_rate", { precision: 5, scale: 2 }),
   receipt: varchar("receipt", { length: 500 }),
   status: mysqlEnum("status", [
     "pending",

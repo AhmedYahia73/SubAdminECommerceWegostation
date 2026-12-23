@@ -153,6 +153,40 @@ export async function getExpenseById(req: Request, res: Response) {
   return SuccessResponse(res, await formatExpense(req.db, row), 200);
 }
 
+async function syncShiftExpenseTotals(
+  tx: Request["db"],
+  cashierShiftId: string,
+  cashierId: string
+) {
+  const [memberSum] = await tx
+    .select({ total: sql<string>`COALESCE(SUM(${expenses.amount}), 0)` })
+    .from(expenses)
+    .where(
+      and(
+        eq(expenses.cashier_shift_id, cashierShiftId),
+        eq(expenses.cashier_id, cashierId)
+      )
+    );
+  const [shiftSum] = await tx
+    .select({ total: sql<string>`COALESCE(SUM(${expenses.amount}), 0)` })
+    .from(expenses)
+    .where(eq(expenses.cashier_shift_id, cashierShiftId));
+
+  await tx
+    .update(cashierShiftCashiers)
+    .set({ expenses_balance: toDecimalStr(round2(toNum(memberSum?.total, 0)), 2) })
+    .where(
+      and(
+        eq(cashierShiftCashiers.cashier_shift_id, cashierShiftId),
+        eq(cashierShiftCashiers.cashier_id, cashierId)
+      )
+    );
+  await tx
+    .update(cashierShifts)
+    .set({ expenses_balance: toDecimalStr(round2(toNum(shiftSum?.total, 0)), 2) })
+    .where(eq(cashierShifts.id, cashierShiftId));
+}
+
 export async function createExpense(req: Request, res: Response) {
   const db = req.db;
   const created = await db.transaction(async (rawTx) => {
@@ -189,6 +223,8 @@ export async function createExpense(req: Request, res: Response) {
       sourceType: "expense",
       sourceId: id,
     });
+
+    await syncShiftExpenseTotals(tx, req.body.cashierShiftId, req.body.cashierId);
 
     const [row] = await tx.select().from(expenses).where(eq(expenses.id, id)).limit(1);
     return row;
@@ -276,6 +312,14 @@ export async function updateExpense(req: Request, res: Response) {
       sourceId: id,
     });
 
+    await syncShiftExpenseTotals(tx, existing.cashier_shift_id, existing.cashier_id);
+    if (
+      nextData.cashierShiftId !== existing.cashier_shift_id ||
+      nextData.cashierId !== existing.cashier_id
+    ) {
+      await syncShiftExpenseTotals(tx, nextData.cashierShiftId, nextData.cashierId);
+    }
+
     const [row] = await tx.select().from(expenses).where(eq(expenses.id, id)).limit(1);
     return row;
   });
@@ -306,6 +350,7 @@ export async function deleteExpense(req: Request, res: Response) {
 
     await deleteLedgerEntriesBySource(tx, "expense", id);
     await tx.delete(expenses).where(eq(expenses.id, id));
+    await syncShiftExpenseTotals(tx, existing.cashier_shift_id, existing.cashier_id);
   });
 
   return SuccessResponse(res, { deleted: true }, 200);

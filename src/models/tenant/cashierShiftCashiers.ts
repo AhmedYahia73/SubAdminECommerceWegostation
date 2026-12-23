@@ -24,6 +24,16 @@ export const cashierShiftCashiers = mysqlTable(
     cashier_name: varchar("cashier_name", { length: 255 }).notNull(),
     joined_at: datetime("joined_at").notNull(),
     left_at: datetime("left_at"),
+    starting_balance: decimal("starting_balance", { precision: 14, scale: 2 })
+      .default("0.00")
+      .notNull(),
+    cash_sales: decimal("cash_sales", { precision: 14, scale: 2 }).default("0.00").notNull(),
+    returns_balance: decimal("returns_balance", { precision: 14, scale: 2 })
+      .default("0.00")
+      .notNull(),
+    expenses_balance: decimal("expenses_balance", { precision: 14, scale: 2 })
+      .default("0.00")
+      .notNull(),
     balance: decimal("balance", { precision: 14, scale: 2 }),
     cash_collected: decimal("cash_collected", { precision: 14, scale: 2 }),
     cash_gap: decimal("cash_gap", { precision: 14, scale: 2 }),

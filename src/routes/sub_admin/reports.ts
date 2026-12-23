@@ -8,6 +8,12 @@ import {
   getSalesProductVariantsReport,
   getSalesReport,
 } from "../../controllers/sub_admin/reports";
+import {
+  getPosFinancialReport,
+  getPosProductsReport,
+  getPosReturnsReport,
+} from "../../controllers/sub_admin/posReports";
+import { requirePosEnabled } from "../../middlewares/posGate";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import { checkPermission } from "../../middlewares/checkpermission";
@@ -70,6 +76,26 @@ router.get(
   checkPermission("reports", "view"),
   validate(getProductStockListsQuerySchema),
   catchAsync(getProductStockLists)
+);
+
+// POS-gated v2.2 reports (Sections 20, 21, 22)
+router.get(
+  "/products",
+  requirePosEnabled,
+  checkPermission("reports", "view"),
+  catchAsync(getPosProductsReport)
+);
+router.get(
+  "/financial",
+  requirePosEnabled,
+  checkPermission("reports", "view"),
+  catchAsync(getPosFinancialReport)
+);
+router.get(
+  "/returns",
+  requirePosEnabled,
+  checkPermission("reports", "view"),
+  catchAsync(getPosReturnsReport)
 );
 
 export default router;

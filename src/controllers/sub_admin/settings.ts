@@ -44,11 +44,22 @@ function formatSettings(
   posEnabled = false
 ) {
   const brandNameObj = row.brand_name ? parseJsonIfNeeded(row.brand_name) : null;
-  const { api_key, stock_purchase, online_with_pos, ...rest } = row;
+  const {
+    api_key,
+    stock_purchase,
+    online_with_pos,
+    installment_interest_rate,
+    installment_min_down_payment_percent,
+    installment_max_months,
+    ...rest
+  } = row;
   return {
     ...rest,
     stockPurchase: Boolean(stock_purchase),
     onlineWithPos: Boolean(online_with_pos),
+    installmentInterestRate: Number(installment_interest_rate ?? 0),
+    installmentMinDownPaymentPercent: Number(installment_min_down_payment_percent ?? 0),
+    installmentMaxMonths: Number(installment_max_months ?? 12),
     posEnabled: Boolean(posEnabled),
     currency: normalizeCurrency(row.currency),
     ...(includeApiKey ? { api_key: api_key || null } : {}),
@@ -105,6 +116,9 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     review_active,
     stockPurchase,
     onlineWithPos,
+    installmentInterestRate,
+    installmentMinDownPaymentPercent,
+    installmentMaxMonths,
     currency,
     primaryColor,
     secondaryColor,
@@ -121,6 +135,9 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     review_active?: boolean;
     stockPurchase?: boolean;
     onlineWithPos?: boolean;
+    installmentInterestRate?: number;
+    installmentMinDownPaymentPercent?: number;
+    installmentMaxMonths?: number;
     currency?: string | null;
     primaryColor: string;
     secondaryColor?: string | null;
@@ -135,7 +152,14 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     if (
       !posEnabled &&
       ((stockPurchase !== undefined && Boolean(stockPurchase) !== Boolean(existing[0].stock_purchase)) ||
-        (onlineWithPos !== undefined && Boolean(onlineWithPos) !== Boolean(existing[0].online_with_pos)))
+        (onlineWithPos !== undefined && Boolean(onlineWithPos) !== Boolean(existing[0].online_with_pos)) ||
+        (installmentInterestRate !== undefined &&
+          Number(installmentInterestRate) !== Number(existing[0].installment_interest_rate ?? 0)) ||
+        (installmentMinDownPaymentPercent !== undefined &&
+          Number(installmentMinDownPaymentPercent) !==
+            Number(existing[0].installment_min_down_payment_percent ?? 0)) ||
+        (installmentMaxMonths !== undefined &&
+          Number(installmentMaxMonths) !== Number(existing[0].installment_max_months ?? 12)))
     ) {
       throw new ForbiddenError("POS is not enabled");
     }
@@ -153,6 +177,16 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     if (review_active !== undefined) updateData.review_active = Boolean(review_active);
     if (stockPurchase !== undefined) updateData.stock_purchase = Boolean(stockPurchase);
     if (onlineWithPos !== undefined) updateData.online_with_pos = Boolean(onlineWithPos);
+    if (installmentInterestRate !== undefined) {
+      updateData.installment_interest_rate = Number(installmentInterestRate).toFixed(2);
+    }
+    if (installmentMinDownPaymentPercent !== undefined) {
+      updateData.installment_min_down_payment_percent =
+        Number(installmentMinDownPaymentPercent).toFixed(2);
+    }
+    if (installmentMaxMonths !== undefined) {
+      updateData.installment_max_months = Math.trunc(Number(installmentMaxMonths));
+    }
     if (currency !== undefined) updateData.currency = normalizeCurrency(currency);
     if (primaryColor !== undefined) updateData.primaryColor = String(primaryColor).trim();
     if (secondaryColor !== undefined) {
@@ -192,7 +226,14 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     );
   }
 
-  if (!posEnabled && (stockPurchase === true || onlineWithPos === true)) {
+  if (
+    !posEnabled &&
+    (stockPurchase === true ||
+      onlineWithPos === true ||
+      (installmentInterestRate !== undefined && Number(installmentInterestRate) > 0) ||
+      (installmentMinDownPaymentPercent !== undefined && Number(installmentMinDownPaymentPercent) > 0) ||
+      (installmentMaxMonths !== undefined && Number(installmentMaxMonths) !== 12))
+  ) {
     throw new ForbiddenError("POS is not enabled");
   }
 
@@ -215,6 +256,14 @@ export async function createOrUpdateSettings(req: Request, res: Response) {
     review_active: review_active !== undefined ? Boolean(review_active) : false,
     stock_purchase: stockPurchase !== undefined ? Boolean(stockPurchase) : false,
     online_with_pos: onlineWithPos !== undefined ? Boolean(onlineWithPos) : false,
+    installment_interest_rate:
+      installmentInterestRate !== undefined ? Number(installmentInterestRate).toFixed(2) : "0.00",
+    installment_min_down_payment_percent:
+      installmentMinDownPaymentPercent !== undefined
+        ? Number(installmentMinDownPaymentPercent).toFixed(2)
+        : "0.00",
+    installment_max_months:
+      installmentMaxMonths !== undefined ? Math.trunc(Number(installmentMaxMonths)) : 12,
     api_key: generateSettingsApiKey(),
     currency: normalizeCurrency(currency),
     primaryColor: String(primaryColor).trim(),

@@ -86,3 +86,7 @@ export * from "./purchaseLines";
 export * from "./purchasePayments";
 export * from "./ledgerEntries";
 export * from "./stockMovements";
+export * from "./orderPayments";
+export * from "./orderInstallments";
+export * from "./posReturns";
+export * from "./posReturnLines";

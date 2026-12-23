@@ -21,10 +21,20 @@ export const cashierShifts = mysqlTable("cashier_shift", {
   shift_name: varchar("shift_name", { length: 255 }),
   start_time: datetime("start_time").notNull(),
   end_time: datetime("end_time"),
+  starting_balance: decimal("starting_balance", { precision: 14, scale: 2 })
+    .default("0.00")
+    .notNull(),
+  returns_balance: decimal("returns_balance", { precision: 14, scale: 2 })
+    .default("0.00")
+    .notNull(),
+  expenses_balance: decimal("expenses_balance", { precision: 14, scale: 2 })
+    .default("0.00")
+    .notNull(),
   balance: decimal("balance", { precision: 14, scale: 2 }),
   cash_collected: decimal("cash_collected", { precision: 14, scale: 2 }),
   cash_gap: decimal("cash_gap", { precision: 14, scale: 2 }),
   closed_by: mysqlEnum("closed_by", ["cashier"]),
+  handover_notified_at: datetime("handover_notified_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 });

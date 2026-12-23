@@ -15,6 +15,8 @@ import {
   updateOrderShippingStatus,
   updateOrderStatus,
 } from "../../controllers/sub_admin/orders";
+import { getPosOrderStats, listPosOrders } from "../../controllers/sub_admin/posOrders";
+import { requirePosEnabled } from "../../middlewares/posGate";
 import { catchAsync } from "../../utils/catchAsync";
 import { validate } from "../../middlewares/validation";
 import { checkPermission } from "../../middlewares/checkpermission";
@@ -84,6 +86,18 @@ router.get(
   checkPermission("orders", "view"),
   validate(getOrdersQuerySchema),
   catchAsync(getRatedOrders)
+);
+router.get(
+  "/pos",
+  requirePosEnabled,
+  checkPermission("orders", "view"),
+  catchAsync(listPosOrders)
+);
+router.get(
+  "/stats",
+  requirePosEnabled,
+  checkPermission("orders", "view"),
+  catchAsync(getPosOrderStats)
 );
 router.get("/:id", checkPermission("orders", "view"), validate(getOrderByIdSchema), catchAsync(getOrderById));
 router.patch(
