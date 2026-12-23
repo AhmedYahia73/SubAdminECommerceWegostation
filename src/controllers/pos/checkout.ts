@@ -3,6 +3,7 @@ import { Request, Response } from "express";
 import { and, desc, eq, gt, inArray, like, or, sql } from "drizzle-orm";
 import {
   branches,
+  bundleItems,
   cashierShiftCashiers,
   cashierShifts,
   customers,
@@ -445,6 +446,67 @@ export async function posCheckout(req: Request, res: Response) {
           sourceType: "order",
           sourceId: newOrderId,
         });
+      } else if (line.bundle_id) {
+        const bItems = await tx
+          .select()
+          .from(bundleItems)
+          .where(eq(bundleItems.bundle_id, line.bundle_id));
+
+        const lineFinal = toNum(line.final_price, 0);
+        const perItemShare = bItems.length > 0 ? round2(lineFinal / bItems.length) : 0;
+
+        for (const bi of bItems) {
+          let biPvId: string | null = null;
+          const pvs = await tx
+            .select()
+            .from(productValues)
+            .where(eq(productValues.product_id, bi.product_id));
+          if (pvs.length > 0) {
+            const parsedBiVals = parseJsonIfNeeded(bi.values_ids);
+            const biValIds = Array.isArray(parsedBiVals) ? parsedBiVals.map(String) : [];
+            const foundPv = pvs.find((pv) => {
+              const parsed = parseJsonIfNeeded(pv.value_ids);
+              return sameSortedIds(Array.isArray(parsed) ? parsed.map(String) : [], biValIds);
+            });
+            biPvId = foundPv?.id ?? null;
+          }
+
+          await adjustStockQuantity(tx, {
+            productId: bi.product_id,
+            productValueId: biPvId,
+            branchId: c.branchId!,
+            warehouseId: null,
+            delta: -line.quantity,
+          });
+
+          await writeLedgerEntry(tx, {
+            transactionType: "sale",
+            actionType: "credit",
+            amount: perItemShare,
+            reference: orderNumber,
+            productId: bi.product_id,
+            sourceType: "order",
+            sourceId: newOrderId,
+          });
+
+          await writeStockMovement(tx, {
+            productId: bi.product_id,
+            productValueId: biPvId,
+            type: "sale",
+            direction: "out",
+            quantity: line.quantity,
+            unitPrice: line.quantity > 0 ? round2(perItemShare / line.quantity) : 0,
+            total: perItemShare,
+            reference: orderNumber,
+            branchId: c.branchId!,
+            partyType: custRow ? "customer" : null,
+            partyId: custRow?.id ?? null,
+            partyName: custRow?.name ?? null,
+            serials: [],
+            sourceType: "order",
+            sourceId: newOrderId,
+          });
+        }
       }
 
       await tx.insert(orderItems).values({

@@ -40,6 +40,13 @@ import {
   createBostaDelivery,
   isBoostaShipping,
 } from "../../services/boostaService";
+import {
+  findNearestBranchWithStock,
+  isOnlineWithPosEnabled,
+  NearestBranchResult,
+} from "../../services/pos/onlineFulfillmentService";
+import { adjustStockQuantity } from "../../services/pos/stockService";
+import { writeStockMovement } from "../../services/pos/movementService";
 
 async function cleanupUploadedFile(req: Request) {
   if (req.file?.path) {
@@ -256,6 +263,8 @@ export async function checkout(req: Request, res: Response) {
       lng: string | null;
     } | null = null;
     const isGuest = !owner.isAuthenticated;
+    let resolvedCustomerLat: number | null = null;
+    let resolvedCustomerLng: number | null = null;
 
     if (owner.isAuthenticated) {
       if (!address_id) {
@@ -272,6 +281,8 @@ export async function checkout(req: Request, res: Response) {
           street: addresses.street,
           address: addresses.address,
           additional_data: addresses.additional_data,
+          lat: addresses.lat,
+          lng: addresses.lng,
         })
         .from(addresses)
         .where(and(eq(addresses.id, address_id), eq(addresses.customer_id, owner.customerId!)))
@@ -299,6 +310,8 @@ export async function checkout(req: Request, res: Response) {
 
       resolvedAddressId = existingAddr.id;
       resolvedCustomerId = customerRow.id;
+      resolvedCustomerLat = existingAddr.lat !== null && existingAddr.lat !== undefined ? Number(existingAddr.lat) : null;
+      resolvedCustomerLng = existingAddr.lng !== null && existingAddr.lng !== undefined ? Number(existingAddr.lng) : null;
       // Must be null when authenticated since name & phone come from customer_id
       resolvedCustomerName = null;
       resolvedCustomerPhone = null;
@@ -358,6 +371,8 @@ export async function checkout(req: Request, res: Response) {
 
       resolvedAddressId = newAddressId;
       resolvedCustomerId = null;
+      resolvedCustomerLat = address.lat !== undefined && address.lat !== null ? Number(address.lat) : null;
+      resolvedCustomerLng = address.lng !== undefined && address.lng !== null ? Number(address.lng) : null;
       resolvedCustomerName = guestName;
       resolvedCustomerPhone = guestPhone;
       notificationCustomerName = guestName;
@@ -471,6 +486,35 @@ export async function checkout(req: Request, res: Response) {
 
     const orderNumber = await generateUniqueOrderNumber(db);
 
+    // If onlineWithPos is enabled, resolve nearest active branch with sufficient stock for all items (including bundle items)
+    let fulfilledBranch: NearestBranchResult | null = null;
+    const onlineWithPosActive = await isOnlineWithPosEnabled(db);
+    if (onlineWithPosActive && stockDeductions.length > 0) {
+      const grouped = new Map<string, { productId: string; productValueId: string | null; quantity: number }>();
+      for (const d of stockDeductions) {
+        const key = `${d.productId}|${d.variantId ?? ""}`;
+        const prev = grouped.get(key);
+        if (prev) {
+          prev.quantity += d.quantity;
+        } else {
+          grouped.set(key, {
+            productId: d.productId,
+            productValueId: d.variantId ?? null,
+            quantity: d.quantity,
+          });
+        }
+      }
+      fulfilledBranch = await findNearestBranchWithStock(
+        db,
+        resolvedCustomerLat,
+        resolvedCustomerLng,
+        Array.from(grouped.values())
+      );
+      if (!fulfilledBranch) {
+        throw new BadRequest("No active branch has sufficient stock to fulfill this order");
+      }
+    }
+
     await db.insert(orders).values({
       id: orderId,
       order_number: orderNumber,
@@ -486,6 +530,9 @@ export async function checkout(req: Request, res: Response) {
       customer_phone: resolvedCustomerPhone,
       customer_id: resolvedCustomerId,
       address_id: resolvedAddressId,
+      type: "online",
+      branch_id: fulfilledBranch?.branchId ?? null,
+      branch_name: fulfilledBranch?.branchName ?? null,
       receipt: resolvedReceipt,
       status: orderStatus,
       is_guest: isGuest,
@@ -509,8 +556,36 @@ export async function checkout(req: Request, res: Response) {
       });
     }
 
-    // 6.1 Deduct stock from products & productValues
+    // 6.1 Deduct stock from products & productValues (and from nearest branch stock when onlineWithPos is enabled)
     await applyStockDeductions(db, stockDeductions);
+    if (fulfilledBranch) {
+      for (const d of stockDeductions) {
+        await adjustStockQuantity(db, {
+          productId: d.productId,
+          productValueId: d.variantId ?? null,
+          branchId: fulfilledBranch.branchId,
+          warehouseId: null,
+          delta: -d.quantity,
+        });
+        await writeStockMovement(db, {
+          productId: d.productId,
+          productValueId: d.variantId ?? null,
+          type: "sale",
+          direction: "out",
+          quantity: d.quantity,
+          unitPrice: 0,
+          total: 0,
+          reference: orderNumber,
+          branchId: fulfilledBranch.branchId,
+          partyType: resolvedCustomerId ? "customer" : null,
+          partyId: resolvedCustomerId,
+          partyName: notificationCustomerName,
+          serials: [],
+          sourceType: "order",
+          sourceId: orderId,
+        });
+      }
+    }
 
     // 7. Clear the cart after order creation
     await db.delete(orderCart).where(eq(orderCart.id, cart.id));
