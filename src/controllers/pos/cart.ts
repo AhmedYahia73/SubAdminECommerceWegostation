@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { Request, Response } from "express";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
   bundles,
   customers,
@@ -122,7 +122,7 @@ async function resolveBranchUnitPricing(
         eq(productStock.product_id, productId),
         matchedPv
           ? eq(productStock.product_value_id, matchedPv.id)
-          : eq(productStock.product_value_id, null as any)
+          : isNull(productStock.product_value_id)
       )
     )
     .limit(1);
