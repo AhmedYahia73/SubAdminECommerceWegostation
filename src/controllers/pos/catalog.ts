@@ -335,6 +335,7 @@ async function formatPosProducts(
         return {
           id: pv.id,
           sku: pv.sku ?? null,
+          scanCode: pv.scan_code ?? null,
           value_ids: resolvedVals,
           quantity: branchQty,
           outOfStock: branchQty <= 0,
@@ -447,22 +448,61 @@ export async function getPosProducts(req: Request, res: Response) {
     .orderBy(desc(products.createdAt));
 
   const searchLower = search.toLowerCase();
-  const matched = searchLower
-    ? rows.filter((p) => {
-        const name = getLocalizedText(p.name, lang).toLowerCase();
-        const descText = p.description ? getLocalizedText(p.description, lang).toLowerCase() : "";
-        const code = (p.code || "").toLowerCase();
-        const scan = (p.scan_code || "").toLowerCase();
-        return (
-          name.includes(searchLower) ||
-          descText.includes(searchLower) ||
-          code.includes(searchLower) ||
-          scan.includes(searchLower)
-        );
-      })
-    : rows;
+  const rowIds = rows.map((r) => r.id);
+  const matchedVariantByProduct = new Map<string, string>();
 
-  const formattedAll = await formatPosProducts(db, branchId, lang, matched);
+  let matched = rows;
+  if (searchLower && rowIds.length > 0) {
+    const pvMatches = await db
+      .select({
+        id: productValues.id,
+        product_id: productValues.product_id,
+        sku: productValues.sku,
+        scan_code: productValues.scan_code,
+      })
+      .from(productValues)
+      .where(inArray(productValues.product_id, rowIds));
+
+    for (const pv of pvMatches) {
+      const sku = (pv.sku || "").toLowerCase();
+      const vScan = (pv.scan_code || "").toLowerCase();
+      if ((sku && sku === searchLower) || (vScan && vScan === searchLower)) {
+        matchedVariantByProduct.set(pv.product_id, pv.id);
+      } else if (
+        !matchedVariantByProduct.has(pv.product_id) &&
+        ((sku && sku.includes(searchLower)) || (vScan && vScan.includes(searchLower)))
+      ) {
+        matchedVariantByProduct.set(pv.product_id, pv.id);
+      }
+    }
+
+    matched = rows.filter((p) => {
+      if (matchedVariantByProduct.has(p.id)) return true;
+      const nameObj = parseJsonIfNeeded(p.name) as Record<string, string> | null;
+      const descObj = p.description
+        ? (parseJsonIfNeeded(p.description) as Record<string, string> | null)
+        : null;
+      const nameMatch = nameObj
+        ? Object.values(nameObj).some((v) => String(v).toLowerCase().includes(searchLower))
+        : getLocalizedText(p.name, lang).toLowerCase().includes(searchLower);
+      const descMatch = descObj
+        ? Object.values(descObj).some((v) => String(v).toLowerCase().includes(searchLower))
+        : false;
+      const code = (p.code || "").toLowerCase();
+      const scan = (p.scan_code || "").toLowerCase();
+      return (
+        nameMatch ||
+        descMatch ||
+        code.includes(searchLower) ||
+        scan.includes(searchLower)
+      );
+    });
+  }
+
+  const formattedAll = (await formatPosProducts(db, branchId, lang, matched)).map((item) => ({
+    ...item,
+    matchedVariantId: searchLower ? (matchedVariantByProduct.get(item.id) ?? null) : null,
+  }));
   const total = formattedAll.length;
   const items = formattedAll.slice(offset, offset + limit);
 
