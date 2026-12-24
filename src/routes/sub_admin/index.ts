@@ -70,6 +70,8 @@ import wastedProductsRouter from "./wastedProducts";
 import stockingRouter from "./stocking";
 import ledgerRouter from "./ledger";
 import posOrdersRouter from "./posOrders";
+import posDiscountsRouter from "./posDiscounts";
+import posTaxesRouter from "./posTaxes";
 import uploadRouter from "../upload";
 import { getInventoryAlerts } from "../../controllers/sub_admin/notifications";
 import { checkPermission } from "../../middlewares/checkpermission";
@@ -150,6 +152,8 @@ router.use("/wasted-products", wastedProductsRouter);
 router.use("/stocking", stockingRouter);
 router.use("/ledger", ledgerRouter);
 router.use("/pos-orders", posOrdersRouter);
+router.use("/pos-discounts", posDiscountsRouter);
+router.use("/pos-taxes", posTaxesRouter);
 router.get(
   "/alerts/inventory",
   checkPermission("notifications", "view"),

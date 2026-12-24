@@ -90,3 +90,6 @@ export * from "./orderPayments";
 export * from "./orderInstallments";
 export * from "./posReturns";
 export * from "./posReturnLines";
+export * from "./bundleBranchPrices";
+export * from "./posDiscounts";
+export * from "./posTaxes";

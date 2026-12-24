@@ -3,6 +3,7 @@ import { Request, Response } from "express";
 import { and, desc, eq, gt, inArray, like, or, sql } from "drizzle-orm";
 import {
   branches,
+  bundleBranchPrices,
   bundleItems,
   cashierShiftCashiers,
   cashierShifts,
@@ -15,6 +16,7 @@ import {
   orderProduct,
   orders,
   pointOfSaleFinancialAccounts,
+  productBranchPrices,
   products,
   productValues,
   settings,
@@ -376,6 +378,22 @@ export async function posCheckout(req: Request, res: Response) {
           .where(eq(products.id, line.product_id))
           .limit(1);
         if (!prod) throw new NotFound("Product in cart no longer exists");
+        if (prod.visibility === "online") {
+          throw new BadRequest("Product in cart is not available for POS");
+        }
+        const [bp] = await tx
+          .select({ active: productBranchPrices.active })
+          .from(productBranchPrices)
+          .where(
+            and(
+              eq(productBranchPrices.branch_id, c.branchId!),
+              eq(productBranchPrices.product_id, line.product_id)
+            )
+          )
+          .limit(1);
+        if (bp && !bp.active) {
+          throw new BadRequest("Product in cart is inactive in this branch");
+        }
 
         const pvs = await tx
           .select()
@@ -448,6 +466,20 @@ export async function posCheckout(req: Request, res: Response) {
           sourceId: newOrderId,
         });
       } else if (line.bundle_id) {
+        const [bbp] = await tx
+          .select({ active: bundleBranchPrices.active })
+          .from(bundleBranchPrices)
+          .where(
+            and(
+              eq(bundleBranchPrices.branch_id, c.branchId!),
+              eq(bundleBranchPrices.bundle_id, line.bundle_id)
+            )
+          )
+          .limit(1);
+        if (bbp && !bbp.active) {
+          throw new BadRequest("Bundle in cart is inactive in this branch");
+        }
+
         const bItems = await tx
           .select()
           .from(bundleItems)

@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import {
   attributes,
   brands,
+  bundleBranchPrices,
   bundleItems,
   bundles,
   categories,
@@ -22,6 +23,7 @@ import { NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { getListPagination, round2, toNum } from "../../services/pos/helpers";
+import { resolvePosBranchPricingRules } from "../../services/pos/posPricingService";
 
 function computeTaxAndDiscount(
   basePrice: number,
@@ -102,7 +104,7 @@ export async function getPosBundles(req: Request, res: Response) {
     .where(inArray(bundleItems.bundle_id, bundleIds));
 
   const prodIds = Array.from(new Set(allItems.map((i) => i.product_id)));
-  const [prodRows, stockRows] = await Promise.all([
+  const [prodRows, stockRows, bbpRows] = await Promise.all([
     prodIds.length > 0
       ? db.select({ id: products.id, name: products.name }).from(products).where(inArray(products.id, prodIds))
       : Promise.resolve([]),
@@ -112,7 +114,13 @@ export async function getPosBundles(req: Request, res: Response) {
           .from(productStock)
           .where(and(eq(productStock.branch_id, branchId), inArray(productStock.product_id, prodIds)))
       : Promise.resolve([]),
+    db
+      .select()
+      .from(bundleBranchPrices)
+      .where(and(eq(bundleBranchPrices.branch_id, branchId), inArray(bundleBranchPrices.bundle_id, bundleIds))),
   ]);
+
+  const bbpByBundle = new Map(bbpRows.map((r) => [r.bundle_id, r]));
 
   const prodMap = new Map(prodRows.map((p) => [p.id, getLocalizedText(p.name, lang)]));
   const branchStockByProduct = new Map<string, number>();
@@ -130,11 +138,20 @@ export async function getPosBundles(req: Request, res: Response) {
     itemsByBundle.set(it.bundle_id, arr);
   }
 
-  const allTaxRows = await db.select().from(taxes);
+  const [allTaxRows, { posTaxByBundleId }] = await Promise.all([
+    db.select().from(taxes),
+    resolvePosBranchPricingRules(db, branchId),
+  ]);
   const bundleTaxMap = new Map(allTaxRows.map((t) => [t.id, t]));
 
   const result = allBundles
+    .filter((b) => {
+      const bbp = bbpByBundle.get(b.id);
+      if (bbp && !bbp.active) return false;
+      return true;
+    })
     .map((b) => {
+      const bbp = bbpByBundle.get(b.id);
       const name = getLocalizedText(b.name, lang);
       const description = b.description ? getLocalizedText(b.description, lang) : "";
       const bItems = itemsByBundle.get(b.id) ?? [];
@@ -145,8 +162,8 @@ export async function getPosBundles(req: Request, res: Response) {
               ...bItems.map((it) => Math.floor(branchStockByProduct.get(it.product_id) ?? 0))
             );
       const bundleStock = Math.max(0, minStock);
-      const price = toNum(b.price, 0);
-      const taxRow = b.tax_id ? bundleTaxMap.get(b.tax_id) : null;
+      const price = bbp ? toNum(bbp.price, 0) : toNum(b.price, 0);
+      const taxRow = posTaxByBundleId.get(b.id) ?? (b.tax_id ? bundleTaxMap.get(b.tax_id) : null);
       const pricing = computeTaxAndDiscount(price, null, taxRow);
       return {
         id: b.id,
@@ -192,6 +209,7 @@ async function formatPosProducts(
     discRows,
     taxRows,
     warrantyRows,
+    posRules,
   ] = await Promise.all([
     db
       .select()
@@ -206,6 +224,7 @@ async function formatPosProducts(
     db.select().from(discounts),
     db.select().from(taxes),
     db.select().from(warranties),
+    resolvePosBranchPricingRules(db, branchId),
   ]);
 
   const bpIds = branchPriceRows.map((bp) => bp.id);
@@ -269,8 +288,10 @@ async function formatPosProducts(
     })
     .map((p) => {
       const bp = bpByProd.get(p.id);
-      const disc = p.discount_id ? discMap.get(p.discount_id) : null;
-      const tax = p.tax_id ? taxMap.get(p.tax_id) : null;
+      const disc =
+        posRules.posDiscountByProductId.get(p.id) ?? (p.discount_id ? discMap.get(p.discount_id) : null);
+      const tax =
+        posRules.posTaxByProductId.get(p.id) ?? (p.tax_id ? taxMap.get(p.tax_id) : null);
       const war = p.warrantly_id ? warMap.get(p.warrantly_id) : null;
 
       const basePrice = bp ? toNum(bp.price, 0) : toNum(p.price, 0);

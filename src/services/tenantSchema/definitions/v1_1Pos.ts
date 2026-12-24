@@ -385,4 +385,90 @@ export const V1_1_POS_TABLES: TableDef[] = [
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `,
   },
+  {
+    name: "bundle_branch_price",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "bundle_id", definition: "CHAR(36) NOT NULL" },
+      { name: "branch_id", definition: "CHAR(36) NOT NULL" },
+      { name: "price", definition: "DECIMAL(14,2) NOT NULL" },
+      { name: "active", definition: "BOOLEAN NOT NULL DEFAULT TRUE" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`bundle_branch_price\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`bundle_id\` CHAR(36) NOT NULL,
+        \`branch_id\` CHAR(36) NOT NULL,
+        \`price\` DECIMAL(14,2) NOT NULL,
+        \`active\` BOOLEAN NOT NULL DEFAULT TRUE,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY \`uq_bundle_branch_price\` (\`bundle_id\`, \`branch_id\`),
+        FOREIGN KEY (\`bundle_id\`) REFERENCES \`${db}\`.\`bundles\`(\`id\`) ON DELETE CASCADE,
+        FOREIGN KEY (\`branch_id\`) REFERENCES \`${db}\`.\`branch\`(\`id\`) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+  {
+    name: "pos_discount",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "name", definition: "JSON NOT NULL" },
+      { name: "type", definition: "ENUM('percentage','value') NOT NULL" },
+      { name: "amount", definition: "DECIMAL(10,2) NOT NULL" },
+      { name: "branch_ids", definition: "JSON NOT NULL" },
+      { name: "product_ids", definition: "JSON NOT NULL" },
+      { name: "start_date", definition: "DATE NULL" },
+      { name: "end_date", definition: "DATE NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT TRUE" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`pos_discount\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` JSON NOT NULL,
+        \`type\` ENUM('percentage','value') NOT NULL,
+        \`amount\` DECIMAL(10,2) NOT NULL,
+        \`branch_ids\` JSON NOT NULL,
+        \`product_ids\` JSON NOT NULL,
+        \`start_date\` DATE NULL,
+        \`end_date\` DATE NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT TRUE,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
+  {
+    name: "pos_tax",
+    columns: [
+      { name: "id", definition: "CHAR(36) PRIMARY KEY DEFAULT (UUID())" },
+      { name: "name", definition: "JSON NOT NULL" },
+      { name: "type", definition: "ENUM('percentage','value') NOT NULL" },
+      { name: "amount", definition: "DECIMAL(10,2) NOT NULL" },
+      { name: "branch_ids", definition: "JSON NOT NULL" },
+      { name: "product_ids", definition: "JSON NOT NULL" },
+      { name: "bundle_ids", definition: "JSON NOT NULL" },
+      { name: "status", definition: "BOOLEAN NOT NULL DEFAULT TRUE" },
+      { name: "created_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP" },
+      { name: "updated_at", definition: "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" },
+    ],
+    createSql: (db) => `
+      CREATE TABLE IF NOT EXISTS \`${db}\`.\`pos_tax\` (
+        \`id\` CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+        \`name\` JSON NOT NULL,
+        \`type\` ENUM('percentage','value') NOT NULL,
+        \`amount\` DECIMAL(10,2) NOT NULL,
+        \`branch_ids\` JSON NOT NULL,
+        \`product_ids\` JSON NOT NULL,
+        \`bundle_ids\` JSON NOT NULL,
+        \`status\` BOOLEAN NOT NULL DEFAULT TRUE,
+        \`created_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `,
+  },
 ];

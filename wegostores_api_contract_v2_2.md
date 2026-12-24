@@ -724,6 +724,42 @@ One item per branch that has an override. A branch with no override uses the mai
 
 `price` is applied to the product and to every variation in that branch. A variation listed in `values` uses that price instead. An unknown `productValueId` is `400`. `active: false` means the product cannot be sold at that branch. The quantity stays. The online store is unchanged. Stocking, transfer, and purchase can still move it. There is no delete. A later call with the same `branchId` replaces the override.
 
+### `GET /bundles/{id}/branch-prices`
+One item per branch that has an override for this bundle. A branch with no override uses the bundle's main price and is active.
+
+```json
+{
+  "branchId": "b1",
+  "branchName": "Nasr City",
+  "mainPrice": 100,
+  "price": 85,
+  "active": true
+}
+```
+
+### `PUT /bundles/{id}/branch-prices`
+```json
+{
+  "branchId": "b1",
+  "price": 85,
+  "active": true
+}
+```
+
+| Key | Rule |
+| :--- | :--- |
+| `branchId` | Required. The branch must exist |
+| `price` | Required. `0` or more. Overrides the bundle price in that branch |
+| `active` | Required boolean. `false` hides the bundle from `GET /api/pos/bundles` and blocks it (`400`) in POS `cart` and `checkout` |
+
+Bundle availability and pricing on the POS (`GET /bundles`, `POST/PUT /cart`, `POST /checkout`) are controlled solely by `bundle_branch_price` (independent of `product_branch_price.active` on individual items inside the bundle). There is no delete. A later call with the same `branchId` replaces the override.
+
+### POS Branch Discounts (`/pos-discounts`) & POS Branch Taxes (`/pos-taxes`)
+Requires POS enabled.
+* **POS Discounts (`/pos-discounts`):** CRUD + `GET /pos-discounts/lists` (`{ products, branches }`) + `GET /pos-discounts/select`. Fields: `name` (JSON), `type` (`percentage` | `value`), `amount`, `branch_ids` (`[]` = all branches), `product_ids` (min 1), `start_date` / `end_date` (nullable; both `null` = lifetime), `status`. Returns `409` if an active POS discount already covers any `(branch, product)` pair.
+* **POS Taxes (`/pos-taxes`):** CRUD + `GET /pos-taxes/lists` (`{ products, bundles, branches }`) + `GET /pos-taxes/select`. Fields: `name` (JSON), `type` (`percentage` | `value`), `amount`, `branch_ids` (`[]` = all branches), `product_ids`, `bundle_ids` (at least 1 product or bundle required), `status`. Returns `409` if an active POS tax already covers any `(branch, product/bundle)` pair.
+* **POS Pricing Priority:** On POS catalog & cart, active branch `pos_discount` / `pos_tax` overrides legacy `product.discount_id` / `product.tax_id` / `bundle.tax_id` (falling back to legacy rules when no POS rule matches). Bundles never take discounts.
+
 ---
 
 ## 12. Transfers

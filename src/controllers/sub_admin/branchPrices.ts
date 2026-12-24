@@ -3,6 +3,8 @@ import { Request, Response } from "express";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   branches,
+  bundleBranchPrices,
+  bundles,
   productBranchPrices,
   productBranchPriceValues,
   products,
@@ -122,4 +124,78 @@ export async function upsertProductBranchPrice(req: Request, res: Response) {
   }
 
   return getProductBranchPrices(req, res);
+}
+
+export async function getBundleBranchPrices(req: Request, res: Response) {
+  const db = req.db;
+  const bundleId = req.params.id;
+  const [bundle] = await db.select().from(bundles).where(eq(bundles.id, bundleId)).limit(1);
+  if (!bundle) throw new NotFound("Bundle not found");
+
+  const overrides = await db
+    .select()
+    .from(bundleBranchPrices)
+    .where(eq(bundleBranchPrices.bundle_id, bundleId));
+  if (overrides.length === 0) return SuccessResponse(res, [], 200);
+
+  const branchIds = overrides.map((o) => o.branch_id);
+  const branchRows = await db
+    .select({ id: branches.id, name: branches.name })
+    .from(branches)
+    .where(inArray(branches.id, branchIds));
+
+  const branchMap = new Map(branchRows.map((b) => [b.id, b.name]));
+  const items = overrides.map((o) => ({
+    branchId: o.branch_id,
+    branchName: branchMap.get(o.branch_id) ?? null,
+    mainPrice: toNum(bundle.price, 0),
+    price: toNum(o.price, 0),
+    active: Boolean(o.active),
+  }));
+
+  return SuccessResponse(res, items, 200);
+}
+
+export async function upsertBundleBranchPrice(req: Request, res: Response) {
+  const db = req.db;
+  const bundleId = req.params.id;
+  const { branchId, price, active } = req.body as {
+    branchId: string;
+    price: number;
+    active: boolean;
+  };
+
+  const [bundle] = await db.select().from(bundles).where(eq(bundles.id, bundleId)).limit(1);
+  if (!bundle) throw new NotFound("Bundle not found");
+
+  const [branch] = await db.select().from(branches).where(eq(branches.id, branchId)).limit(1);
+  if (!branch) throw new BadRequest("Branch not found");
+
+  const [existing] = await db
+    .select()
+    .from(bundleBranchPrices)
+    .where(
+      and(
+        eq(bundleBranchPrices.bundle_id, bundleId),
+        eq(bundleBranchPrices.branch_id, branchId)
+      )
+    )
+    .limit(1);
+
+  if (existing) {
+    await db
+      .update(bundleBranchPrices)
+      .set({ price: toDecimalStr(price, 2), active: Boolean(active) })
+      .where(eq(bundleBranchPrices.id, existing.id));
+  } else {
+    await db.insert(bundleBranchPrices).values({
+      id: randomUUID(),
+      bundle_id: bundleId,
+      branch_id: branchId,
+      price: toDecimalStr(price, 2),
+      active: Boolean(active),
+    });
+  }
+
+  return getBundleBranchPrices(req, res);
 }

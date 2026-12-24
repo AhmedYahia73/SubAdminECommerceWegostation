@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { Request, Response } from "express";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import {
+  bundleBranchPrices,
   bundleItems,
   bundles,
   customers,
@@ -19,6 +20,7 @@ import { BadRequest, ConflictError, NotFound } from "../../Errors";
 import { SuccessResponse } from "../../utils/response";
 import { extractLang, getLocalizedText, parseJsonIfNeeded } from "../../utils/localization";
 import { round2, toDecimalStr, toNum } from "../../services/pos/helpers";
+import { resolvePosBranchPricingRules } from "../../services/pos/posPricingService";
 
 function sameSortedIds(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
@@ -90,26 +92,30 @@ async function resolveBranchUnitPricing(
     }
   }
 
-  const [discRow, taxRow] = await Promise.all([
+  const [discRow, taxRow, posRules] = await Promise.all([
     prod.discount_id
       ? db.select().from(discounts).where(eq(discounts.id, prod.discount_id)).limit(1)
       : Promise.resolve([]),
     prod.tax_id
       ? db.select().from(taxes).where(eq(taxes.id, prod.tax_id)).limit(1)
       : Promise.resolve([]),
+    resolvePosBranchPricingRules(db, branchId),
   ]);
 
+  const effectiveDisc = posRules.posDiscountByProductId.get(productId) ?? discRow[0] ?? null;
+  const effectiveTax = posRules.posTaxByProductId.get(productId) ?? taxRow[0] ?? null;
+
   let unitDisc = 0;
-  if (discRow[0]) {
-    const val = toNum(discRow[0].amount, 0);
-    unitDisc = discRow[0].type === "percentage" ? round2((unitBase * val) / 100) : round2(val);
+  if (effectiveDisc) {
+    const val = toNum(effectiveDisc.amount, 0);
+    unitDisc = effectiveDisc.type === "percentage" ? round2((unitBase * val) / 100) : round2(val);
     if (unitDisc > unitBase) unitDisc = unitBase;
   }
   const afterDisc = Math.max(0, round2(unitBase - unitDisc));
   let unitTax = 0;
-  if (taxRow[0]) {
-    const val = toNum(taxRow[0].amount, 0);
-    unitTax = taxRow[0].type === "percentage" ? round2((afterDisc * val) / 100) : round2(val);
+  if (effectiveTax) {
+    const val = toNum(effectiveTax.amount, 0);
+    unitTax = effectiveTax.type === "percentage" ? round2((afterDisc * val) / 100) : round2(val);
   }
   const unitFinal = round2(afterDisc + unitTax);
 
@@ -446,6 +452,18 @@ export async function addToPosCart(req: Request, res: Response) {
     const [b] = await db.select().from(bundles).where(eq(bundles.id, bundle_id)).limit(1);
     if (!b || !b.status) throw new NotFound("Bundle not found");
 
+    const [bbp] = await db
+      .select()
+      .from(bundleBranchPrices)
+      .where(
+        and(
+          eq(bundleBranchPrices.branch_id, branchId),
+          eq(bundleBranchPrices.bundle_id, bundle_id)
+        )
+      )
+      .limit(1);
+    if (bbp && !bbp.active) throw new BadRequest("Bundle is inactive in this branch");
+
     const existingBundles = await db
       .select()
       .from(orderProduct)
@@ -456,9 +474,14 @@ export async function addToPosCart(req: Request, res: Response) {
 
     await assertBundleBranchStock(db, branchId, bundle_id, nextQty);
 
-    const unitPrice = toNum(b.price, 0);
+    const unitPrice = bbp ? toNum(bbp.price, 0) : toNum(b.price, 0);
+    const { posTaxByBundleId } = await resolvePosBranchPricingRules(db, branchId);
+    const posBundleTax = posTaxByBundleId.get(bundle_id) ?? null;
     let unitTax = 0;
-    if (b.tax_id) {
+    if (posBundleTax) {
+      const val = toNum(posBundleTax.amount, 0);
+      unitTax = posBundleTax.type === "percentage" ? round2((unitPrice * val) / 100) : round2(val);
+    } else if (b.tax_id) {
       const [tRow] = await db.select().from(taxes).where(eq(taxes.id, b.tax_id)).limit(1);
       if (tRow) {
         const val = toNum(tRow.amount, 0);
@@ -546,11 +569,28 @@ export async function updatePosCartItem(req: Request, res: Response) {
       })
       .where(eq(orderProduct.id, line.id));
   } else if (line.bundle_id) {
+    const [bbp] = await db
+      .select()
+      .from(bundleBranchPrices)
+      .where(
+        and(
+          eq(bundleBranchPrices.branch_id, branchId),
+          eq(bundleBranchPrices.bundle_id, line.bundle_id)
+        )
+      )
+      .limit(1);
+    if (bbp && !bbp.active) throw new BadRequest("Bundle is inactive in this branch");
+
     await assertBundleBranchStock(db, branchId, line.bundle_id, nextQty);
     const [b] = await db.select().from(bundles).where(eq(bundles.id, line.bundle_id)).limit(1);
-    const unitPrice = toNum(b?.price, 0);
+    const unitPrice = bbp ? toNum(bbp.price, 0) : toNum(b?.price, 0);
+    const { posTaxByBundleId } = await resolvePosBranchPricingRules(db, branchId);
+    const posBundleTax = posTaxByBundleId.get(line.bundle_id) ?? null;
     let unitTax = 0;
-    if (b?.tax_id) {
+    if (posBundleTax) {
+      const val = toNum(posBundleTax.amount, 0);
+      unitTax = posBundleTax.type === "percentage" ? round2((unitPrice * val) / 100) : round2(val);
+    } else if (b?.tax_id) {
       const [tRow] = await db.select().from(taxes).where(eq(taxes.id, b.tax_id)).limit(1);
       if (tRow) {
         const val = toNum(tRow.amount, 0);

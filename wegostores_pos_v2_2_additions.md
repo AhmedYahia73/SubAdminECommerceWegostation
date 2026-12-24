@@ -625,3 +625,106 @@ Returns a live snapshot of all currently low-stock items and near-expiry/expired
   ]
 }
 ```
+
+---
+
+## 13. Bundle Branch Prices
+
+Base path: `/api/sub_admin`  
+Mirrors `product_branch_price` (`GET/PUT /products/{id}/branch-prices`) for bundles. A branch with no override uses the bundle's main `price` and is active.
+
+### `GET /bundles/{id}/branch-prices`
+Returns one item per branch that has an override.
+```json
+[
+  {
+    "branchId": "b1",
+    "branchName": "Smouha",
+    "mainPrice": 100,
+    "price": 85,
+    "active": true
+  }
+]
+```
+
+### `PUT /bundles/{id}/branch-prices`
+Creates or replaces the branch override for this bundle.
+```json
+{
+  "branchId": "b1",
+  "price": 85,
+  "active": true
+}
+```
+
+| Key | Type | Rule |
+| :--- | :--- | :--- |
+| `branchId` | uuid | Required. Must exist in store |
+| `price` | number (`>= 0`) | Required. Overrides the bundle base price at this branch |
+| `active` | boolean | Required. When `false`, the bundle is hidden from `GET /api/pos/bundles` and blocked (`400`) in POS `cart` and `checkout` |
+
+### POS Behavior (`/api/pos`)
+* `GET /bundles`, `POST /cart`, `PUT /cart/{orderProductId}`, and `POST /checkout` evaluate **only** `bundle_branch_price` for bundle availability and pricing (independent of `product_branch_price.active` on individual items inside the bundle).
+
+---
+
+## 14. POS Branch Discounts & POS Branch Taxes
+
+Base path: `/api/sub_admin` (requires POS enabled)
+
+### 14.1 POS Discounts (`/pos-discounts`)
+
+| Method | Path | Meaning |
+| :--- | :--- | :--- |
+| `GET` | `/pos-discounts/lists?lang=` | Returns `{ "products": [{ "id", "name" }], "branches": [{ "id", "name" }] }` localized per `lang` |
+| `GET` | `/pos-discounts/select?lang=` | Active POS discounts as `[{ "id", "name" }]` |
+| `GET` | `/pos-discounts` | Paginated list (`page`, `limit`, `search`, `lang`) |
+| `GET` | `/pos-discounts/{id}` | Single POS discount with resolved `branches` and `products` |
+| `POST` | `/pos-discounts` | Create (`201`) |
+| `PUT` | `/pos-discounts/{id}` | Update (`200`) |
+| `DELETE` | `/pos-discounts/{id}` | Delete (`200`) |
+
+**Writable fields:**
+
+| Key | Type | Required on create |
+| :--- | :--- | :--- |
+| `name` | JSON object (`{ "ar": "...", "en": "..." }`) | yes |
+| `type` | `"percentage"` or `"value"` | yes |
+| `amount` | number (`> 0`; `<= 100` when `percentage`) | yes |
+| `branch_ids` | array of branch UUIDs | no. Default `[]` (**all branches** when empty; `allBranches: true`) |
+| `product_ids` | array of product UUIDs | yes, at least 1 product (bundles do not take discounts) |
+| `start_date` | `YYYY-MM-DD` or `null` | no. Lifetime when both `start_date` and `end_date` are `null` |
+| `end_date` | `YYYY-MM-DD` or `null` | no. Must be `>= start_date` when both are set |
+| `status` | boolean | no. Default `true` |
+
+* **Conflict rule (`409 Conflict`):** A product cannot have more than one active POS discount on the same branch (an all-branches discount `branch_ids: []` conflicts with any branch).
+
+### 14.2 POS Taxes (`/pos-taxes`)
+
+| Method | Path | Meaning |
+| :--- | :--- | :--- |
+| `GET` | `/pos-taxes/lists?lang=` | Returns `{ "products": [{ "id", "name" }], "bundles": [{ "id", "name" }], "branches": [{ "id", "name" }] }` localized per `lang` |
+| `GET` | `/pos-taxes/select?lang=` | Active POS taxes as `[{ "id", "name" }]` |
+| `GET` | `/pos-taxes` | Paginated list (`page`, `limit`, `search`, `lang`) |
+| `GET` | `/pos-taxes/{id}` | Single POS tax with resolved `branches`, `products`, and `bundles` |
+| `POST` | `/pos-taxes` | Create (`201`) |
+| `PUT` | `/pos-taxes/{id}` | Update (`200`) |
+| `DELETE` | `/pos-taxes/{id}` | Delete (`200`) |
+
+**Writable fields:**
+
+| Key | Type | Required on create |
+| :--- | :--- | :--- |
+| `name` | JSON object (`{ "ar": "...", "en": "..." }`) | yes |
+| `type` | `"percentage"` or `"value"` | yes |
+| `amount` | number (`> 0`; `<= 100` when `percentage`) | yes |
+| `branch_ids` | array of branch UUIDs | no. Default `[]` (**all branches** when empty; `allBranches: true`) |
+| `product_ids` | array of product UUIDs | optional, but `product_ids.length + bundle_ids.length >= 1` is required |
+| `bundle_ids` | array of bundle UUIDs | optional, but `product_ids.length + bundle_ids.length >= 1` is required |
+| `status` | boolean | no. Default `true` |
+
+* **Conflict rule (`409 Conflict`):** A product or bundle cannot have more than one active POS tax on the same branch.
+
+### POS Pricing Resolution (`/api/pos/products`, `/api/pos/bundles`, `/api/pos/cart`)
+* **Products & variants:** Uses active `pos_discount` for the shift's branch (and valid date window) if present, otherwise falls back to `product.discount_id`. Uses active `pos_tax` for the shift's branch if present, otherwise falls back to `product.tax_id`.
+* **Bundles:** Discount is always `0`. Uses active `pos_tax` for the shift's branch if present, otherwise falls back to `bundle.tax_id`.
